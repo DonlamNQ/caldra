@@ -65,12 +65,19 @@ class _Tee:
                 pass
 
 
-try:
-    _logf = open(_LOG_PATH, "a", encoding="utf-8", buffering=1)  # ligne par ligne
+_logf = None
+for _attempt in range(10):
+    try:
+        _logf = open(_LOG_PATH, "a", encoding="utf-8", buffering=1)  # ligne par ligne
+        break
+    except OSError:
+        # Fichier momentanément verrouillé (ex. ancien worker pas encore mort) → on patiente.
+        time.sleep(1)
+if _logf is not None:
     sys.stdout = _Tee(sys.__stdout__, _logf)
     sys.stderr = _Tee(sys.__stderr__, _logf)
-except Exception as _e:
-    print("[mt5] init log fichier échec:", _e)
+else:
+    print("[mt5] init log fichier échec (verrouillé) — logs console uniquement")
 
 import requests
 import MetaTrader5 as mt5
