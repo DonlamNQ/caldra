@@ -24,11 +24,53 @@ Variables d'environnement (fichier .env à côté, ou env système) :
 """
 
 import os
+import sys
 import time
 import json
 import base64
 import hashlib
 from datetime import datetime, timedelta, timezone
+
+# --- Journalisation fiable dans mt5.log (indépendante du shell) ──────────────
+# La redirection `>> mt5.log 2>&1` de run.bat ne capture PAS la sortie du process
+# python enfant quand run.bat est lancé par le Planificateur de tâches (seul l'echo
+# du cmd parent y arrive). On écrit donc le log DEPUIS python, vers un chemin ABSOLU
+# à côté de ce script (le cwd de la tâche est indifférent), ligne par ligne + flush.
+# Placé avant les imports tiers → une erreur d'import (ex. MetaTrader5 absent) y figure
+# aussi. NE PLUS rediriger la ligne python dans run.bat, sinon deux writers sur le même
+# fichier en parallèle.
+_LOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mt5.log")
+
+
+class _Tee:
+    """Duplique les écritures vers plusieurs flux (console + fichier), avec flush
+    immédiat pour que `Get-Content -Wait` suive le log en temps réel."""
+    def __init__(self, *streams):
+        self.streams = [s for s in streams if s is not None]
+
+    def write(self, data):
+        for s in self.streams:
+            try:
+                s.write(data)
+                s.flush()
+            except Exception:
+                pass
+        return len(data)
+
+    def flush(self):
+        for s in self.streams:
+            try:
+                s.flush()
+            except Exception:
+                pass
+
+
+try:
+    _logf = open(_LOG_PATH, "a", encoding="utf-8", buffering=1)  # ligne par ligne
+    sys.stdout = _Tee(sys.__stdout__, _logf)
+    sys.stderr = _Tee(sys.__stderr__, _logf)
+except Exception as _e:
+    print("[mt5] init log fichier échec:", _e)
 
 import requests
 import MetaTrader5 as mt5
