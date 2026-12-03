@@ -68,7 +68,12 @@ class _Tee:
 _logf = None
 for _attempt in range(10):
     try:
+        # BOM UTF-8 si le fichier est neuf → Get-Content (PS 5.1) et le Bloc-notes
+        # détectent l'UTF-8 et affichent les accents correctement, sans option.
+        _fresh = (not os.path.exists(_LOG_PATH)) or os.path.getsize(_LOG_PATH) == 0
         _logf = open(_LOG_PATH, "a", encoding="utf-8", buffering=1)  # ligne par ligne
+        if _fresh:
+            _logf.write("﻿")
         break
     except OSError:
         # Fichier momentanément verrouillé (ex. ancien worker pas encore mort) → on patiente.
