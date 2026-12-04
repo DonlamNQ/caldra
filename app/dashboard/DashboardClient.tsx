@@ -2530,6 +2530,10 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
   const setDetEnabled = (type: string, v: boolean) => { setDetCfg(p => ({ ...p, [type]: { ...p[type], enabled: v } })); setSave('idle') }
   const detThresh = (type: string, key: string, def: number) => { const x = Number(detCfg[type]?.[key]); return isFinite(x) && x > 0 ? x : def }
   const setDetThresh = (type: string, key: string, v: string) => { setDetCfg(p => ({ ...p, [type]: { ...p[type], [key]: v === '' ? undefined : Number(v) } })); setSave('idle') }
+  // Préférence de notifications positives (stockée dans detector_config.__prefs,
+  // pas une colonne DB → aucune migration). Activée par défaut, pour tous les plans.
+  const positiveNudgesOn = (detCfg as any).__prefs?.positive_nudges !== false
+  const setPositiveNudges = (v: boolean) => { setDetCfg(p => ({ ...p, __prefs: { ...(p.__prefs || {}), positive_nudges: v } })); setSave('idle') }
   const defaults: TradingRules = {
     max_daily_drawdown_pct: 3, max_consecutive_losses: 3,
     min_time_between_entries_sec: 120, session_start: '09:30',
@@ -2862,10 +2866,29 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
           </RuleGroup>
         </div>
 
+        {/* Notifications d'encouragement — tous plans */}
+        <RuleGroup title="Notifications" desc="Retours positifs sobres sur ton comportement : sang-froid, limites respectées, sessions propres, séries de discipline. Au maximum un par jour.">
+          <RuleField label="Notifications d'encouragement">
+            <button
+              type="button" role="switch" aria-checked={positiveNudgesOn}
+              onClick={() => setPositiveNudges(!positiveNudgesOn)}
+              style={{
+                width: 40, height: 22, borderRadius: 11, border: 'none', cursor: 'pointer', padding: 2,
+                background: positiveNudgesOn ? C.red : 'rgba(255,255,255,.12)',
+                display: 'flex', alignItems: 'center',
+                justifyContent: positiveNudgesOn ? 'flex-end' : 'flex-start',
+                transition: 'background .2s',
+              }}
+            >
+              <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff', display: 'block' }} />
+            </button>
+          </RuleField>
+        </RuleGroup>
+
         {/* Détecteurs — on/off + seuils (plan Max) */}
         <RuleGroup title="Détecteurs" desc="Active ou coupe chaque détecteur, et ajuste ses seuils.">
           {!isMaxRules ? (
-            <div style={{ fontSize: 12.5, color: C.td, lineHeight: 1.5 }}>Le réglage individuel des 18 détecteurs (marche/arrêt + seuils) est inclus dans le plan <span style={{ color: C.tx }}>Max</span>.</div>
+            <div style={{ fontSize: 12.5, color: C.td, lineHeight: 1.5 }}>Le réglage individuel des 23 détecteurs (marche/arrêt + seuils) est inclus dans le plan <span style={{ color: C.tx }}>Max</span>.</div>
           ) : (
             <div>
               {DETECTOR_DEFS.map(d => {
@@ -3156,12 +3179,12 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
     {
       id: 'pro', name: 'Pro', price: '19€',
       accent: C.g, accentAlpha: 'rgba(0,209,122,',
-      features: ['12 détecteurs comportementaux', 'Dashboard temps réel', '4 patterns récurrents', 'Alertes Discord', 'Personnalisation des règles', 'Rapport mensuel', 'Historique illimité'],
+      features: ['14 détecteurs comportementaux', 'Dashboard temps réel', '4 patterns récurrents', 'Alertes Discord', 'Personnalisation des règles', 'Rapport mensuel', 'Historique illimité'],
     },
     {
       id: 'max', name: 'Max', price: '29€',
       accent: C.red, accentAlpha: `rgba(124,58,237,`,
-      features: ['Tout le plan Pro inclus', '18 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm (FTMO, FundedNext…)', 'Débriefs IA (jour/semaine/mois)', 'Patterns récurrents complets', 'Alertes Telegram', 'Rapport hebdomadaire'],
+      features: ['Tout le plan Pro inclus', '23 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm (FTMO, FundedNext…)', 'Débriefs IA (jour/semaine/mois)', 'Patterns récurrents complets', 'Alertes Telegram', 'Rapport hebdomadaire'],
     },
   ]
 
@@ -3480,6 +3503,11 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
     { label: 'Tu coupes tes gains', desc: 'Gagnants tenus bien moins longtemps que les perdants.', max: true },
     { label: 'Drawdown franchi', desc: 'Tu continues à trader après avoir dépassé ta limite.', max: true },
     { label: 'Trade pendant news', desc: 'Entrée à ±10 min d’une news à fort impact.', max: true },
+    { label: 'Dernière cartouche', desc: 'Une perte de plus au risque max atteindrait ta limite du jour.' },
+    { label: 'Retournement à chaud', desc: 'Retour rapide sur le même actif en sens inverse après une perte.' },
+    { label: 'Gains rendus', desc: 'Tu rends une bonne partie de ton pic de gain du jour.', max: true },
+    { label: 'Objectif du jour atteint', desc: 'Tu continues alors que ton objectif de gain du jour est atteint.', max: true },
+    { label: 'Empilement', desc: 'Plusieurs positions ouvertes en même temps, même actif, même sens.', max: true },
   ]
 
   // ⚠️ Listes dérivées des serveurs connus des terminaux MT5 installés sur le VPS.
@@ -3583,8 +3611,8 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
           </div>
         </Card>
 
-        {/* Les 18 détecteurs — pleine largeur */}
-        <Card title="Les 18 détecteurs surveillés">
+        {/* Les 23 détecteurs — pleine largeur */}
+        <Card title="Les 23 détecteurs surveillés">
           <div style={{ fontSize: 12, color: C.te, lineHeight: 1.5, marginBottom: 16 }}>
             Caldra repère ces schémas en direct. Les seuils chiffrés se règlent dans l&apos;onglet Règles ; les autres tournent sur une logique fixe. <span style={{ color: C.red, fontFamily: SANS, fontSize: 10 }}>MAX</span> = inclus dans le plan Max.
           </div>

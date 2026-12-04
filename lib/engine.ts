@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
-import { sendAlertEmail, sendWebhookAlert, sendTelegramAlert } from './brevo'
+import { sendAlertEmail, sendWebhookAlertGroup, sendTelegramAlertGroup } from './brevo'
+import { alertLabel } from './alertLabels'
 import { newsConflict } from './economic-calendar'
 import { isMaxPlan, MAX_ONLY_DETECTORS, isVip } from './plans'
 import { detectorEnabled, detectorThreshold } from './detectors'
@@ -26,7 +27,7 @@ function sessionQueryFloor(): string {
   return new Date(Date.now() - 36 * 3600000).toISOString()
 }
 
-// Compte VIP (email) → traité comme plan Max (les 18 détecteurs), sans abonnement.
+// Compte VIP (email) → traité comme plan Max (les 23 détecteurs), sans abonnement.
 async function isVipUser(userId: string): Promise<boolean> {
   try {
     const { data } = await getSupabase().auth.admin.getUserById(userId)
@@ -116,6 +117,16 @@ function buildPushContent(a: Alert): { title: string; body: string } {
       return { title: '🌙 Fin de session', body: `${d.minutes_to_close} min avant la clôture, en perte. Méfie-toi du rattrapage.` }
     case 'unfamiliar_symbol':
       return { title: '🧭 Actif inhabituel', body: `${d.symbol} n'est pas dans tes instruments habituels — sûr de ton setup ?` }
+    case 'profit_giveback':
+      return { title: '📉 Gains rendus', body: `Tu as rendu ${d.given_back_pct}% de ton pic de gain du jour. Verrouille ce qu'il reste.` }
+    case 'last_cartridge':
+      return { title: '🎯 Dernière cartouche', body: 'Une perte de plus au risque max et tu touches ta limite du jour. Mieux vaut t\'arrêter là.' }
+    case 'hot_reversal':
+      return { title: '🔄 Retournement à chaud', body: `Tu repars sur ${d.symbol} en sens inverse ${durFR(d.seconds_since_exit)} après une perte. Flip à chaud, pas analyse.` }
+    case 'daily_target_reached':
+      return { title: '🎯 Objectif du jour atteint', body: 'Tu as atteint ton objectif de gain du jour et tu continues. Savoir s\'arrêter gagnant fait partie du plan.' }
+    case 'position_stacking':
+      return { title: '📚 Empilement', body: `${d.count} positions ${d.direction === 'long' ? 'longues' : 'short'} en même temps sur ${d.symbol}. Tout ton risque au même endroit.` }
     default:
       return { title: a.message, body: '' }
   }
@@ -128,6 +139,8 @@ function buildPushContent(a: Alert): { title: string; body: string } {
 const REDUNDANT_WHEN: Record<string, string[]> = {
   revenge_sizing: ['averaging_down'],     // averaging_down = grossir après perte, même symbole/sens (plus précis, L3)
   drawdown_alert: ['drawdown_override'],  // override = a déjà franchi le max ET continue (L3)
+  immediate_reentry: ['hot_reversal'],    // hot_reversal = re-entrée + sens inversé après perte (plus précis)
+  last_cartridge: ['drawdown_alert'],     // drawdown_alert dit déjà « tu approches/atteins ta limite » (regroupement)
 }
 
 function suppressRedundant(alerts: Alert[]): Alert[] {
@@ -136,6 +149,21 @@ function suppressRedundant(alerts: Alert[]): Alert[] {
     const supersets = REDUNDANT_WHEN[a.type]
     return !supersets || !supersets.some(s => present.has(s))
   })
+}
+
+// Corps groupé d'un push : hook communicatif de l'alerte PRINCIPALE (la plus grave)
+// + les autres alertes NOMMÉES. Au-delà de 3 alertes au total, on résume le surplus
+// (« + N autres ») — un téléphone coupe les messages longs. `sorted` doit être trié
+// par niveau décroissant.
+function groupedPushContent(sorted: Alert[]): { title: string; body: string } {
+  const { title, body } = buildPushContent(sorted[0])
+  const others = sorted.slice(1)
+  if (others.length === 0) return { title, body }
+  const named = others.slice(0, 2).map(a => alertLabel(a.type))
+  const remaining = others.length - named.length
+  let extra = `Aussi : ${named.join(', ')}`
+  if (remaining > 0) extra += ` + ${remaining} autre${remaining > 1 ? 's' : ''}`
+  return { title, body: `${body} ${extra}.` }
 }
 
 async function saveAndNotify(
@@ -170,8 +198,15 @@ async function saveAndNotify(
     }))
   ).select('id, type, level, message, detail')
 
-  // Notifications sortantes
-  const hotAlerts = alerts.filter(a => a.level >= 2)
+  // ── Notifications sortantes — UN SEUL message par canal pour ce trade ───────
+  // Un trade qui déclenche plusieurs alertes = UNE notification par canal (push,
+  // webhook, Telegram), dans TOUS les modes (prop firm compris). Niveau = alerte la
+  // plus grave, titre = alerte principale, les autres sont nommées dans le corps.
+  // Toutes les alertes restent enregistrées en base (feed du dashboard inchangé).
+  const sorted = [...alerts].sort((a, b) => b.level - a.level)
+  const top = sorted[0]
+  const hotAlerts = sorted.filter(a => a.level >= 2)
+
   if (hotAlerts.length > 0) {
     const { data: authData } = await supabase.auth.admin.getUserById(trade.user_id)
     const userEmail = authData?.user?.email ?? null
@@ -183,7 +218,7 @@ async function saveAndNotify(
     // Anti-spam email : 1 seul mail par TYPE d'alerte critique et par session.
     // Si une alerte de ce type a déjà été émise aujourd'hui (level ≥ 3), on ne
     // renvoie pas de mail — on cherche le 1er type critique encore non notifié.
-    const criticalAlerts = alerts.filter(a => a.level >= 3)
+    const criticalAlerts = sorted.filter(a => a.level >= 3)
     let alertToEmail: Alert | null = null
     if (userEmail && criticalAlerts.length > 0) {
       const insertedIds = (insertedAlerts ?? []).map(a => a.id)
@@ -197,44 +232,22 @@ async function saveAndNotify(
       const alreadyEmailed = new Set((priorCritical ?? []).map((r: { type: string }) => r.type))
       alertToEmail = criticalAlerts.find(a => !alreadyEmailed.has(a.type)) ?? null
     }
+    // Un message groupé par canal : toutes les alertes du trade, principale en tête.
     await Promise.all([
       alertToEmail
         ? sendAlertEmail({ to: userEmail as string, alertType: alertToEmail.type, level: alertToEmail.level, message: alertToEmail.message, sessionDate: today, detail: alertToEmail.detail })
         : Promise.resolve(),
-      ...hotAlerts.map(a => webhookUrl
-        ? sendWebhookAlert(webhookUrl, a.type, a.level, a.message, today)
-        : Promise.resolve()
-      ),
-      ...(tgToken && tgChat
-        ? hotAlerts.map(a => sendTelegramAlert(tgToken, tgChat, a.type, a.level, a.message, today))
-        : []),
+      webhookUrl ? sendWebhookAlertGroup(webhookUrl, sorted, today) : Promise.resolve(),
+      (tgToken && tgChat) ? sendTelegramAlertGroup(tgToken, tgChat, sorted, today) : Promise.resolve(),
     ])
   }
 
-  // Push notification — 1 seule par trade (alerte la plus grave). Si d'autres
-  // signaux ont aussi été déclenchés sur le même trade, on le signale en fin de
-  // corps pour que l'utilisateur sache qu'il y en a plus à consulter dans l'app.
-  const topPush = alerts.reduce((a, b) => b.level > a.level ? b : a)
-  const extraCount = alerts.length - 1
-  // En mode prop firm, on remonte EN PLUS l'alerte liée aux règles de la firme (marge
-  // de perte, consistance, ligne d'arrivée) si elle n'est pas déjà celle poussée : la
-  // savoir reste critique pour le challenge, elle ne doit pas être masquée par une L3.
-  const PROP_RULE_TYPES = new Set(['drawdown_alert', 'drawdown_override', 'consistency_rule', 'near_target_oversizing'])
-  const propPush = isPropStrict(rules)
-    ? alerts.filter(a => a !== topPush && PROP_RULE_TYPES.has(a.type))
-        .reduce<Alert | null>((best, a) => !best || a.level > best.level ? a : best, null)
-    : null
+  // Push — UNE seule notification par trade, dans tous les modes (prop firm compris).
+  // Titre = alerte principale, corps = son hook + les autres alertes nommées (résumé
+  // au-delà de 3). Déclenché dès la 1re alerte (tout niveau).
   await import('./push').then(({ sendPushToUser }) => {
-    const { title, body } = buildPushContent(topPush)
-    const suffix = extraCount <= 0 ? ''
-      : extraCount === 1 ? ' + 1 autre signal sur ce trade.'
-      : ` + ${extraCount} autres signaux sur ce trade.`
-    const sends = [sendPushToUser(trade.user_id, title, body + suffix, topPush.level)]
-    if (propPush) {
-      const p = buildPushContent(propPush)
-      sends.push(sendPushToUser(trade.user_id, p.title, p.body, propPush.level))
-    }
-    return Promise.all(sends)
+    const { title, body } = groupedPushContent(sorted)
+    return sendPushToUser(trade.user_id, title, body, top.level)
   }).catch(() => {})
 
   return alerts
@@ -547,6 +560,49 @@ function entryBehaviorAlerts(trade: Trade, rules: Record<string, any>, sessionTr
     }
   }
 
+  // ── 9. RETOURNEMENT À CHAUD (hot_reversal) ────────────────────────────────
+  // Après une PERTE sur un actif, retour RAPIDE sur le MÊME actif dans le sens
+  // OPPOSÉ : flip émotionnel plutôt qu'analyse. Masque immediate_reentry (dont
+  // c'est un cas particulier plus précis). Fenêtre réglable (défaut 300 s).
+  {
+    const lastSame = prevTrades.find((t: Trade) => t.symbol === trade.symbol)
+    if (lastSame?.exit_time && (lastSame.pnl ?? 0) < 0 && lastSame.direction !== trade.direction) {
+      const secs = (new Date(trade.entry_time).getTime() - new Date(lastSame.exit_time).getTime()) / 1000
+      const win = detectorThreshold(cfg, 'hot_reversal', 'window_sec', 300)
+      if (secs >= 0 && secs < win) {
+        alerts.push({
+          type: 'hot_reversal',
+          level: 2,
+          message: 'Retour immédiat en sens inverse après une perte',
+          detail: {
+            symbol: trade.symbol,
+            prev_direction: lastSame.direction,
+            direction: trade.direction,
+            seconds_since_exit: Math.round(secs),
+          },
+        })
+      }
+    }
+  }
+
+  // ── 10. OBJECTIF DU JOUR ATTEINT (daily_target_reached) ───────────────────
+  // Le trader a atteint son objectif de gain du jour (réglage opt-in, en €) et
+  // ouvre quand même un nouveau trade. Sans objectif (0) → aucune alerte.
+  {
+    const target = detectorThreshold(cfg, 'daily_target_reached', 'target', 0)
+    if (target > 0) {
+      const priorPnl = prevTrades.reduce((s: number, t: Trade) => s + (t.pnl || 0), 0)
+      if (priorPnl >= target) {
+        alerts.push({
+          type: 'daily_target_reached',
+          level: 2,
+          message: 'Objectif de gain du jour atteint — et tu continues',
+          detail: { target, session_pnl: Math.round(priorPnl) },
+        })
+      }
+    }
+  }
+
   return alerts
 }
 
@@ -626,6 +682,27 @@ export async function analyzeOpenTrade(trade: Trade): Promise<Alert[]> {
   if (isMax) {
     const ctx = await fetchChallengeContext(rules)
     if (ctx) { const nt = nearTargetTiltAlert(ctx, trade, sessionTrades); if (nt) alerts.push(nt) }
+  }
+
+  // Empilement (position_stacking) — plusieurs positions OUVERTES en même temps
+  // sur le même actif ET le même sens. Nécessite l'état des positions ouvertes
+  // (lignes status='open'), posté par cTrader et MT5 ; IBKR n'envoie que des
+  // fermetures → aucune ligne 'open' → détecteur naturellement silencieux (pas de
+  // faux positif). Évalué ici seulement (analyzeOpenTrade voit les lignes 'open').
+  {
+    const cfg = (rules as any).detector_config
+    const need = Math.round(detectorThreshold(cfg, 'position_stacking', 'positions', 3))
+    const openSame = sessionTrades.filter(
+      t => t.status === 'open' && t.symbol === trade.symbol && t.direction === trade.direction
+    )
+    if (openSame.length >= need) {
+      alerts.push({
+        type: 'position_stacking',
+        level: 2,
+        message: `${openSame.length} positions simultanées dans le même sens`,
+        detail: { symbol: trade.symbol, direction: trade.direction, count: openSame.length },
+      })
+    }
   }
 
   return saveAndNotify(trade, alerts, sessionTrades, isMax, rules)
@@ -840,6 +917,59 @@ export async function analyzeClosedTrade(trade: Trade, includeEntryChecks = fals
           prior_pnl: priorPnl,
           prior_drawdown_pct: priorDdPct.toFixed(2),
           max_allowed: rules.max_daily_drawdown_pct,
+        },
+      })
+    }
+  }
+
+  // ── 9. GAINS RENDUS (profit_giveback) ─────────────────────────────────────
+  // Après un pic de gain assez haut dans la journée, le trader en rend une
+  // bonne part. Courbe de PnL cumulé sur les trades fermés (ordre chrono).
+  // Ne se déclenche que sur un trade PERDANT (c'est lui qui rend les gains).
+  {
+    const cfg = (rules as any).detector_config
+    const chrono = [...(sessionTrades as Trade[])].sort(
+      (a, b) => new Date(a.entry_time).getTime() - new Date(b.entry_time).getTime()
+    )
+    let cum = 0, peak = 0
+    for (const t of chrono) { cum += t.pnl || 0; if (cum > peak) peak = cum }
+    const peakPct = detectorThreshold(cfg, 'profit_giveback', 'peak_pct', 1.5)
+    const givebackPct = detectorThreshold(cfg, 'profit_giveback', 'giveback_pct', 50)
+    const givenBack = peak - cum
+    if (peak >= accountSize * peakPct / 100 && givenBack > 0 &&
+        givenBack >= peak * givebackPct / 100 && (trade.pnl ?? 0) < 0) {
+      alerts.push({
+        type: 'profit_giveback',
+        level: 2,
+        message: 'Tu rends une bonne partie de tes gains du jour',
+        detail: {
+          peak: Math.round(peak),
+          current: Math.round(cum),
+          given_back: Math.round(givenBack),
+          given_back_pct: Math.round(givenBack / peak * 100),
+        },
+      })
+    }
+  }
+
+  // ── 10. DERNIÈRE CARTOUCHE (last_cartridge) ───────────────────────────────
+  // Une seule perte de plus AU RISQUE MAX par trade ferait atteindre la limite
+  // de perte du jour. Regroupée avec drawdown_alert (masquée si celle-ci est là).
+  {
+    const currentLoss = totalPnl < 0 ? -totalPnl : 0
+    const limitAmt   = accountSize * rules.max_daily_drawdown_pct / 100
+    const maxRiskAmt = accountSize * rules.max_risk_per_trade_pct / 100
+    const remaining  = limitAmt - currentLoss
+    if (currentLoss > 0 && maxRiskAmt > 0 && remaining > 0 && remaining <= maxRiskAmt) {
+      alerts.push({
+        type: 'last_cartridge',
+        level: 2,
+        message: 'Une perte de plus et tu touches ta limite du jour',
+        detail: {
+          current_loss: Math.round(currentLoss),
+          remaining: Math.round(remaining),
+          max_risk_amount: Math.round(maxRiskAmt),
+          limit: Math.round(limitAmt),
         },
       })
     }

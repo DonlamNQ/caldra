@@ -38,6 +38,10 @@ export const MAX_ONLY_DETECTORS = new Set<string>([
   // Spécifiques au mode prop firm (ne se déclenchent qu'en challenge actif).
   'consistency_rule',
   'near_target_oversizing',
+  // Chantier 2 — nouvelles alertes Max (give-back, objectif du jour, empilement).
+  'profit_giveback',
+  'daily_target_reached',
+  'position_stacking',
 ])
 
 // Comptes VIP permanents : accès complet et traités comme plan Max, SANS abonnement

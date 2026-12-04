@@ -104,6 +104,31 @@ export const ALERT_CONSEQUENCES: Record<string, string[]> = {
     "À quelques pas du but, le sur-engagement transforme une réussite en échec évitable.",
     "Si près de valider, garde ta taille habituelle : tu n'as plus besoin de forcer, juste de finir propre.",
   ],
+  profit_giveback: [
+    "Rendre une grande part de ses gains de la journée annule le travail d'une bonne session.",
+    "Un gain non sécurisé n'est pas acquis : tant que tu trades, il peut repartir.",
+    "Après un beau pic, chaque trade de plus risque surtout de réduire ce qui est déjà gagné.",
+  ],
+  last_cartridge: [
+    "À une perte de ta limite journalière, continuer expose tout le reste de ta marge.",
+    "Quand un seul trade peut atteindre ta limite du jour, t'arrêter est l'option la plus sûre.",
+    "Trader si près de sa limite fait d'un trade ordinaire un trade décisif.",
+  ],
+  hot_reversal: [
+    "Inverser le sens juste après une perte relève plus de la réaction que de l'analyse.",
+    "Changer de direction dans la précipitation corrige souvent une émotion, pas une thèse.",
+    "Un retournement immédiat sur le même actif ajoute une décision rapide à une décision déjà perdante.",
+  ],
+  daily_target_reached: [
+    "Continuer après avoir atteint son objectif remet en jeu des gains déjà acquis.",
+    "L'objectif du jour est un repère d'arrêt : le dépasser, c'est reprendre du risque sans plan.",
+    "Les trades qui suivent l'objectif atteint se jouent souvent sur la lancée, pas sur un signal.",
+  ],
+  position_stacking: [
+    "Plusieurs positions dans le même sens sur le même actif concentrent tout le risque sur un seul mouvement.",
+    "Empiler au même endroit multiplie l'exposition sans diversifier le pari.",
+    "Quand toutes tes positions dépendent du même actif et du même sens, elles gagnent ou perdent ensemble.",
+  ],
 }
 
 /** Toutes les conséquences, à plat (pour alimenter les messages du jour). */

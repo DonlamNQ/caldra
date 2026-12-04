@@ -1,4 +1,6 @@
-﻿interface WeeklyReportEmailOpts {
+﻿import { alertLabel } from './alertLabels'
+
+interface WeeklyReportEmailOpts {
   to: string
   weekLabel: string
   weekStart: string
@@ -218,26 +220,54 @@ export async function sendSupportMessage(opts: SupportMessageOpts): Promise<bool
   }
 }
 
-export async function sendWebhookAlert(
+// ── Notifications groupées (un trade = un message par canal) ────────────────
+// Un même trade peut déclencher plusieurs alertes ; on n'envoie qu'UN message par
+// canal, construit autour de l'alerte la plus grave (= principale) avec les autres
+// nommées dans le corps. Au-delà de 3 alertes au total, le reste est résumé (le
+// téléphone/Telegram coupent les messages longs).
+
+export type AlertDigestItem = { type: string; level: number; message: string }
+
+function lvlEmoji(level: number): string {
+  return level >= 3 ? '🔴' : level >= 2 ? '🟠' : '🟡'
+}
+
+// Alerte principale (plus grave) + ligne « Aussi : … » nommant les autres.
+function alertDigest(alerts: AlertDigestItem[]): { top: AlertDigestItem; extra: string } {
+  const sorted = [...alerts].sort((a, b) => b.level - a.level)
+  const top = sorted[0]
+  const others = sorted.slice(1)
+  const named = others.slice(0, 2).map(a => alertLabel(a.type))
+  const remaining = others.length - named.length
+  let extra = ''
+  if (named.length) {
+    extra = `Aussi : ${named.join(', ')}`
+    if (remaining > 0) extra += ` + ${remaining} autre${remaining > 1 ? 's' : ''}`
+  }
+  return { top, extra }
+}
+
+// Webhook Slack/Discord — une seule notification groupée pour le trade.
+export async function sendWebhookAlertGroup(
   webhookUrl: string,
-  alertType: string,
-  level: number,
-  message: string,
+  alerts: AlertDigestItem[],
   sessionDate: string
 ): Promise<void> {
-  if (!webhookUrl) return
+  if (!webhookUrl || !alerts.length) return
 
-  const emoji = level >= 3 ? '🔴' : level >= 2 ? '🟠' : '🟡'
-  const typeFmt = alertType.replace(/_/g, ' ').toUpperCase()
+  const { top, extra } = alertDigest(alerts)
+  const emoji = lvlEmoji(top.level)
+  const typeFmt = alertLabel(top.type)
+  const desc = extra ? `${top.message}\n${extra}` : top.message
 
   const isDiscord = webhookUrl.includes('discord.com')
   const body = isDiscord
     ? {
         username: 'Caldra',
         embeds: [{
-          color: level >= 3 ? 0xff5a3d : level >= 2 ? 0xffab00 : 0x94a3b8,
-          title: `${emoji} L${level} · ${typeFmt}`,
-          description: message,
+          color: top.level >= 3 ? 0xff5a3d : top.level >= 2 ? 0xffab00 : 0x94a3b8,
+          title: `${emoji} L${top.level} · ${typeFmt}`,
+          description: desc,
           footer: { text: `Caldra · Session ${sessionDate}` },
           url: 'https://getcaldra.com/dashboard',
         }],
@@ -245,7 +275,7 @@ export async function sendWebhookAlert(
     : {
         username: 'Caldra',
         icon_emoji: ':bar_chart:',
-        text: `${emoji} *L${level} · ${typeFmt}*\n${message}\n<https://getcaldra.com/dashboard|Ouvrir le dashboard>`,
+        text: `${emoji} *L${top.level} · ${typeFmt}*\n${desc}\n<https://getcaldra.com/dashboard|Ouvrir le dashboard>`,
       }
 
   await fetch(webhookUrl, {
@@ -255,19 +285,19 @@ export async function sendWebhookAlert(
   }).catch(() => {})
 }
 
-// Alerte Telegram (Bot API) — l'utilisateur fournit son bot token + chat id.
-export async function sendTelegramAlert(
+// Telegram (Bot API, canal Max) — une seule notification groupée pour le trade.
+export async function sendTelegramAlertGroup(
   botToken: string,
   chatId: string,
-  alertType: string,
-  level: number,
-  message: string,
+  alerts: AlertDigestItem[],
   sessionDate: string
 ): Promise<void> {
-  if (!botToken || !chatId) return
-  const emoji = level >= 3 ? '🔴' : level >= 2 ? '🟠' : '🟡'
-  const typeFmt = alertType.replace(/_/g, ' ').toUpperCase()
-  const text = `${emoji} *L${level} · ${typeFmt}*\n${message}\n\nCaldra · Session ${sessionDate}`
+  if (!botToken || !chatId || !alerts.length) return
+  const { top, extra } = alertDigest(alerts)
+  const emoji = lvlEmoji(top.level)
+  const typeFmt = alertLabel(top.type)
+  const desc = extra ? `${top.message}\n${extra}` : top.message
+  const text = `${emoji} *L${top.level} · ${typeFmt}*\n${desc}\n\nCaldra · Session ${sessionDate}`
   await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

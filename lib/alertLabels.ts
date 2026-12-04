@@ -23,6 +23,11 @@ export const ALERT_LABELS: Record<string, string> = {
   unfamiliar_symbol:      'Actif inhabituel',
   consistency_rule:       'Règle de consistance',
   near_target_oversizing: "Ligne d'arrivée",
+  profit_giveback:        'Gains rendus',
+  last_cartridge:         'Dernière cartouche',
+  hot_reversal:           'Retournement à chaud',
+  daily_target_reached:   'Objectif du jour atteint',
+  position_stacking:      'Empilement',
 }
 
 /** Libellé FR lisible pour un type d'alerte (fallback : snake_case → mots). */

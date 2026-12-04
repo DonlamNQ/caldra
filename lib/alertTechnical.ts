@@ -50,6 +50,16 @@ export function alertTechnical(type?: string | null, detail?: Record<string, any
       return d.symbol ? `${d.symbol} fermé sans stop` : null
     case 'unfamiliar_symbol':
       return d.symbol ? `${d.symbol} · ${d.known_symbols} symbole${d.known_symbols > 1 ? 's' : ''} habituel${d.known_symbols > 1 ? 's' : ''} (${d.lookback_days}j)` : null
+    case 'profit_giveback':
+      return d.peak != null ? `Pic ${d.peak}€ → ${d.current}€ · rendu ${d.given_back_pct}%` : null
+    case 'last_cartridge':
+      return d.current_loss != null ? `Perte ${d.current_loss}€ · limite ${d.limit}€ · reste ${d.remaining}€` : null
+    case 'hot_reversal':
+      return d.symbol ? `${d.symbol} ${d.prev_direction}→${d.direction} · ${fmtDur(d.seconds_since_exit)} après sortie` : null
+    case 'daily_target_reached':
+      return d.target != null ? `Session +${d.session_pnl}€ · objectif ${d.target}€` : null
+    case 'position_stacking':
+      return d.count != null ? `${d.count}× ${d.symbol} ${d.direction} simultanés` : null
     default:
       return null
   }

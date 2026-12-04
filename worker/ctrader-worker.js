@@ -197,6 +197,13 @@ async function resolveAndAuth(row) {
       .delete()
       .eq('user_id', row.user_id)
       .is('ctid_trader_account_id', null)
+    // Heartbeat de synchro : prouve au cron « session propre » que la surveillance
+    // était vivante (cf. app/api/cron/daily-nudges). Tolère l'absence de la colonne
+    // last_sync_at tant que la migration n'est pas appliquée (erreur ignorée, pas de throw).
+    await supabase.from('ctrader_accounts')
+      .update({ last_sync_at: new Date().toISOString() })
+      .eq('user_id', row.user_id)
+      .not('ctid_trader_account_id', 'is', null)
   } else if (hadConflict) {
     // Aucun compte résolu et au moins un ctid déjà pris par un autre user → on
     // marque le placeholder en conflit pour que le dashboard affiche l'erreur.

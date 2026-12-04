@@ -10,7 +10,7 @@ Connexions plateforme critiques **jour 1** : **cTrader (OAuth)** + **MT5 (identi
 ## 🟢 Fait (vérifié)
 - [x] Auth complète (login/signup, middleware, callback, onboarding)
 - [x] Dashboard temps réel (ScoreRing, AlertFeed, TradeLog, analytics)
-- [x] 18 détecteurs comportementaux (`lib/engine.ts`) + gating par plan (Pro 12 / Max 18 ; revenge_sizing en Pro)
+- [x] 23 détecteurs comportementaux (`lib/engine.ts`) + gating par plan (Pro 14 / Max 23 ; revenge_sizing en Pro)
 - [x] Mode prop firm (Max) : presets garde-fous, ambiance violette, Analytics scopée au démarrage du compte
 - [x] Notifications push serveur (cron quotidien `daily-nudges`) : streaks, reprise, inactivité, bilan hebdo
 - [x] Couche engagement : message du jour, streaks de discipline (×3), rappels contextuels

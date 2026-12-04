@@ -165,7 +165,7 @@ Header: x-caldra-key: cal_xxxxxxxxxxxxxxxxxxxx
 - Appelle `analyzeTradeForAlerts()` dans `lib/engine.ts` → INSERT dans `alerts`
 - Le dashboard se met à jour via Supabase Realtime
 
-### 18 détecteurs dans `lib/engine.ts`
+### 23 détecteurs dans `lib/engine.ts`
 
 Répartis en deux familles : ceux liés à l'**entrée** (`entryBehaviorAlerts`, tournent à
 l'ouverture ET à la fermeture pour les flux closed-only comme cTrader) et ceux liés à la
@@ -191,15 +191,33 @@ l'ouverture ET à la fermeture pour les flux closed-only comme cTrader) et ceux 
 | `no_stop` | 2 | ferm. | trade fermé sans stop — **opt-in** via `require_stop_loss` |
 | `cut_winners_hold_losers` | 2 | ferm. | durée moy. gagnants < 50% des perdants (≥2 de chaque) |
 | `drawdown_override` | 3 | ferm. | continue à trader après avoir franchi le drawdown max |
+| `hot_reversal` | 2 | entrée | retour < 300 s sur le MÊME actif en sens OPPOSÉ après une perte — **masque** `immediate_reentry` |
+| `daily_target_reached` | 2 | entrée | objectif de gain du jour atteint (`detector_config.daily_target_reached.target` en €, 0 = off) et le trader continue |
+| `position_stacking` | 2 | entrée (open only) | ≥ 3 positions OUVERTES simultanées même actif + même sens — **cTrader/MT5 seulement** (IBKR n'envoie pas l'état ouvert → silencieux) |
+| `profit_giveback` | 2 | ferm. | après un pic ≥ 1,5 % du capital, le trader rend ≥ 50 % du pic (sur trade perdant) |
+| `last_cartridge` | 2 | ferm. | une perte de plus au risque max atteindrait la limite de perte du jour — **masquée** par `drawdown_alert` |
 
 Réglages optionnels lus avec défaut (pas de migration DB obligatoire) : `max_leverage`
-(défaut 30), `require_stop_loss` (défaut off → `no_stop` désactivé).
+(défaut 30), `require_stop_loss` (défaut off → `no_stop` désactivé), objectif de gain du
+jour (`detector_config.daily_target_reached.target`, défaut 0 = off).
+
+Masquage anti-doublon (`REDUNDANT_WHEN` dans `engine.ts`) : une alerte faible est retirée
+quand une alerte plus précise du même trade est présente (`revenge_sizing`←`averaging_down`,
+`drawdown_alert`←`drawdown_override`, `immediate_reentry`←`hot_reversal`, `last_cartridge`←`drawdown_alert`).
+
+**Une seule notification par trade et par canal** (`saveAndNotify`) : push, webhook
+Slack/Discord et Telegram envoient UN message groupé par trade dans tous les modes (prop
+firm compris). Niveau = alerte la plus grave, titre = alerte principale, les autres sont
+nommées dans le corps (résumé « + N autres » au-delà de 3). Groupage dans
+`sendWebhookAlertGroup` / `sendTelegramAlertGroup` (`lib/brevo.ts`) + `groupedPushContent`
+(`lib/engine.ts`). L'email reste 1/session par type critique (inchangé).
 
 Libellés FR centralisés dans `lib/alertLabels.ts` (`alertLabel(type)`) — réutilisés par
 `AlertFeed` et la grille de métriques du dashboard. **Tout nouveau détecteur doit être
 ajouté à : `engine.ts` (logique) + `buildPushContent` (push) + `alertLabels.ts` (libellé) +
-la grille du dashboard + `alertConsequences.ts` (conséquence pédagogique affichée
-dans le feed).**
+`alertTechnical.ts` (détail feed) + `alertConsequences.ts` (conséquence) + `lib/detectors.ts`
+(`DETECTOR_DEFS` on/off + seuils) + la grille du dashboard + `lib/plans.ts`
+(`MAX_ONLY_DETECTORS` si réservé au plan Max).**
 
 ---
 
@@ -230,8 +248,8 @@ score = 100 - Σ(deductions)
 ### Plans
 | Plan en DB | Nom affiché | Prix | Notes |
 |---|---|---|---|
-| `pro` | Pro | 19€/mois | 12 détecteurs (dont revenge sizing), rapport mensuel, historique illimité |
-| `max` | Max | 29€/mois | 18 détecteurs, mode prop firm, débriefs IA (jour/semaine/mois), rapport hebdo, règles configurables, alertes Telegram |
+| `pro` | Pro | 19€/mois | 14 détecteurs (dont revenge sizing), rapport mensuel, historique illimité |
+| `max` | Max | 29€/mois | 23 détecteurs, mode prop firm, débriefs IA (jour/semaine/mois), rapport hebdo, règles configurables, alertes Telegram |
 
 `STRIPE_PRO_PRICE_ID` → plan `pro` / `STRIPE_MAX_PRICE_ID` → plan `max` (fallback lecture : `STRIPE_SENTINEL_PRICE_ID`).
 
@@ -239,7 +257,7 @@ score = 100 - Σ(deductions)
 
 ### Gating par plan — `lib/plans.ts` (source unique)
 - `isMaxPlan(plan)` / `isPaidPlan(plan)` / `normalizePlan(plan)`
-- `MAX_ONLY_DETECTORS` (6) : `averaging_down`, `euphoria_sizing`, `accelerating_frequency`, `cut_winners_hold_losers`, `drawdown_override`, `news_trading`. Les 12 autres détecteurs sont inclus dès Pro — dont `revenge_sizing` (problème n°1 des traders, dans Pro à dessein).
+- `MAX_ONLY_DETECTORS` : `averaging_down`, `euphoria_sizing`, `accelerating_frequency`, `cut_winners_hold_losers`, `drawdown_override`, `news_trading`, `profit_giveback`, `daily_target_reached`, `position_stacking` (+ `consistency_rule`, `near_target_oversizing` prop firm). Les autres détecteurs sont inclus dès Pro — dont `revenge_sizing` (problème n°1 des traders, dans Pro à dessein), `last_cartridge` et `hot_reversal`.
 - Filtrage appliqué dans `lib/engine.ts` → `saveAndNotify` (avant `suppressRedundant`) : si `!isMax`, on retire les types `MAX_ONLY_DETECTORS`.
 - Historique **illimité sur les deux plans** (pas de rétention par plan — différenciation uniquement sur détecteurs + IA).
 
@@ -334,7 +352,7 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - Schéma DB v2 (5 tables, RLS, triggers, realtime)
 - Dashboard temps réel (ScoreRing, AlertFeed, TradeLog)
 - `/api/ingest` avec auth per-user API key (SHA-256)
-- 18 détecteurs comportementaux dans `lib/engine.ts`
+- 23 détecteurs comportementaux dans `lib/engine.ts`
 - Analytics (PnL chart SVG, alertes par type, performance par jour)
 - Alertes (historique, filtres, search, export CSV)
 - Settings (règles trading, clé API, intégrations)
@@ -396,3 +414,9 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 ### ✅ Toutes les features prévues sont terminées
 - Export PDF rapport hebdomadaire ✅
 - IA coaching Anthropic étendu (alertes level 2 + coaching proactif) ✅
+
+### ✅ Chantiers alertes (2026-12-04)
+- **Chantier 1 — une notification par trade** : push/webhook/Telegram groupés en UN message par trade (tous modes, prop firm compris), alerte principale + autres nommées, 2e push prop firm supprimé. `saveAndNotify` + `sendWebhookAlertGroup`/`sendTelegramAlertGroup`.
+- **Chantier 2 — 5 nouvelles alertes négatives** : `profit_giveback` (Max), `last_cartridge` (Pro), `hot_reversal` (Pro), `daily_target_reached` (Max), `position_stacking` (Max). Détecteurs totaux 18→23 (Pro 14 / Max 23). `position_stacking` indisponible sur IBKR (pas d'état position ouverte) → silencieux, pas de faux positif.
+- **Chantier 3 — notifications positives** : cron `daily-nudges` restructuré, AU MAX 1 positif/jour (session propre, série de discipline jalons 3/5/10/20, garde-fou respecté/sang-froid, bilan hebdo). Rien sans trade ou un jour d'alerte L3. « Session propre » exige une surveillance CONTINUE (via `last_sync_at`). Toggle utilisateur `detector_config.__prefs.positive_nudges` (tous plans, défaut on). Bilan hebdo reste en règles (pas d'IA, clé Anthropic absente).
+- **⚠️ Migration en attente (NON appliquée)** : `lib/migrations/ctrader_last_sync_at.sql` ajoute `last_sync_at` à `ctrader_accounts`. Tant qu'elle n'est pas exécutée + worker cTrader redéployé (heartbeat ajouté dans `worker/ctrader-worker.js`), « session propre » est retenue pour les comptes cTrader (MT5/IBKR OK).

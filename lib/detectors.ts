@@ -42,6 +42,15 @@ export const DETECTOR_DEFS: DetectorDef[] = [
   // Prop firm uniquement (ne se déclenchent qu'en challenge actif).
   { type: 'consistency_rule', label: 'Règle de consistance', max: true, thresholds: [{ key: 'share', label: 'Part max d\'une journée', unit: '%', def: 40, min: 10, max: 100, step: 5 }] },
   { type: 'near_target_oversizing', label: "Ligne d'arrivée", max: true },
+  // Chantier 2 — nouvelles alertes négatives.
+  { type: 'last_cartridge', label: 'Dernière cartouche' },
+  { type: 'hot_reversal', label: 'Retournement à chaud', thresholds: [{ key: 'window_sec', label: 'Fenêtre', unit: 's', def: 300, min: 10, max: 3600, step: 10 }] },
+  { type: 'profit_giveback', label: 'Gains rendus', max: true, thresholds: [
+    { key: 'peak_pct', label: 'Pic min', unit: '%', def: 1.5, min: 0.2, max: 20, step: 0.1 },
+    { key: 'giveback_pct', label: 'Part rendue', unit: '%', def: 50, min: 10, max: 95, step: 5 },
+  ] },
+  { type: 'daily_target_reached', label: 'Objectif du jour atteint', max: true, thresholds: [{ key: 'target', label: 'Objectif gain/jour', unit: '€', def: 0, min: 0, max: 1000000, step: 10 }] },
+  { type: 'position_stacking', label: 'Empilement', max: true, thresholds: [{ key: 'positions', label: 'Positions simultanées', def: 3, min: 2, max: 20, step: 1 }] },
 ]
 
 type Cfg = Record<string, { enabled?: boolean; [k: string]: unknown }> | null | undefined
