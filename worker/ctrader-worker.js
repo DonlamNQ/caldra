@@ -413,6 +413,15 @@ function clearTimers(state) {
   state.timers = []
 }
 
+// Formate une erreur cTrader lisible : .message si présent, sinon le PROTO_OA_ERROR_RES
+// (errorCode + description) au lieu d'un inutile "[object Object]".
+function fmtErr(e) {
+  if (!e) return String(e)
+  if (e.message) return e.message
+  if (e.errorCode || e.description) return `${e.errorCode || ''} ${e.description || ''}`.trim()
+  try { return JSON.stringify(e) } catch { return String(e) }
+}
+
 // Redémarre UNIQUEMENT la connexion de cet environnement — l'autre reste vivante.
 function restartEnv(state, reason) {
   if (state.restarting) return
@@ -472,7 +481,7 @@ async function startEnv(state) {
       }
     }, 30_000))
   } catch (e) {
-    restartEnv(state, 'démarrage: ' + (e?.message || e))
+    restartEnv(state, 'démarrage: ' + fmtErr(e))
   }
 }
 
