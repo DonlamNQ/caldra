@@ -1,5 +1,10 @@
 # Workers Node sur Railway — installation
 
+> **Note (2026-12-04)** : en phase Alpha, le worker **cTrader tourne désormais sur le
+> VPS Windows** (à côté du worker MT5) pour économiser le service Railway (~5 €/mois).
+> Voir la section 9 de `SETUP-VPS.md`. Ce guide Railway reste valable si on veut
+> re-séparer les workers plus tard (montée en charge).
+
 Ces workers de Caldra sont du **Node pur** (pas de MetaTrader, pas de Python) et
 tournent donc très bien sur **Railway**, 24/7, sans VPS Windows :
 

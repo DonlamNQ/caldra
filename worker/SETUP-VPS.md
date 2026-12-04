@@ -140,3 +140,70 @@ Pepperstone, XM, Deriv + prop firms FTMO, FundedNext, The5ers, E8, FundingPips.
 > Deriv : `Deriv-Server`, `Deriv-Demo`, `DerivSVG-Server`, `DerivBVI-Server`, etc.).
 > Tant que ce terminal n'est pas installé, les comptes Deriv tombent en
 > `broker_unavailable`. Déjà listé côté client dans `mt5Brokers` (DashboardClient.tsx).
+
+## 9. Worker cTrader sur le MÊME VPS (remplace Railway)
+
+Le worker cTrader (`ctrader-worker.js`) est du **Node pur** : pas de terminal MT5, pas
+de session de bureau requise, pas de contrainte de privilège (c'est un client réseau
+OAuth + `POST /api/ingest`). Il peut donc tourner sur ce VPS **à côté** du worker MT5,
+ce qui évite un service Railway payant (~5 €/mois). Il vit dans **son propre dossier**
+(`C:\caldra-ctrader`) avec sa propre tâche planifiée → crash isolé, logs séparés.
+
+### 9.1 Installer Node.js (une fois)
+```powershell
+winget install -e --id OpenJS.NodeJS.LTS
+```
+Rouvre PowerShell puis vérifie : `node -v` (≥ 20).
+
+### 9.2 Déployer le worker
+```powershell
+mkdir C:\caldra-ctrader
+cd C:\caldra-ctrader
+# Récupère les 3 fichiers du repo (worker/) :
+$base = "https://raw.githubusercontent.com/DonlamNQ/caldra/main/worker"
+Invoke-WebRequest -UseBasicParsing "$base/ctrader-worker.js"       -OutFile ctrader-worker.js
+Invoke-WebRequest -UseBasicParsing "$base/package.json"           -OutFile package.json
+Invoke-WebRequest -UseBasicParsing "$base/run-ctrader.bat"        -OutFile run-ctrader.bat
+Invoke-WebRequest -UseBasicParsing "$base/install-ctrader-task.ps1" -OutFile install-ctrader-task.ps1
+npm install     # installe @reiryoku/ctrader-layer + @supabase/supabase-js
+```
+
+### 9.3 Créer le `.env` (dans C:\caldra-ctrader)
+```
+SUPABASE_URL=<même que .env.local : NEXT_PUBLIC_SUPABASE_URL>
+SUPABASE_SERVICE_ROLE_KEY=<même que .env.local>
+CTRADER_CLIENT_ID=<openapi.ctrader.com → My Apps>
+CTRADER_CLIENT_SECRET=<idem>
+CALDRA_INGEST_URL=https://caldra-sable.vercel.app/api/ingest
+# CTRADER_ENV laissé VIDE → gère démo + live dans le même processus (recommandé).
+```
+> `CALDRA_INGEST_URL` doit pointer sur `caldra-sable.vercel.app` (pas getcaldra.com,
+> dont le Bot Fight Mode Cloudflare bloque les POST serveur → 403 « Just a moment »).
+> `MT5_ENC_KEY` **n'est pas nécessaire** ici (le cTrader ne déchiffre rien ; seul le
+> worker IBKR en a besoin).
+
+### 9.4 Lancer et rendre permanent
+```powershell
+# Test manuel d'abord (doit logger la connexion cTrader) :
+node ctrader-worker.js
+# Ctrl+C, puis installe la tâche planifiée (démarrage auto + anti-crash) :
+powershell -ExecutionPolicy Bypass -File .\install-ctrader-task.ps1
+Start-ScheduledTask -TaskName CaldraCtraderWorker
+Get-Content C:\caldra-ctrader\ctrader.log -Wait -Tail 20
+```
+
+### 9.5 Mettre à jour après un push
+```powershell
+$base = "https://raw.githubusercontent.com/DonlamNQ/caldra/main/worker"
+Invoke-WebRequest -UseBasicParsing "$base/ctrader-worker.js" -OutFile C:\caldra-ctrader\ctrader-worker.js
+Stop-ScheduledTask  -TaskName "CaldraCtraderWorker"
+Start-ScheduledTask -TaskName "CaldraCtraderWorker"
+```
+
+### 9.6 Validation
+Onglet **Intégrations** → cTrader « Se connecter » (OAuth en un clic). La carte passe de
+« EN ATTENTE… » à **« CONNECTÉ »** sous ≤ 30 s (poll worker). Fais un trade → il remonte
+au dashboard. Chaque envoi est journalisé : `[ingest:…] … pnl=…`.
+
+> Les tokens OAuth cTrader stockés avant l'arrêt sont expirés/révoqués → il faut
+> **reconnecter** chaque compte via l'onglet Intégrations (normal, aucun client réel).
