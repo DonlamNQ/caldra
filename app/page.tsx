@@ -66,19 +66,44 @@ nav.nav-hidden{transform:translateY(-130px)}
 .center{text-align:center}.center .tag{margin-left:auto;margin-right:auto}.center .lead{margin-left:auto;margin-right:auto}
 
 /* HERO */
-.hero{position:relative;z-index:1;padding-top:clamp(7.6rem,9vw,8rem);padding-bottom:clamp(2.2rem,4vw,4.2rem);text-align:center;display:flex;flex-direction:column;align-items:center}
+.hero{position:relative;z-index:1;padding-top:clamp(8rem,10vw,9.5rem);padding-bottom:clamp(2.5rem,5vw,4.5rem)}
+.hero-grid{display:grid;grid-template-columns:1fr 1.08fr;gap:clamp(2rem,5vw,4.5rem);align-items:center}
+.hero-left{text-align:left;display:flex;flex-direction:column;align-items:flex-start}
+/* capture produit reelle, flush, bords nets (pas un panneau qui flotte dans un halo) */
+.hero-app{background:var(--s1);border:.5px solid var(--b2);border-radius:12px;overflow:hidden;box-shadow:0 40px 100px -45px rgba(0,0,0,.85)}
+.ha-bar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:.5px solid var(--b1)}
+.ha-name{font-family:var(--mono);font-size:10.5px;letter-spacing:3px;color:var(--t2);font-weight:600}
+.ha-date{font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--t3)}
+.ha-live{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--v)}
+.ha-live i{width:6px;height:6px;border-radius:50%;background:var(--v);box-shadow:0 0 8px var(--v);animation:pulse 1.7s ease-in-out infinite}
+.ha-stats{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:.5px solid var(--b1)}
+.ha-stats>div{padding:14px 16px;border-right:.5px solid var(--b1)}
+.ha-stats>div:last-child{border-right:none}
+.ha-stats .k{display:block;font-family:var(--mono);font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:7px}
+.ha-stats .v{font-family:var(--mono);font-size:21px;font-weight:600;letter-spacing:-.5px;color:var(--tx)}
+.ha-feed{padding:4px 16px 12px}
+.ha-al{display:flex;gap:12px;padding:12px 0;border-bottom:.5px solid var(--b1)}
+.ha-al:last-child{border-bottom:none}
+.ha-al .bar{width:2px;border-radius:2px;flex-shrink:0}
+.ha-al .bar.l2{background:var(--amber)}.ha-al .bar.l1{background:var(--t3)}
+.ha-al .t{display:flex;align-items:center;gap:9px}
+.ha-al .lv{font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:1px;padding:1px 5px;border-radius:3px;color:var(--amber);background:rgba(217,164,65,.12)}
+.ha-al .lv.l1{color:var(--t2);background:rgba(255,255,255,.06)}
+.ha-al .ty{font-family:var(--mono);font-size:9.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3)}
+.ha-al .tm{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--t3)}
+.ha-al .m{font-size:12.5px;color:var(--tx);margin-top:5px;line-height:1.45}
 .hero-eyebrow{font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--v2);display:inline-flex;align-items:center;gap:9px;padding:8px 18px;border:.5px solid var(--vb);border-radius:100px;background:var(--va);backdrop-filter:blur(8px);margin-bottom:2.2rem}
 .hero-eyebrow .dot{width:5px;height:5px;border-radius:50%;background:var(--v);animation:pulse 2s ease-in-out infinite;box-shadow:0 0 10px var(--v)}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.65)}}
 .hero h1{font-size:clamp(2.1rem,4.4vw,3.8rem);font-weight:600;line-height:1.05;letter-spacing:-1.5px;max-width:17ch;margin-bottom:1.5rem;color:var(--tx)}
 .hero h1 em{font-style:normal;color:var(--v)}
 .hero-sub{font-size:clamp(14px,1.5vw,17px);color:var(--t2);line-height:1.7;max-width:580px;margin-bottom:2.4rem;font-weight:300}
-.hero-ctas{display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center}
+.hero-ctas{display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:flex-start}
 .btn-pri{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:15px 28px;background:var(--v);border-radius:9px;color:#04120f;font-size:14px;font-weight:600;transition:all .18s}
 .btn-pri:hover{transform:translateY(-1px);filter:brightness(1.08)}
 .btn-sec{display:inline-flex;align-items:center;gap:7px;padding:16px 26px;border:.5px solid var(--b2);border-radius:11px;color:var(--t2);font-size:14px;font-weight:500;transition:all .18s}
 .btn-sec:hover{color:#fff;border-color:rgba(255,255,255,.28);background:rgba(255,255,255,.03)}
-.hero-trust{display:flex;align-items:center;gap:1.1rem;margin-top:1.9rem;flex-wrap:wrap;justify-content:center}
+.hero-trust{display:flex;align-items:center;gap:1.1rem;margin-top:1.9rem;flex-wrap:wrap;justify-content:flex-start}
 .htrust{font-size:12px;color:var(--t3);display:inline-flex;align-items:center;gap:7px}
 .htrust svg{width:13px;height:13px;stroke:var(--green);fill:none;stroke-width:2.2}
 .htrust-sep{width:1px;height:11px;background:var(--b2)}
@@ -326,6 +351,7 @@ footer{padding:2.2rem 0;border-top:.5px solid var(--b1);position:relative;z-inde
 /* RESPONSIVE */
 @media(max-width:980px){
   .n-links{display:none}
+  .hero-grid{grid-template-columns:1fr;gap:2.6rem}
   .pv-grid{grid-template-columns:1fr}
   .jrn-grid{grid-template-columns:1fr 1fr}
   .cmp{grid-template-columns:1fr}
@@ -430,51 +456,39 @@ const HTML = `
 
 <!-- HERO -->
 <header class="hero wrap">
-  <h1>Bien plus qu'un <em>journal de trading.</em></h1>
-  <p class="hero-sub">Caldra fait tout ce qu'un journal de trading fait, stats, win rate, profit factor, débriefs IA, puis va plus loin : il t'alerte en temps réel quand ton comportement déraille. Pendant la session, pas le soir une fois le mal fait.</p>
-  <div class="hero-ctas">
-    <a href="/signup" class="btn-pri">Essayer 7 jours gratuitement →</a>
-    <a href="/login" class="btn-sec">J'ai déjà un compte</a>
-  </div>
-  <div class="hero-trust">
-    <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>7 jours d'essai</span>
-    <span class="htrust-sep"></span>
-    <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>&minus;25 % early adopter</span>
-    <span class="htrust-sep"></span>
-    <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>Disponible maintenant</span>
-  </div>
-
-  <!-- PRODUCT PREVIEW (no device frame) -->
-  <div class="preview">
-    <div class="preview-glow"></div>
-    <div class="toast toast-1" style="animation-delay:${SCAN.m1.d}s">
-      <div class="toast-hd"><div class="toast-ic" style="background:rgba(220,126,46,.14)">⚠️</div><div class="toast-app">Caldra Session</div></div>
-      <div class="toast-t">Revenge sizing détecté</div>
-      <div class="toast-m">Sizing ×2.1 après &minus;€140</div>
-    </div>
-    <div class="toast toast-2" style="animation-delay:${SCAN.m2.d}s">
-      <div class="toast-hd"><div class="toast-ic" style="background:rgba(62,207,142,.14)">⚡</div><div class="toast-app">Push · Mobile</div></div>
-      <div class="toast-t">Re-entrée rapide</div>
-      <div class="toast-m">87s après la clôture. Min : 120s.</div>
-    </div>
-    <div class="panel scan-panel">
-      <div class="panel-bar">
-        <span class="pb-name">Cald<span>ra</span> Scan</span>
-        <span class="scan-sym">EUR/USD · M5</span>
-        <span class="pb-live"><span class="lvdot"></span>Scan en direct</span>
+  <div class="hero-grid">
+    <div class="hero-left">
+      <div class="hero-eyebrow"><span class="dot"></span>Monitoring comportemental · temps réel</div>
+      <h1>Bien plus qu'un <em>journal de trading.</em></h1>
+      <p class="hero-sub">Caldra fait tout ce qu'un journal fait — win rate, profit factor, courbe de capital — puis va plus loin : il t'alerte quand ton comportement déraille. Pendant la session, pas le soir une fois le mal fait.</p>
+      <div class="hero-ctas">
+        <a href="/signup" class="btn-pri">Essayer 7 jours gratuitement →</a>
+        <a href="/login" class="btn-sec">J'ai déjà un compte</a>
       </div>
-      <div class="scan-chart">
-        <svg class="scan-svg" viewBox="0 0 900 320" preserveAspectRatio="none">
-          <line x1="0" y1="64" x2="900" y2="64" stroke="rgba(255,255,255,.045)" vector-effect="non-scaling-stroke"/>
-          <line x1="0" y1="128" x2="900" y2="128" stroke="rgba(255,255,255,.045)" vector-effect="non-scaling-stroke"/>
-          <line x1="0" y1="192" x2="900" y2="192" stroke="rgba(255,255,255,.045)" vector-effect="non-scaling-stroke"/>
-          <line x1="0" y1="256" x2="900" y2="256" stroke="rgba(255,255,255,.045)" vector-effect="non-scaling-stroke"/>
-          ${SCAN.candles}
-        </svg>
-        <div class="scan-beam"></div>
-        <div class="scan-mark" style="left:${SCAN.m1.x}%;top:${SCAN.m1.y}%;animation-delay:${SCAN.m1.d}s"><span class="scan-ring"></span><span class="scan-tag">Revenge sizing</span></div>
-        <div class="scan-mark scan-mark-2" style="left:${SCAN.m2.x}%;top:${SCAN.m2.y}%;animation-delay:${SCAN.m2.d}s"><span class="scan-ring"></span><span class="scan-tag">Re-entrée rapide</span></div>
-        <div class="scan-foot"><span>Analyse comportementale</span><span class="scan-foot-r">18 patterns surveillés</span></div>
+      <div class="hero-trust">
+        <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>cTrader · MT5 · IBKR</span>
+        <span class="htrust-sep"></span>
+        <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>Connexion lecture seule</span>
+      </div>
+    </div>
+
+    <!-- vraie capture de l'ecran de session -->
+    <div class="hero-app">
+      <div class="ha-bar">
+        <span class="ha-name">CALDRA · SESSION</span>
+        <span class="ha-date">VEN 05 DÉC</span>
+        <span class="ha-live"><i></i>LIVE 11:06:32</span>
+      </div>
+      <div class="ha-stats">
+        <div><span class="k">Score</span><span class="v">82</span></div>
+        <div><span class="k">P&amp;L</span><span class="v">+125</span></div>
+        <div><span class="k">Trades</span><span class="v">3</span></div>
+        <div><span class="k">Win</span><span class="v">67%</span></div>
+      </div>
+      <div class="ha-feed">
+        <div class="ha-al"><span class="bar l2"></span><div style="flex:1"><div class="t"><span class="lv">L2</span><span class="ty">Revenge sizing</span><span class="tm">11:42</span></div><div class="m">Tu ×1.8 ta taille après une perte sur BTCUSD.</div></div></div>
+        <div class="ha-al"><span class="bar l1"></span><div style="flex:1"><div class="t"><span class="lv l1">L1</span><span class="ty">Re-entrée rapide</span><span class="tm">11:40</span></div><div class="m">Repositionné 38 s après ta sortie. Laisse retomber.</div></div></div>
+        <div class="ha-al"><span class="bar l1"></span><div style="flex:1"><div class="t"><span class="lv l1">L1</span><span class="ty">Hors session</span><span class="tm">09:58</span></div><div class="m">Entrée à 09:58, juste avant ta fenêtre (09:30).</div></div></div>
       </div>
     </div>
   </div>
