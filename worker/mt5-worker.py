@@ -558,6 +558,27 @@ def process_account(row: dict):
     heartbeat(user_id, force=posted)   # immédiat si nouveau trade, sinon throttlé
 
 
+def bootstrap_account():
+    """Renvoie (login, password, server) d'un compte MT5 en base (celui géré par ce
+    terminal si MT5_BROKER est défini). Sert à forcer une session terminal valide quand
+    mt5.initialize() seul échoue en -6 (session sauvegardée perdue au redémarrage)."""
+    try:
+        rows = supabase.table("mt5_accounts").select(
+            "mt5_login, mt5_server, password_enc").execute().data or []
+    except Exception as e:
+        print("[mt5] bootstrap: lecture comptes échec:", e)
+        return None
+    for r in rows:
+        server = r.get("mt5_server") or ""
+        if BROKER_PREFIXES and not any(server.lower().startswith(p) for p in BROKER_PREFIXES):
+            continue
+        try:
+            return int(r["mt5_login"]), decrypt(r["password_enc"]), server
+        except Exception:
+            continue
+    return None
+
+
 def main():
     # Init résilient : si le terminal n'est pas prêt (IPC timeout, terminal figé ou pas
     # encore ouvert), on RETENTE au lieu de crasher. Un SystemExit relançait tout le
@@ -566,6 +587,21 @@ def main():
         ok = mt5.initialize(path=MT5_TERMINAL_PATH) if MT5_TERMINAL_PATH else mt5.initialize()
         if ok:
             break
+        code, _ = mt5.last_error()
+        # -6 = la session SAUVEGARDÉE du terminal est refusée (classique après un reboot :
+        # le terminal démarre sans être authentifié car le mot de passe n'était pas conservé).
+        # Plutôt que de boucler indéfiniment en attendant une reconnexion manuelle, on force
+        # une session valide avec les identifiants STOCKÉS en base → auto-réparation.
+        if code == -6:
+            acct = bootstrap_account()
+            if acct:
+                login, password, server = acct
+                kw = {"login": login, "password": password, "server": server}
+                if MT5_TERMINAL_PATH:
+                    kw["path"] = MT5_TERMINAL_PATH
+                if mt5.initialize(**kw):
+                    print(f"[mt5] terminal ré-autorisé via les identifiants du compte {login}")
+                    break
         print("[mt5] initialize échec — terminal injoignable, nouvelle tentative dans 10s:", mt5.last_error())
         time.sleep(10)
     print("[mt5] terminal initialisé — worker démarré")
