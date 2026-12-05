@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
   let openTradeExisted = false
   if (isClosing) {
     // Cherche un trade ouvert existant pour le mettre à jour (match par symbol + direction + entry_time)
-    const { data: existing } = await supabase
+    let { data: existing } = await supabase
       .from('trades')
       .select('id')
       .eq('user_id', user_id)
@@ -113,7 +113,27 @@ export async function POST(req: NextRequest) {
       .eq('direction', direction as string)
       .eq('entry_time', entry_time as string)
       .eq('status', 'open')
-      .single()
+      .maybeSingle()
+
+    // Filet de sécurité : si aucun match EXACT sur entry_time (ex. un worker a posté
+    // l'ouverture et la fermeture avec des offsets de fuseau légèrement différents), on
+    // rattache quand même la fermeture à la position ouverte la plus récente de même
+    // symbole + sens + taille — plutôt que de créer une ligne fermée fantôme ET de laisser
+    // l'ouverture « open » indéfiniment. La taille désambiguïse en cas de positions multiples.
+    if (!existing) {
+      const { data: openBySig } = await supabase
+        .from('trades')
+        .select('id')
+        .eq('user_id', user_id)
+        .eq('symbol', symbol as string)
+        .eq('direction', direction as string)
+        .eq('size', size as number)
+        .eq('status', 'open')
+        .order('entry_time', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (openBySig) existing = openBySig
+    }
 
     if (existing) {
       openTradeExisted = true

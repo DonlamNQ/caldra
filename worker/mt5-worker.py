@@ -249,17 +249,34 @@ def ensure_init(force: bool = False):
             mt5.initialize()
 
 
-def broker_utc_offset(symbol: str) -> int:
+def broker_utc_offset(symbols):
     """Décalage (secondes, arrondi à l'heure) entre l'heure serveur du broker et
-    l'UTC réel. Les deals MT5 sont horodatés en heure-broker → conversion en UTC."""
-    try:
-        mt5.symbol_select(symbol, True)
-        t = mt5.symbol_info_tick(symbol)
-        if t and t.time:
-            return int(round((t.time - time.time()) / 3600.0) * 3600)
-    except Exception:
-        pass
-    return 0
+    l'UTC réel. Les deals MT5 sont horodatés en heure-broker → conversion en UTC.
+
+    Le décalage est une propriété du SERVEUR, identique pour tous les symboles. On le
+    dérive du tick le PLUS FRAIS parmi les symboles candidats : symbol_info_tick renvoie
+    l'heure du DERNIER tick, qui peut dater de plusieurs heures quand le marché de ce
+    symbole est fermé (ex. un pair forex un samedi → dernier tick vendredi). Un tick périmé
+    donnait un offset aberrant (ex. -10 h) → heures stockées décalées de +12 h, et
+    l'appariement ouverture↔fermeture cassé. En retenant le tick le plus RÉCENT parmi les
+    candidats (le crypto cote 24/7, donc frais même le week-end), l'offset reste fiable même
+    marché partiellement fermé. Renvoie None si aucun tick exploitable (le caller défaut à 0)."""
+    if isinstance(symbols, str):
+        symbols = [symbols]
+    freshest = None
+    for sym in symbols:
+        if not sym:
+            continue
+        try:
+            mt5.symbol_select(sym, True)
+            t = mt5.symbol_info_tick(sym)
+            if t and t.time and (freshest is None or t.time > freshest):
+                freshest = t.time
+        except Exception:
+            pass
+    if freshest is None:
+        return None
+    return int(round((freshest - time.time()) / 3600.0) * 3600)
 
 
 def process_account(row: dict):
@@ -376,6 +393,24 @@ def process_account(row: dict):
     # Deals de SORTIE (OUT=1, INOUT=2, OUT_BY=3) qui forment un trade fermé.
     out_deals = [d for d in deals if d.entry != 0 and d.symbol]
 
+    # Positions ouvertes (récupérées UNE fois, réutilisées plus bas).
+    try:
+        open_positions = list(mt5.positions_get() or [])
+    except Exception:
+        open_positions = []
+
+    # Décalage broker→UTC calculé UNE SEULE fois par cycle, depuis le tick le plus frais de
+    # TOUS les symboles en jeu (deals fermés + positions ouvertes). C'est une propriété du
+    # SERVEUR, identique pour tous les symboles → on l'applique à tous les horodatages du
+    # cycle. Avant, l'offset était recalculé depuis out_deals[0].symbol : un samedi, ce
+    # premier deal pouvait être un pair forex dont le dernier tick datait de vendredi →
+    # offset aberrant → heures décalées de +12 h sur les fermetures (et appariement cassé).
+    offset = broker_utc_offset(
+        list({d.symbol for d in out_deals if d.symbol}
+             | {p.symbol for p in open_positions if getattr(p, "symbol", None)}))
+    if offset is None:
+        offset = 0
+
     # Premier passage : on pose un REPÈRE pour NE PAS réimporter l'historique. Deux
     # régimes TRÈS différents partagent ce branchement (user_id absent de SEEN, qui est
     # en mémoire donc perdu à chaque redémarrage) :
@@ -390,7 +425,7 @@ def process_account(row: dict):
     #      à last_sync_at, et on laisse les plus récents retomber dans la boucle d'ingest →
     #      RATTRAPAGE. /api/ingest déduplique par signature, donc zéro doublon.
     if user_id not in SEEN or row.get("last_sync_at") is None:
-        off0 = broker_utc_offset(out_deals[0].symbol) if out_deals else 0
+        off0 = offset
         last_sync_ts = None
         if row.get("last_sync_at") is not None:
             try:
@@ -409,10 +444,7 @@ def process_account(row: dict):
             SEEN[user_id] = set(d.ticket for d in out_deals if (d.time - off0) <= cutoff)
         # Repère aussi les positions DÉJÀ ouvertes → on n'alerte pas dessus à la (re)connexion
         # ni au redémarrage (elles étaient déjà ouvertes, ce ne sont pas de nouvelles entrées).
-        try:
-            SEEN_OPEN[user_id] = set(p.ticket for p in (mt5.positions_get() or []))
-        except Exception:
-            SEEN_OPEN[user_id] = set()
+        SEEN_OPEN[user_id] = set(p.ticket for p in open_positions)
         heartbeat(user_id, force=True)   # 1er passage : doit flipper last_sync_at NULL→non-null
         n_recover = len(out_deals) - len(SEEN[user_id])
         print(f"[mt5] compte {login} — repère posé ({len(SEEN[user_id])} deals ignorés"
@@ -424,7 +456,6 @@ def process_account(row: dict):
 
     seen = SEEN[user_id]
     posted = False
-    offset = broker_utc_offset(out_deals[0].symbol) if out_deals else 0
     for d in out_deals:
         if d.ticket in seen:
             continue
@@ -466,23 +497,21 @@ def process_account(row: dict):
     # On poste un trade "ouvert" (sans exit/pnl) → /api/ingest lance analyzeOpenTrade
     # (hors-session, revenge sizing, overtrading…). À la fermeture, le deal de sortie
     # complétera ce même trade (même symbol+direction+entry_time) sans créer de doublon.
-    try:
-        positions = mt5.positions_get() or []
-    except Exception:
-        positions = []
+    # Réutilise open_positions (déjà récupéré en haut) + l'offset DU CYCLE : l'ouverture et
+    # la fermeture emploient ainsi EXACTEMENT le même offset → mêmes entry_time → appariement
+    # fiable, sans doublon ni position « ouverte » fantôme.
     seen_open = SEEN_OPEN.setdefault(user_id, set())
-    for p in positions:
+    for p in open_positions:
         if p.ticket in seen_open:
             continue
         seen_open.add(p.ticket)
-        poff = broker_utc_offset(p.symbol)
         sl = float(p.sl) if getattr(p, "sl", 0) and p.sl > 0 else None
         open_payload = {
             "symbol":      str(p.symbol).strip(),
             "direction":   "long" if p.type == 0 else "short",   # 0=BUY → long, 1=SELL → short
             "size":        float(p.volume),
             "entry_price": float(p.price_open),
-            "entry_time":  iso(p.time - poff),
+            "entry_time":  iso(p.time - offset),
             "stop_loss":   sl,
         }
         if open_payload["entry_price"] > 0 and open_payload["size"] > 0:
