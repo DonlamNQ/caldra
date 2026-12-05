@@ -1,112 +1,139 @@
 'use client'
 
 const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 :root{
-  --bg:#08080d;--bg2:#0b0b12;--panel:#0d0d1a;--panel2:#12121f;--line:#1e1e35;--line2:#2a2a44;
-  --tx:#e6e8f0;--t2:#9aa0b4;--t3:#636a82;
-  --v:#8b5cf6;--v2:#7c3aed;--vsoft:rgba(139,92,246,.12);
+  --bg:#f6f6f9;--card:#ffffff;--soft:#f0eff6;
+  --ink:#16141f;--t2:#545266;--t3:#86849a;--line:#e7e6ef;--line2:#d7d6e3;
+  --v:#7c3aed;--v2:#6d28d9;--vsoft:#f1ebfe;
+  /* captures produit = ecran sombre reel */
+  --pk:#0d0d1a;--pk2:#12121f;--pkbg:#0a0a12;--pkline:#1e1e35;--pkline2:#2a2a44;--pktx:#e6e8f0;--pkt2:#9aa0b4;--pkt3:#636a82;
   --amber:#f5a623;--orange:#e07b2e;--red:#e2503c;--green:#49c57e;
   --sans:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;
-  --maxw:1120px;
+  --maxw:1140px;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--tx);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 a{color:inherit;text-decoration:none}
-::selection{background:rgba(139,92,246,.3)}
+::selection{background:#e5d8fb}
 .wrap{max-width:var(--maxw);margin:0 auto;padding:0 clamp(1.3rem,4vw,2.5rem)}
 
 .btn{display:inline-block;background:var(--v2);color:#fff;font-size:15px;font-weight:600;padding:14px 26px;border-radius:9px;transition:background .15s}
 .btn:hover{background:var(--v)}
-.btn-lg{padding:16px 30px;font-size:16px}
+.btn-lg{padding:16px 32px;font-size:16px}
 
-.promo{background:var(--bg2);border-bottom:1px solid var(--line);text-align:center;font-size:13px;color:var(--t2);padding:9px 18px}
-.promo b{color:var(--tx);font-weight:600}
-.promo .code{font-family:var(--mono);color:var(--v);font-weight:600}
+.promo{background:var(--ink);color:#eceaf5;text-align:center;font-size:13px;padding:9px 18px}
+.promo b{color:#fff;font-weight:600}
+.promo .code{font-family:var(--mono);color:#c4a9f7;font-weight:600}
 
-nav{position:sticky;top:0;z-index:100;height:68px;background:rgba(8,8,13,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav{position:sticky;top:0;z-index:100;height:70px;background:rgba(246,246,249,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 nav .wrap{display:flex;align-items:center;justify-content:space-between;height:100%}
-.logo{font-size:19px;font-weight:700;letter-spacing:-.3px;color:#fff}.logo b{color:var(--v)}
+.logo{font-size:20px;font-weight:800;letter-spacing:-.4px;color:var(--ink)}.logo b{color:var(--v)}
 .nav-links{display:flex;gap:30px}
-.nav-links a{font-size:14px;color:var(--t2)}.nav-links a:hover{color:var(--tx)}
+.nav-links a{font-size:14px;color:var(--t2)}.nav-links a:hover{color:var(--ink)}
 .nav-right{display:flex;align-items:center;gap:20px}
-.nav-right .login{font-size:14px;color:var(--tx)}
+.nav-right .login{font-size:14px;color:var(--ink)}
 .nav-cta{font-size:13.5px;font-weight:600;background:var(--v2);color:#fff;padding:10px 18px;border-radius:8px}
 .nav-cta:hover{background:var(--v)}
 
-.hero{padding:clamp(3.5rem,7vw,6rem) 0 clamp(2.5rem,5vw,4rem)}
-.hero h1{font-size:clamp(2.1rem,4.6vw,3.6rem);font-weight:700;line-height:1.08;letter-spacing:-1.3px;color:#fff;max-width:17ch}
-.hero .sub{font-size:clamp(16px,1.6vw,18.5px);color:var(--t2);max-width:50ch;margin-top:1.5rem;line-height:1.6}
-.hero-cta{margin-top:2.2rem;display:flex;align-items:center;gap:1.6rem;flex-wrap:wrap}
-.hero-cta .login{font-size:15px;color:var(--t2)}.hero-cta .login:hover{color:var(--tx)}
+.hero{padding:clamp(3.5rem,7vw,5.5rem) 0 clamp(2.5rem,5vw,3.5rem);text-align:center}
+.hero h1{font-size:clamp(2.2rem,5vw,4rem);font-weight:800;line-height:1.05;letter-spacing:-1.6px;color:var(--ink);max-width:19ch;margin:0 auto}
+.hero .sub{font-size:clamp(16px,1.6vw,19px);color:var(--t2);max-width:56ch;margin:1.5rem auto 0;line-height:1.6}
+.hero-cta{margin-top:2.2rem;display:flex;align-items:center;justify-content:center;gap:1.5rem;flex-wrap:wrap}
+.hero-cta .login{font-size:15px;color:var(--t2)}.hero-cta .login:hover{color:var(--ink)}
 .hero-shot{margin-top:clamp(2.8rem,5vw,4rem)}
 
-.app{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.app-bar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--bg2)}
-.app-bar .nm{font-size:12px;font-weight:600;letter-spacing:.3px;color:var(--tx)}
-.app-bar .acct{font-family:var(--mono);font-size:11px;color:var(--t3)}
-.app-bar .live{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;color:var(--t2)}
+/* ── captures produit (sombre) ──────────────────────────── */
+.app{background:var(--pk);border:1px solid var(--pkline);border-radius:13px;overflow:hidden;box-shadow:0 24px 60px -24px rgba(24,20,45,.4),0 2px 8px rgba(24,20,45,.06)}
+.app-bar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--pkline);background:var(--pkbg)}
+.app-bar .nm{font-size:12px;font-weight:600;letter-spacing:.3px;color:var(--pktx)}
+.app-bar .acct{font-family:var(--mono);font-size:11px;color:var(--pkt3)}
+.app-bar .live{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;color:var(--pkt2)}
 .app-bar .live i{width:6px;height:6px;border-radius:50%;background:var(--green);font-style:normal}
 .app-grid{display:grid;grid-template-columns:1.6fr 1fr}
-.app-main{padding:18px;border-right:1px solid var(--line)}
-.app-side{padding:18px;background:var(--bg2)}
+.app-main{padding:18px;border-right:1px solid var(--pkline)}
+.app-side{padding:18px;background:var(--pkbg)}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
-.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:12px}
-.kpi .k{font-family:var(--mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:7px}
-.kpi .v{font-family:var(--mono);font-size:21px;font-weight:600;color:var(--tx)}
-.kpi .v.score{color:var(--v)}
-.tape-h{font-family:var(--mono);font-size:9.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--t3);margin-bottom:10px}
+.kpi{background:var(--pk2);border:1px solid var(--pkline);border-radius:9px;padding:12px}
+.kpi .k{font-family:var(--mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--pkt3);margin-bottom:7px}
+.kpi .v{font-family:var(--mono);font-size:21px;font-weight:600;color:var(--pktx)}
+.kpi .v.score{color:#a78bfa}
+.tape-h{font-family:var(--mono);font-size:9.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--pkt3);margin-bottom:10px}
 table.tape{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px}
-table.tape th{text-align:left;font-weight:500;font-size:8.5px;letter-spacing:1px;text-transform:uppercase;color:var(--t3);padding:0 8px 9px;border-bottom:1px solid var(--line)}
-table.tape td{padding:9px 8px;border-bottom:1px solid var(--line);color:var(--t2);white-space:nowrap}
-table.tape .sym{color:var(--tx);font-weight:600}
-.dir{font-size:8px;letter-spacing:1px;padding:2px 5px;border-radius:3px;border:1px solid var(--line2)}
+table.tape th{text-align:left;font-weight:500;font-size:8.5px;letter-spacing:1px;text-transform:uppercase;color:var(--pkt3);padding:0 8px 9px;border-bottom:1px solid var(--pkline)}
+table.tape td{padding:9px 8px;border-bottom:1px solid var(--pkline);color:var(--pkt2);white-space:nowrap}
+table.tape .sym{color:var(--pktx);font-weight:600}
+.dir{font-size:8px;letter-spacing:1px;padding:2px 5px;border-radius:3px;border:1px solid var(--pkline2)}
 .dir.l{color:var(--green);border-color:rgba(73,197,126,.3)}
 .dir.s{color:#e08a7d;border-color:rgba(224,138,125,.3)}
-.side-h{font-family:var(--mono);font-size:9.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--t3);margin-bottom:14px}
-.alert{padding:12px 0;border-bottom:1px solid var(--line)}.alert:last-child{border-bottom:none}
+.side-h{font-family:var(--mono);font-size:9.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--pkt3);margin-bottom:14px}
+.alert{padding:12px 0;border-bottom:1px solid var(--pkline)}.alert:last-child{border-bottom:none}
 .alert .top{display:flex;align-items:center;gap:8px;margin-bottom:5px}
 .alert .bdg{font-family:var(--mono);font-size:8.5px;font-weight:600;letter-spacing:.5px;padding:1px 6px;border-radius:3px}
-.b1{color:var(--amber);background:rgba(245,166,35,.12)}
-.b2{color:var(--orange);background:rgba(224,123,46,.14)}
-.b3{color:var(--red);background:rgba(226,80,60,.16)}
-.alert .ty{font-family:var(--mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--t3)}
-.alert .tm{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--t3)}
-.alert .msg{font-size:12.5px;color:var(--tx);line-height:1.45}
-.alert.fresh{background:var(--vsoft);margin:0 -18px;padding:12px 18px;border-bottom:1px solid var(--line)}
-.alert.fresh .flag{font-family:var(--mono);font-size:8.5px;letter-spacing:1px;text-transform:uppercase;color:var(--v);margin-top:6px}
+.b1{color:var(--amber);background:rgba(245,166,35,.14)}
+.b2{color:var(--orange);background:rgba(224,123,46,.16)}
+.b3{color:var(--red);background:rgba(226,80,60,.18)}
+.alert .ty{font-family:var(--mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--pkt3)}
+.alert .tm{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--pkt3)}
+.alert .msg{font-size:12.5px;color:var(--pktx);line-height:1.45}
+.alert.fresh{background:rgba(139,92,246,.14);margin:0 -18px;padding:12px 18px;border-bottom:1px solid var(--pkline)}
+.alert.fresh .flag{font-family:var(--mono);font-size:8.5px;letter-spacing:1px;text-transform:uppercase;color:#a78bfa;margin-top:6px}
 
-.combo{display:grid;grid-template-columns:1fr 240px;gap:24px;align-items:center}
-.phone{background:#000;border:1px solid var(--line2);border-radius:26px;padding:14px 12px 20px;position:relative}
-.phone::before{content:'';position:absolute;top:9px;left:50%;transform:translateX(-50%);width:70px;height:5px;border-radius:3px;background:#1b1b2a}
+/* brokers */
+.brokers{padding:2.4rem 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.brokers .lbl{text-align:center;font-family:var(--mono);font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:1.4rem}
+.brokers .row{display:flex;align-items:center;justify-content:center;gap:clamp(1.6rem,5vw,3.4rem);flex-wrap:wrap}
+.brokers .b{font-size:17px;font-weight:600;color:var(--t2)}
+
+/* sections */
+.sec{padding:clamp(3.2rem,6vw,5rem) 0}
+.sec-top{max-width:62ch}
+.kick{font-family:var(--mono);font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--v);font-weight:500}
+h2{font-size:clamp(1.7rem,3.2vw,2.5rem);font-weight:800;letter-spacing:-.8px;line-height:1.1;color:var(--ink);margin-top:1rem}
+.lead{font-size:16.5px;color:var(--t2);margin-top:1.1rem;line-height:1.65;max-width:56ch}
+
+.feature .row{display:grid;grid-template-columns:1fr 1.12fr;gap:clamp(2rem,5vw,4.5rem);align-items:center}
+.feature.alt .row{grid-template-columns:1.12fr 1fr}
+.feature.alt .txt{order:2}
+.feature .cta{margin-top:1.8rem}
+.combo{display:grid;grid-template-columns:1fr 230px;gap:22px;align-items:center}
+.phone{background:#000;border:1px solid var(--pkline2);border-radius:26px;padding:14px 12px 20px;position:relative;box-shadow:0 20px 50px -20px rgba(24,20,45,.5)}
+.phone::before{content:'';position:absolute;top:9px;left:50%;transform:translateX(-50%);width:66px;height:5px;border-radius:3px;background:#1b1b2a}
 .phone-time{text-align:center;font-family:var(--mono);font-size:30px;font-weight:500;color:#fff;margin:18px 0 4px}
 .phone-date{text-align:center;font-size:11px;color:#8890a8;margin-bottom:20px}
-.push{background:rgba(24,24,36,.92);border:1px solid var(--line2);border-radius:14px;padding:12px 13px}
+.push{background:rgba(26,26,40,.95);border:1px solid var(--pkline2);border-radius:14px;padding:12px 13px}
 .push .ph{display:flex;align-items:center;gap:8px;margin-bottom:7px}
 .push .ic{width:18px;height:18px;border-radius:5px;background:var(--v2)}
-.push .ap{font-size:10px;font-weight:600;letter-spacing:.3px;color:#c7cbd9}
+.push .ap{font-size:10px;font-weight:600;color:#c7cbd9}
 .push .pt{margin-left:auto;font-size:9px;color:#71778c}
 .push .pm-t{font-size:13px;font-weight:600;color:#fff;margin-bottom:2px}
 .push .pm{font-size:12px;color:#aeb3c4;line-height:1.4}
 
-.feature{padding:clamp(3rem,6vw,5rem) 0;border-top:1px solid var(--line)}
-.feature .row{display:grid;grid-template-columns:1fr 1.15fr;gap:clamp(2rem,5vw,4.5rem);align-items:center}
-.feature.alt .row{grid-template-columns:1.15fr 1fr}
-.feature.alt .txt{order:2}
-.feature h2{font-size:clamp(1.6rem,3vw,2.3rem);font-weight:700;letter-spacing:-.6px;line-height:1.14;color:#fff}
-.feature p{font-size:16px;color:var(--t2);margin-top:1.1rem;line-height:1.65;max-width:46ch}
-.feature .cta{margin-top:1.8rem}
+/* detecteurs grille */
+.det-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 clamp(2rem,5vw,4rem);margin-top:2.4rem;border-top:1px solid var(--line)}
+.det{display:flex;gap:14px;align-items:baseline;padding:1.15rem 0;border-bottom:1px solid var(--line)}
+.det .bdg{font-family:var(--mono);font-size:9px;font-weight:600;padding:2px 7px;border-radius:4px;flex-shrink:0;margin-top:2px}
+.det .nm{font-size:15.5px;font-weight:600;color:var(--ink)}
+.det .ds{font-size:13.5px;color:var(--t2);margin-top:3px;line-height:1.55}
+.det-note{margin-top:1.8rem;font-size:14px;color:var(--t3)}
 
-.faq{padding:clamp(3rem,6vw,5rem) 0;border-top:1px solid var(--line)}
-.faq h2{font-size:clamp(1.7rem,3vw,2.4rem);font-weight:700;letter-spacing:-.6px;color:#fff;margin-bottom:2.2rem}
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(1.4rem,4vw,2.6rem);margin-top:2.6rem}
+.step{border-top:2px solid var(--ink);padding-top:1.2rem}
+.step h3{font-size:18px;font-weight:700;color:var(--ink)}
+.step p{font-size:14.5px;color:var(--t2);margin-top:.7rem;line-height:1.6}
+
+/* FAQ */
+.faq h2{margin-bottom:2rem}
 .qa{border-top:1px solid var(--line);padding:1.5rem 0}.qa:last-child{border-bottom:1px solid var(--line)}
-.qa .q{font-size:17px;font-weight:600;color:var(--tx)}
-.qa .a{font-size:15px;color:var(--t2);margin-top:.7rem;line-height:1.65;max-width:72ch}
+.qa .q{font-size:17px;font-weight:700;color:var(--ink)}
+.qa .a{font-size:15px;color:var(--t2);margin-top:.6rem;line-height:1.65;max-width:76ch}
 
-.final{padding:clamp(4rem,8vw,6.5rem) 0;border-top:1px solid var(--line);text-align:center}
-.final h2{font-size:clamp(1.9rem,3.6vw,2.9rem);font-weight:700;letter-spacing:-.8px;color:#fff;max-width:20ch;margin:0 auto}
-.final p{font-size:16px;color:var(--t2);max-width:48ch;margin:1.2rem auto 2rem}
+/* final */
+.final{text-align:center;background:var(--soft);border-top:1px solid var(--line)}
+.final h2{max-width:20ch;margin:0 auto}
+.final p{font-size:16.5px;color:var(--t2);max-width:50ch;margin:1.2rem auto 2rem}
 footer{border-top:1px solid var(--line);padding:2.4rem 0}
 footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
 .foot-links{display:flex;gap:1.6rem}.foot-links a{font-size:13px;color:var(--t3)}.foot-links a:hover{color:var(--t2)}
@@ -114,21 +141,21 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:1
 
 @media(max-width:900px){
   .nav-links{display:none}
-  .app-grid{grid-template-columns:1fr}.app-main{border-right:none;border-bottom:1px solid var(--line)}
-  .combo{grid-template-columns:1fr}.phone{max-width:260px;margin:0 auto}
+  .app-grid{grid-template-columns:1fr}.app-main{border-right:none;border-bottom:1px solid var(--pkline)}
+  .combo{grid-template-columns:1fr}.phone{max-width:250px;margin:0 auto}
   .feature .row,.feature.alt .row{grid-template-columns:1fr;gap:2rem}
   .feature.alt .txt{order:0}
+  .det-grid{grid-template-columns:1fr;gap:0}
+  .steps{grid-template-columns:1fr;gap:1.6rem}
 }
 @media(max-width:560px){
-  .hero-cta{flex-direction:column;align-items:flex-start}
+  .hero-cta{flex-direction:column}
   footer .wrap{flex-direction:column;text-align:center}
 }
 `
 
 const HTML = `
-<div class="promo">
-  <b>&minus;25 % à vie</b> pour les 25 premiers inscrits avec le code <span class="code">START25</span>
-</div>
+<div class="promo"><b>&minus;25 % à vie</b> pour les 25 premiers inscrits avec le code <span class="code">START25</span></div>
 
 <nav>
   <div class="wrap">
@@ -173,7 +200,7 @@ const HTML = `
           <table class="tape">
             <thead><tr><th>Heure</th><th>Actif</th><th>Sens</th><th>Entrée</th><th>Sortie</th><th style="text-align:right">P&amp;L</th></tr></thead>
             <tbody>
-              <tr><td>11:42</td><td class="sym">BTCUSD</td><td><span class="dir l">Long</span></td><td>44 820</td><td>&mdash;</td><td style="text-align:right;color:var(--t3)">ouvert</td></tr>
+              <tr><td>11:42</td><td class="sym">BTCUSD</td><td><span class="dir l">Long</span></td><td>44 820</td><td>&mdash;</td><td style="text-align:right;color:var(--pkt3)">ouvert</td></tr>
               <tr><td>11:38</td><td class="sym">BTCUSD</td><td><span class="dir s">Short</span></td><td>44 905</td><td>44 870</td><td style="text-align:right">+35,00</td></tr>
               <tr><td>11:21</td><td class="sym">BTCUSD</td><td><span class="dir l">Long</span></td><td>44 710</td><td>44 668</td><td style="text-align:right">&minus;42,00</td></tr>
               <tr><td>10:54</td><td class="sym">US500</td><td><span class="dir l">Long</span></td><td>5 212</td><td>5 224</td><td style="text-align:right">+60,00</td></tr>
@@ -201,24 +228,37 @@ const HTML = `
   </div>
 </header>
 
-<section class="feature" id="fonctionnement">
+<div class="brokers">
+  <div class="wrap">
+    <div class="lbl">Se connecte directement à ta plateforme</div>
+    <div class="row">
+      <span class="b">cTrader</span>
+      <span class="b">MetaTrader 5</span>
+      <span class="b">Interactive Brokers</span>
+      <span class="b">Tradovate</span>
+    </div>
+  </div>
+</div>
+
+<section class="sec feature" id="fonctionnement">
   <div class="wrap row">
     <div class="txt">
+      <div class="kick">Le moment qui compte</div>
       <h2>L'alerte arrive pendant que la position est ouverte.</h2>
-      <p>Au moment où tu augmentes ta taille après une perte, la notification tombe sur ton téléphone et sur ton écran. Tu peux encore corriger, c'est là que ça compte.</p>
+      <p class="lead">Au moment où tu augmentes ta taille après une perte, la notification tombe sur ton téléphone et sur ton écran. Tu peux encore corriger, c'est là que ça change une décision.</p>
       <a href="/signup" class="btn cta">Commencer l'essai de 7 jours</a>
     </div>
     <div class="combo">
       <div class="app">
         <div class="app-bar"><span class="nm">Caldra — Session</span><span class="live"><i></i>en direct</span></div>
         <div style="padding:18px">
-          <div class="alert fresh" style="margin:0;border-radius:9px;border:1px solid rgba(139,92,246,.3)">
+          <div class="alert fresh" style="margin:0;border-radius:9px;border:1px solid rgba(139,92,246,.35)">
             <div class="top"><span class="bdg b2">L2</span><span class="ty">Revenge sizing</span><span class="tm">maintenant</span></div>
             <div class="msg">Taille ×1,8 après une perte sur BTCUSD.</div>
           </div>
           <table class="tape" style="margin-top:16px">
             <tbody>
-              <tr><td>11:42</td><td class="sym">BTCUSD</td><td><span class="dir l">Long</span></td><td style="text-align:right;color:var(--t3)">ouvert</td></tr>
+              <tr><td>11:42</td><td class="sym">BTCUSD</td><td><span class="dir l">Long</span></td><td style="text-align:right;color:var(--pkt3)">ouvert</td></tr>
               <tr><td>11:38</td><td class="sym">BTCUSD</td><td><span class="dir s">Short</span></td><td style="text-align:right">+35,00</td></tr>
             </tbody>
           </table>
@@ -237,37 +277,60 @@ const HTML = `
   </div>
 </section>
 
-<section class="feature alt" id="detecteurs">
+<section class="sec" id="detecteurs">
+  <div class="wrap">
+    <div class="sec-top">
+      <div class="kick">Ce qu'on détecte</div>
+      <h2>Vingt-trois comportements surveillés en direct.</h2>
+      <p class="lead">Chaque règle est factuelle et chiffrée. Voici les plus parlants.</p>
+    </div>
+    <div class="det-grid">
+      <div class="det"><span class="bdg b2">L2</span><div><div class="nm">Revenge sizing</div><div class="ds">La taille grimpe après une perte, le chemin le plus court pour exploser une journée.</div></div></div>
+      <div class="det"><span class="bdg b1">L1</span><div><div class="nm">Re-entrée immédiate</div><div class="ds">Reprendre un trade quelques secondes après la sortie, l'impulsion plutôt que l'analyse.</div></div></div>
+      <div class="det"><span class="bdg b3">L3</span><div><div class="nm">Drawdown du jour</div><div class="ds">Perte journalière qui approche puis franchit ta limite. Préventif à 80 %, stop à 100 %.</div></div></div>
+      <div class="det"><span class="bdg b3">L3</span><div><div class="nm">Acharnement directionnel</div><div class="ds">Tu réattaques le même setup après deux pertes d'affilée, alors que l'idée est invalidée.</div></div></div>
+      <div class="det"><span class="bdg b2">L2</span><div><div class="nm">Cadence qui s'emballe</div><div class="ds">L'écart entre tes entrées s'effondre pendant que tu perds, le signe du tilt.</div></div></div>
+      <div class="det"><span class="bdg b2">L2</span><div><div class="nm">Sizing d'euphorie</div><div class="ds">La taille gonfle après un gain. L'excès de confiance, miroir du revenge.</div></div></div>
+      <div class="det"><span class="bdg b2">L2</span><div><div class="nm">Gains rendus</div><div class="ds">Après un pic de gain, tu rends une bonne partie dans la journée.</div></div></div>
+      <div class="det"><span class="bdg b1">L1</span><div><div class="nm">Hors session</div><div class="ds">Trade en dehors de tes horaires. Fatigue ou ennui, rarement de bons états.</div></div></div>
+    </div>
+    <p class="det-note">Et quinze autres : sur-exposition, désespoir de fin de session, empilement de positions, trade pendant les news, pertes consécutives…</p>
+  </div>
+</section>
+
+<section class="sec feature alt">
   <div class="wrap row">
-    <div class="app txt" style="padding:0">
+    <div class="app txt">
       <div class="app-bar"><span class="nm">Caldra — Règles</span></div>
       <div style="padding:18px">
-        <div class="tape-h">Détecteurs actifs</div>
+        <div class="tape-h">Tes seuils</div>
         <table class="tape">
           <tbody>
-            <tr><td class="sym">Revenge sizing</td><td style="text-align:right"><span class="bdg b2">L2</span></td></tr>
-            <tr><td class="sym">Drawdown du jour</td><td style="text-align:right"><span class="bdg b3">L3</span></td></tr>
-            <tr><td class="sym">Re-entrée immédiate</td><td style="text-align:right"><span class="bdg b1">L1</span></td></tr>
-            <tr><td class="sym">Acharnement directionnel</td><td style="text-align:right"><span class="bdg b3">L3</span></td></tr>
-            <tr><td class="sym">Cadence qui s'emballe</td><td style="text-align:right"><span class="bdg b2">L2</span></td></tr>
-            <tr><td class="sym">Hors session</td><td style="text-align:right"><span class="bdg b1">L1</span></td></tr>
+            <tr><td class="sym">Risque par trade</td><td style="text-align:right;color:var(--pktx)">1,0 %</td></tr>
+            <tr><td class="sym">Drawdown max / jour</td><td style="text-align:right;color:var(--pktx)">3,0 %</td></tr>
+            <tr><td class="sym">Pertes consécutives</td><td style="text-align:right;color:var(--pktx)">3</td></tr>
+            <tr><td class="sym">Fenêtre de session</td><td style="text-align:right;color:var(--pktx)">09:30 → 17:30</td></tr>
+            <tr><td class="sym">Trades max / session</td><td style="text-align:right;color:var(--pktx)">8</td></tr>
+            <tr><td class="sym">Mode prop firm</td><td style="text-align:right;color:#a78bfa">activé</td></tr>
           </tbody>
         </table>
       </div>
     </div>
     <div>
-      <h2>Ce sont tes règles qui sont surveillées.</h2>
-      <p>Horaires de session, risque par trade, pertes consécutives, drawdown maximum. Tu fixes tes seuils, Caldra veille dessus et les durcit automatiquement en mode prop firm. Vingt-trois détecteurs comportementaux en tout.</p>
+      <div class="kick">Tes règles, pas les nôtres</div>
+      <h2>Tu fixes le cadre, Caldra le fait respecter.</h2>
+      <p class="lead">Horaires, risque par trade, pertes consécutives, drawdown maximum. En mode prop firm, Caldra durcit automatiquement tes seuils pour coller aux contraintes de ton challenge.</p>
       <a href="/signup" class="btn cta">Commencer l'essai de 7 jours</a>
     </div>
   </div>
 </section>
 
-<section class="feature">
+<section class="sec feature">
   <div class="wrap row">
     <div class="txt">
-      <h2>Le journal se remplit tout seul.</h2>
-      <p>Tes trades remontent directement de ta plateforme. Win rate, profit factor, courbe de capital, performance par actif : les statistiques d'un journal complet, sans jamais tenir de tableur.</p>
+      <div class="kick">Le journal, sans le tableur</div>
+      <h2>Tes statistiques se remplissent toutes seules.</h2>
+      <p class="lead">Tes trades remontent directement de ta plateforme. Win rate, profit factor, courbe de capital, performance par actif : tout ce qu'un journal t'apporte, sans aucune saisie manuelle.</p>
       <a href="/signup" class="btn cta">Commencer l'essai de 7 jours</a>
     </div>
     <div class="app">
@@ -289,7 +352,21 @@ const HTML = `
   </div>
 </section>
 
-<section class="faq" id="faq">
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-top">
+      <div class="kick">Comment ça marche</div>
+      <h2>Configure une fois, Caldra veille ensuite.</h2>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Connecte ta plateforme</h3><p>Connexion directe en lecture seule. Tes trades remontent tout seuls, sans aucune saisie. Caldra ne passe jamais d'ordre.</p></div>
+      <div class="step"><h3>Pose tes règles</h3><p>Horaires, risque par trade, drawdown maximum. Ce sont tes standards qui sont surveillés, pas des valeurs imposées.</p></div>
+      <div class="step"><h3>Trade, reçois tes alertes</h3><p>Dès qu'un pattern se déclenche, l'alerte tombe en moins d'une seconde, sur le dashboard et sur ton téléphone.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec faq" id="faq">
   <div class="wrap">
     <h2>Questions fréquentes</h2>
     <div class="qa">
@@ -305,13 +382,17 @@ const HTML = `
       <div class="a">Pour MetaTrader 5, tu renseignes ton mot de passe investisseur en lecture seule, chiffré en AES-256-GCM avant stockage. Pour cTrader et Interactive Brokers, la connexion passe par leur autorisation officielle : ton mot de passe principal ne transite jamais par Caldra.</div>
     </div>
     <div class="qa">
-      <div class="q">Qu'est-ce que Caldra fait qu'un journal de trading ne fait pas ?</div>
+      <div class="q">Sur quels appareils je reçois les alertes ?</div>
+      <div class="a">Sur le dashboard en direct, en notification push sur iOS et Android, en notification desktop, et en option via Discord et Telegram.</div>
+    </div>
+    <div class="qa">
+      <div class="q">Qu'est-ce que Caldra fait qu'un journal ne fait pas ?</div>
       <div class="a">Il t'alerte pendant la session, au moment où le comportement dérape, pas le soir une fois la perte encaissée.</div>
     </div>
   </div>
 </section>
 
-<section class="final">
+<section class="sec final">
   <div class="wrap">
     <h2>Trade ta prochaine session sous surveillance.</h2>
     <p>Branche ton compte en lecture seule et reçois tes alertes dès la première session.</p>
@@ -321,7 +402,7 @@ const HTML = `
 
 <footer>
   <div class="wrap">
-    <a href="#" class="logo" style="font-size:16px">Cald<b>ra</b></a>
+    <a href="#" class="logo" style="font-size:17px">Cald<b>ra</b></a>
     <div class="foot-links"><a href="/mentions-legales">CGU</a><a href="/confidentialite">Confidentialité</a><a href="/support">Support</a></div>
     <span class="foot-mail">contact@getcaldra.com</span>
   </div>
