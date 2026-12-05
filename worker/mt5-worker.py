@@ -28,6 +28,7 @@ import sys
 import time
 import json
 import base64
+import socket
 import hashlib
 from datetime import datetime, timedelta, timezone
 
@@ -115,6 +116,24 @@ KEY = hashlib.sha256(MT5_ENC_KEY.encode()).digest()  # même dérivation que lib
 
 # Brokers gérés par CE terminal (préfixes de serveur, minuscules). Vide = tous.
 BROKER_PREFIXES = [b.strip().lower() for b in os.environ.get("MT5_BROKER", "").split(",") if b.strip()]
+
+# ── Verrou MONO-INSTANCE ──────────────────────────────────────────────────────
+# Empêche deux workers MT5 de tourner en parallèle. Sinon chaque process lit les mêmes
+# deals et les POST tous les deux → trades EN DOUBLE (et avec des offsets de fuseau
+# parfois différents → une copie à la bonne heure, une décalée). C'est ce qui arrivait
+# quand `schtasks /End` laissait l'ancien python.exe orphelin et qu'un second démarrait.
+# On réserve un port localhost : il se libère tout seul quand le process meurt (un
+# fichier .lock, lui, resterait orphelin après un crash). Un 2e worker échoue le bind
+# → il s'arrête proprement. Désactivable via MT5_LOCK_PORT=0 (tests).
+_LOCK_PORT = int(os.environ.get("MT5_LOCK_PORT", "53517"))
+if _LOCK_PORT > 0:
+    _lock_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        _lock_sock.bind(("127.0.0.1", _LOCK_PORT))
+        _lock_sock.listen(1)
+    except OSError:
+        print(f"[mt5] un autre worker tourne déjà (port {_LOCK_PORT} occupé) — cette instance s'arrête.")
+        sys.exit(0)
 
 supabase = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
@@ -249,34 +268,51 @@ def ensure_init(force: bool = False):
             mt5.initialize()
 
 
-def broker_utc_offset(symbols):
-    """Décalage (secondes, arrondi à l'heure) entre l'heure serveur du broker et
-    l'UTC réel. Les deals MT5 sont horodatés en heure-broker → conversion en UTC.
+# Plage plausible du décalage serveur MT5. Les brokers FX règlent leur heure serveur
+# entre GMT+0 et ~GMT+3 (clôture NY à minuit serveur) ; marge large. Tout timestamp dont
+# l'offset implicite sort de cette plage est PÉRIMÉ (ex. dernier tick d'un pair forex il y
+# a 12 h un week-end) → on l'ignore. C'était la cause des heures décalées de +12/+14 h.
+BROKER_OFFSET_MIN = -5 * 3600
+BROKER_OFFSET_MAX = 5 * 3600
 
-    Le décalage est une propriété du SERVEUR, identique pour tous les symboles. On le
-    dérive du tick le PLUS FRAIS parmi les symboles candidats : symbol_info_tick renvoie
-    l'heure du DERNIER tick, qui peut dater de plusieurs heures quand le marché de ce
-    symbole est fermé (ex. un pair forex un samedi → dernier tick vendredi). Un tick périmé
-    donnait un offset aberrant (ex. -10 h) → heures stockées décalées de +12 h, et
-    l'appariement ouverture↔fermeture cassé. En retenant le tick le plus RÉCENT parmi les
-    candidats (le crypto cote 24/7, donc frais même le week-end), l'offset reste fiable même
-    marché partiellement fermé. Renvoie None si aucun tick exploitable (le caller défaut à 0)."""
+
+def broker_utc_offset(symbols=None, broker_timestamps=None):
+    """Décalage (secondes, arrondi à l'heure) entre l'heure serveur du broker et l'UTC réel.
+    Les deals MT5 sont horodatés en heure-broker → conversion en UTC via cet offset.
+
+    On le dérive du timestamp broker FRAIS le plus récent disponible : pour un évènement
+    qui vient d'avoir lieu (deal qui se clôture, position qui ouvre, tick live), on a
+    ts_broker - now ≈ offset serveur. On IGNORE tout candidat dont l'offset implicite est
+    aberrant (hors [-5 h, +5 h]) : c'est un timestamp périmé, qui donnait auparavant des
+    décalages de +12/+14 h quand un symbole n'avait pas coté depuis des heures. Parmi les
+    candidats plausibles, on garde le plus récent (le plus proche de « maintenant » côté
+    broker). `broker_timestamps` (temps des deals/positions) prime car un évènement qu'on
+    ingère en quasi temps réel est le signal le plus fiable. Renvoie None si rien d'exploitable."""
     if isinstance(symbols, str):
         symbols = [symbols]
-    freshest = None
-    for sym in symbols:
+    now = time.time()
+    candidates = list(broker_timestamps or [])
+    for sym in (symbols or []):
         if not sym:
             continue
         try:
             mt5.symbol_select(sym, True)
             t = mt5.symbol_info_tick(sym)
-            if t and t.time and (freshest is None or t.time > freshest):
-                freshest = t.time
+            if t and t.time:
+                candidates.append(t.time)
         except Exception:
             pass
-    if freshest is None:
-        return None
-    return int(round((freshest - time.time()) / 3600.0) * 3600)
+    best_ts = None
+    best_off = None
+    for ts in candidates:
+        if not ts:
+            continue
+        off = int(round((ts - now) / 3600.0) * 3600)
+        if off < BROKER_OFFSET_MIN or off > BROKER_OFFSET_MAX:
+            continue  # timestamp périmé → offset implicite aberrant → ignoré
+        if best_ts is None or ts > best_ts:
+            best_ts, best_off = ts, off
+    return best_off
 
 
 def process_account(row: dict):
@@ -399,15 +435,16 @@ def process_account(row: dict):
     except Exception:
         open_positions = []
 
-    # Décalage broker→UTC calculé UNE SEULE fois par cycle, depuis le tick le plus frais de
-    # TOUS les symboles en jeu (deals fermés + positions ouvertes). C'est une propriété du
-    # SERVEUR, identique pour tous les symboles → on l'applique à tous les horodatages du
-    # cycle. Avant, l'offset était recalculé depuis out_deals[0].symbol : un samedi, ce
-    # premier deal pouvait être un pair forex dont le dernier tick datait de vendredi →
-    # offset aberrant → heures décalées de +12 h sur les fermetures (et appariement cassé).
+    # Décalage broker→UTC calculé UNE SEULE fois par cycle, appliqué à TOUS les horodatages
+    # du cycle (deals fermés ET positions ouvertes) → ouverture et fermeture emploient le
+    # même offset → appariement fiable. On le dérive en priorité des timestamps des deals et
+    # positions (un évènement qu'on ingère en quasi temps réel donne ts_broker - now ≈ offset),
+    # avec les ticks en secours. Les timestamps périmés (offset implicite aberrant) sont
+    # ignorés — c'était la cause des décalages de +12/+14 h un week-end.
     offset = broker_utc_offset(
-        list({d.symbol for d in out_deals if d.symbol}
-             | {p.symbol for p in open_positions if getattr(p, "symbol", None)}))
+        symbols=list({d.symbol for d in out_deals if d.symbol}
+                     | {p.symbol for p in open_positions if getattr(p, "symbol", None)}),
+        broker_timestamps=[d.time for d in out_deals] + [p.time for p in open_positions])
     if offset is None:
         offset = 0
 

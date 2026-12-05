@@ -7,7 +7,13 @@ cd /d "%~dp0"
 
 echo Arret de la tache CaldraMT5Worker...
 schtasks /End /TN "CaldraMT5Worker"
-REM Laisse le process se terminer avant d'ecraser les fichiers.
+REM schtasks /End ne tue que le cmd parent : le python.exe enfant reste souvent
+REM orphelin et continue de poster les trades EN DOUBLE. On tue donc explicitement
+REM tout worker python residuel avant de relancer. (Le terminal MT5 est terminal64.exe,
+REM il n'est pas touche.)
+echo Arret des workers python residuels...
+taskkill /F /IM python.exe > nul 2>&1
+REM Laisse les process se terminer avant d'ecraser les fichiers.
 timeout /t 3 /nobreak > nul
 
 echo Telechargement de mt5-worker.py...
