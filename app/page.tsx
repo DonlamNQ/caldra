@@ -396,6 +396,39 @@ nav{background:linear-gradient(180deg,rgba(244,243,249,.9),rgba(244,243,249,.6))
 .plan-btn-sec:hover{border-color:var(--v);color:var(--v)}
 .cmp-new{background:linear-gradient(160deg,rgba(124,58,237,.09),#fff 60%);box-shadow:0 0 50px -26px rgba(124,58,237,.3)}
 .cmp-new .cmp-li{color:var(--tx)}
+
+/* ===== ÉCHELLE — plus grand et plus aéré (esprit Squarespace / TradeZella) ===== */
+.wrap{max-width:1240px}
+.hero{padding-top:clamp(8.5rem,12vw,12rem);padding-bottom:clamp(4rem,7vw,7rem)}
+.hero-eyebrow{margin-bottom:2.6rem;padding:9px 20px;font-size:10.5px}
+.hero h1{font-size:clamp(2.6rem,6vw,5rem);letter-spacing:-2px;max-width:15ch;margin-bottom:2rem;line-height:1.02}
+.hero-sub{font-size:clamp(16px,1.7vw,20px);max-width:640px;margin-bottom:3rem;line-height:1.72}
+.btn-pri{padding:18px 38px;font-size:15.5px;border-radius:13px}
+.btn-sec{padding:18px 32px;font-size:15.5px;border-radius:13px}
+.hero-trust{margin-top:2.6rem;gap:1.4rem}
+.preview{margin-top:clamp(4.5rem,8vw,7.5rem)}
+.panel{width:min(1140px,100%);border-radius:24px}
+.sec{padding-top:clamp(5.5rem,9vw,9rem);padding-bottom:clamp(5.5rem,9vw,9rem)}
+.tag{margin-bottom:2.2rem;padding:8px 18px}
+.h2{font-size:clamp(2rem,3.8vw,3.3rem);letter-spacing:-1.8px;line-height:1.06}
+.lead{font-size:clamp(16px,1.6vw,19px);max-width:650px;line-height:1.85;margin-top:1.8rem}
+.stats{gap:clamp(2rem,5vw,5rem)}
+.stat-n{font-size:clamp(2.6rem,5vw,4.1rem);letter-spacing:-2.5px}
+.split{gap:clamp(3rem,7vw,7rem)}
+.steps{gap:1.8rem;margin-top:4.5rem}
+.step{padding:clamp(2.2rem,3.4vw,3rem);border-radius:22px}
+.testi{gap:1.8rem;margin-top:4.5rem}
+.pricing{max-width:960px;gap:1.8rem;margin-top:4.5rem}
+.plan{padding:clamp(2.2rem,3.4vw,3rem);border-radius:26px}
+.plan-price{font-size:56px}
+.det-grid{gap:clamp(3rem,6vw,5rem);margin-top:4.5rem}
+.fcta{padding-top:clamp(7rem,14vw,12rem);padding-bottom:clamp(7rem,14vw,12rem)}
+.fcta-h{font-size:clamp(2.4rem,5.4vw,4.6rem);letter-spacing:-2.5px}
+.fcta-sub{font-size:17px;max-width:560px}
+.demo-wrap,.jrn-card{border-radius:24px}
+@media(max-width:560px){
+  .hero h1{font-size:clamp(2.3rem,9vw,3rem);letter-spacing:-1.3px}
+}
 `
 
 const DETECTORS = [
