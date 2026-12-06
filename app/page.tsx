@@ -358,7 +358,9 @@ footer{padding:2.2rem 0;border-top:.5px solid var(--b1);position:relative;z-inde
   --v:#7c3aed;--v2:#6d28d9;--v3:#8b5cf6;--va:rgba(124,58,237,.08);--vb:rgba(124,58,237,.26);
   --green:#2f9e68;--amber:#b07a12;--orange:#bd5a1f;--red:#c0392b;
 }
-body{background:var(--bg);color:var(--tx)}
+/* le <body> de layout.tsx a un background inline sombre -> !important pour le battre
+   (uniquement sur la landing, ce <style> n'existe pas sur les pages sombres) */
+html,body{background:var(--bg)!important;color:var(--tx)}
 .bg-grid{background-image:linear-gradient(rgba(23,16,45,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(23,16,45,.045) 1px,transparent 1px)}
 .aura-1{background:radial-gradient(ellipse,rgba(124,58,237,.1),transparent 62%)}
 .aura-2{background:radial-gradient(ellipse,rgba(124,58,237,.07),transparent 64%)}
