@@ -44,7 +44,7 @@ a{color:inherit;text-decoration:none}
 .promo-cta:hover{transform:translateY(-1px)}
 
 /* NAV */
-nav{position:fixed;top:40px;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:1.1rem clamp(1.6rem,5vw,4.75rem);border-bottom:.5px solid var(--b1);backdrop-filter:blur(26px) saturate(150%);background:linear-gradient(180deg,rgba(7,5,16,.84),rgba(7,5,16,.5));transition:transform .42s cubic-bezier(.16,1,.3,1)}
+nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:1.1rem clamp(1.6rem,5vw,4.75rem);border-bottom:.5px solid var(--b1);backdrop-filter:blur(26px) saturate(150%);background:linear-gradient(180deg,rgba(7,5,16,.84),rgba(7,5,16,.5));transition:transform .42s cubic-bezier(.16,1,.3,1)}
 nav.nav-hidden{transform:translateY(-130px)}
 .n-logo{font-size:14px;font-weight:600;letter-spacing:5px;text-transform:uppercase;color:#fff}.n-logo span{color:var(--v)}
 .n-links{display:flex;gap:2.5rem}
@@ -448,16 +448,6 @@ const HTML = `
 <div class="bg-aura aura-1"></div>
 <div class="bg-aura aura-2"></div>
 
-<div class="promo-bar">
-  <span class="promo-spark">✦</span>
-  <span class="promo-badge">Offre de lancement</span>
-  <span><b>&minus;25 % à vie</b> <span class="promo-xtra">pour les 25 premiers inscrits</span></span>
-  <button type="button" class="promo-code" onclick="if(navigator.clipboard)navigator.clipboard.writeText('START25');var l=this.querySelector('.pc-l'),b=this;this.classList.add('copied');l.textContent='Copié ✓';setTimeout(function(){b.classList.remove('copied');l.textContent='START25'},1500)">
-    <span class="pc-l">START25</span>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-  </button>
-  <a href="/signup" class="promo-cta">J'en profite →</a>
-</div>
 
 <nav>
   <a href="#" class="n-logo">Cald<span>ra</span></a>
@@ -484,8 +474,6 @@ const HTML = `
   </div>
   <div class="hero-trust">
     <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>7 jours d'essai</span>
-    <span class="htrust-sep"></span>
-    <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>&minus;25 % early adopter</span>
     <span class="htrust-sep"></span>
     <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>Disponible maintenant</span>
   </div>
@@ -713,11 +701,11 @@ const HTML = `
 <section class="sec wrap center" id="tarifs" data-reveal>
   <div class="tag">Tarifs</div>
   <div class="h2">Simple.<br>Rentabilisé au <em>premier trade évité.</em></div>
-  <p class="lead"><strong style="color:var(--tx)">&minus;25 % à vie</strong> pour les 25 premiers inscrits · Pro à <strong style="color:var(--tx)">14,25€</strong> · Max à <strong style="color:var(--tx)">21,75€</strong></p>
+  <p class="lead">Essai de 7 jours sur chaque formule. Sans engagement, résiliable à tout moment.</p>
   <div class="pricing">
     <div class="plan plan-pro">
       <div class="plan-lab">Pro</div>
-      <div class="plan-price"><sup>€</sup>14,25<sub>/mois</sub><span class="plan-strike">19€</span><span class="plan-promo-tag">&minus;25 %</span></div>
+      <div class="plan-price"><sup>€</sup>19<sub>/mois</sub></div>
       <div class="plan-tag">Surveillance comportementale complète. Alertes immédiates dès qu'un pattern dangereux est détecté.</div>
       <ul class="plan-features">
         <li><div class="pfc pfc-d"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>14 détecteurs comportementaux</li>
@@ -733,7 +721,7 @@ const HTML = `
     <div class="plan plan-max">
       <div class="plan-pop">Recommandé</div>
       <div class="plan-lab">Max</div>
-      <div class="plan-price"><sup>€</sup>21,75<sub>/mois</sub><span class="plan-strike">29€</span><span class="plan-promo-tag">&minus;25 %</span></div>
+      <div class="plan-price"><sup>€</sup>29<sub>/mois</sub></div>
       <div class="plan-tag">Tout le plan Pro, avec la détection comportementale la plus poussée et un suivi hebdomadaire.</div>
       <ul class="plan-features">
         <li><div class="pfc pfc-d"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span style="color:var(--t3)">Tout le plan Pro inclus, plus :</span></li>
