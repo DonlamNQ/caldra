@@ -17,6 +17,7 @@ export default function ConnectMt5() {
   const [server, setServer] = useState('')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -74,11 +75,24 @@ export default function ConnectMt5() {
             <input value={server} onChange={e => setServer(e.target.value)} placeholder="ex. XMGlobal-MT5 15" style={input} />
           </div>
           <div style={{ marginBottom: 18 }}>
-            <label style={label}>Mot de passe</label>
+            <label style={label}>Mot de passe investisseur (lecture seule)</label>
             <div style={{ position: 'relative' }}>
               <input value={password} onChange={e => setPassword(e.target.value)} type={showPw ? 'text' : 'password'} placeholder="••••••••" style={{ ...input, paddingRight: 66 }} />
               <button type="button" onClick={() => setShowPw(v => !v)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: C.t2, fontSize: 11, fontFamily: SANS, cursor: 'pointer', padding: '4px 6px' }}>{showPw ? 'Masquer' : 'Afficher'}</button>
             </div>
+            <div style={{ fontSize: 11.5, color: C.t2, marginTop: 8, lineHeight: 1.5, fontFamily: SANS }}>
+              Utilise le mot de passe <strong style={{ color: C.tx }}>investisseur</strong> de MT5. Caldra lit tes trades en lecture seule : il ne peut <strong style={{ color: C.tx }}>jamais</strong> passer d'ordre ni retirer de l'argent.
+            </div>
+            <button type="button" onClick={() => setShowHelp(v => !v)} style={{ background: 'transparent', border: 'none', color: C.v, fontSize: 11.5, fontFamily: SANS, cursor: 'pointer', padding: '7px 0 0', textDecoration: 'underline' }}>
+              Comment trouver mon mot de passe investisseur ?
+            </button>
+            {showHelp && (
+              <div style={{ fontSize: 11.5, color: C.t2, marginTop: 8, lineHeight: 1.6, fontFamily: SANS, background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 8, padding: '10px 12px' }}>
+                Il est fourni par ton broker à la création du compte. Tu peux aussi le définir ou le régénérer :
+                <br />• dans ton espace client broker (section « mots de passe » / « investor »), ou
+                <br />• dans MetaTrader 5 : clic droit sur ton compte → « Changer le mot de passe » → type « Investisseur (lecture seule) ».
+              </div>
+            )}
           </div>
 
           {err && <div style={{ fontSize: 12.5, color: C.red, marginBottom: 14, lineHeight: 1.5 }}>{err}</div>}
@@ -92,7 +106,7 @@ export default function ConnectMt5() {
           </button>
 
           <div style={{ fontSize: 11, color: C.t3, textAlign: 'center', marginTop: 14, lineHeight: 1.5 }}>
-            Ton mot de passe est chiffré et stocké de façon sécurisée. Tu peux te déconnecter à tout moment.
+            Connexion en lecture seule. Ton mot de passe est chiffré (AES-256-GCM) et tu peux te déconnecter à tout moment.
           </div>
         </div>
       </div>
