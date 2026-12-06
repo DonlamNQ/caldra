@@ -3409,6 +3409,14 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
         </div>
       </Card>
 
+      {/* Mes données (export RGPD) */}
+      <Card title="Mes données">
+        <div style={{ fontSize: 12, color: C.td, lineHeight: 1.5, marginBottom: 14 }}>Télécharge toutes tes données Caldra (profil, règles, trades, alertes) au format JSON. Aucun identifiant ni mot de passe n'est inclus.</div>
+        <a href="/api/account/export" style={{ display: 'inline-block', padding: '11px 18px', background: 'transparent', border: `.5px solid ${C.b2}`, borderRadius: 7, color: C.tx, fontSize: 11, fontFamily: SANS, textDecoration: 'none' }}>
+          Exporter mes données (JSON)
+        </a>
+      </Card>
+
       {/* Zone dangereuse */}
       <Card title="Zone dangereuse" accent="rgba(224,80,80,.4)">
         <div style={{ fontSize: 12, color: C.td, lineHeight: 1.5, marginBottom: 14 }}>Action définitive : tes trades, alertes et règles seront effacés. Ton abonnement, lui, doit être résilié séparément depuis Billing.</div>
