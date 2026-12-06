@@ -705,7 +705,7 @@ const HTML = `
   <div class="pricing">
     <div class="plan plan-pro">
       <div class="plan-lab">Pro</div>
-      <div class="plan-price"><sup>€</sup>19<sub>/mois</sub></div>
+      <div class="plan-price"><sup>€</sup>14,25<sub>/mois</sub><span class="plan-strike">19€</span><span class="plan-promo-tag">&minus;25 %</span></div>
       <div class="plan-tag">Surveillance comportementale complète. Alertes immédiates dès qu'un pattern dangereux est détecté.</div>
       <ul class="plan-features">
         <li><div class="pfc pfc-d"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>14 détecteurs comportementaux</li>
@@ -721,7 +721,7 @@ const HTML = `
     <div class="plan plan-max">
       <div class="plan-pop">Recommandé</div>
       <div class="plan-lab">Max</div>
-      <div class="plan-price"><sup>€</sup>29<sub>/mois</sub></div>
+      <div class="plan-price"><sup>€</sup>21,75<sub>/mois</sub><span class="plan-strike">29€</span><span class="plan-promo-tag">&minus;25 %</span></div>
       <div class="plan-tag">Tout le plan Pro, avec la détection comportementale la plus poussée et un suivi hebdomadaire.</div>
       <ul class="plan-features">
         <li><div class="pfc pfc-d"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span style="color:var(--t3)">Tout le plan Pro inclus, plus :</span></li>
