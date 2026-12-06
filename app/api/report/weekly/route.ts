@@ -8,7 +8,7 @@ import { renderToBuffer } from '@react-pdf/renderer'
 import React from 'react'
 import { WeeklyReport } from '@/lib/pdf/WeeklyReport'
 import { buildReportData, fetchPropFirmInfo } from '@/lib/reportData'
-import { isMaxPlan, isPaidPlan, isVip } from '@/lib/plans'
+import { isMaxPlan, isPaidPlan, isVip, isEntitled } from '@/lib/plans'
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 
@@ -75,10 +75,14 @@ export async function GET(req: NextRequest) {
 
   const { data: profile } = await service
     .from('user_profiles')
-    .select('plan')
+    .select('plan, subscription_status')
     .eq('user_id', user.id)
     .single()
   const vip = isVip(user.email)
+  // Abonnement requis (le middleware ne protège pas les routes /api).
+  if (!isEntitled(profile?.subscription_status, user.email)) {
+    return NextResponse.json({ error: 'Abonnement requis.' }, { status: 403 })
+  }
   if (period === 'week' && !isMaxPlan(profile?.plan) && !vip) {
     return NextResponse.json({ error: 'Le rapport hebdomadaire est réservé au plan Max.' }, { status: 403 })
   }

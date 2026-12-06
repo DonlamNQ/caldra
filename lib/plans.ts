@@ -17,6 +17,15 @@ export function isPaidPlan(plan: string | null | undefined): boolean {
   return plan === 'pro' || isMaxPlan(plan)
 }
 
+/** true si l'abonnement donne droit à l'accès (essai, actif, ou impayé en sursis),
+ * ou si l'email est VIP. Même logique que le gate du middleware : l'accès dépend du
+ * `subscription_status`, pas de la colonne `plan` (qui vaut 'pro' par défaut). À utiliser
+ * dans les routes /api (que le middleware ne protège pas) pour bloquer un compte résilié. */
+export function isEntitled(status: string | null | undefined, email?: string | null): boolean {
+  if (isVip(email)) return true
+  return status === 'trialing' || status === 'active' || status === 'past_due'
+}
+
 /** Normalise une valeur de plan reçue (ex. metadata Stripe) vers le nom canonique. */
 export function normalizePlan(plan: string | null | undefined): Plan | null {
   if (plan === 'pro') return 'pro'

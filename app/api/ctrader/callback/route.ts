@@ -20,11 +20,23 @@ export async function GET(req: NextRequest) {
 
   if (!code) return NextResponse.redirect(`${errorRedirect}&reason=missing_code`)
 
-  // cTrader ne renvoie PAS le paramètre `state`. On identifie le user via sa session
-  // Supabase : le callback est appelé dans son navigateur, les cookies d'auth sont présents.
-  const sessionClient = await createSessionClient()
-  const { data: { user } } = await sessionClient.auth.getUser()
-  const userId = user?.id ?? searchParams.get('state')
+  // Identité du user : JAMAIS depuis un paramètre d'URL (devinable → CSRF de liaison de
+  // compte). On la prend du cookie httpOnly posé au /connect (nonce.userId), avec repli
+  // sur la session Supabase (même navigateur). Si cTrader renvoie `state`, il doit matcher
+  // le nonce du cookie.
+  const cookieVal = req.cookies.get('ctrader_oauth')?.value ?? ''
+  const [cookieNonce, cookieUserId] = cookieVal.split('.')
+  const returnedState = searchParams.get('state')
+  if (cookieNonce && returnedState && returnedState !== cookieNonce) {
+    return NextResponse.redirect(`${errorRedirect}&reason=invalid_state`)
+  }
+
+  let userId: string | null = cookieUserId || null
+  if (!userId) {
+    const sessionClient = await createSessionClient()
+    const { data: { user } } = await sessionClient.auth.getUser()
+    userId = user?.id ?? null
+  }
 
   if (!userId) return NextResponse.redirect(`${errorRedirect}&reason=no_session`)
 

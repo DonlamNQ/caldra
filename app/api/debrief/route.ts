@@ -5,7 +5,7 @@ import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import Anthropic from '@anthropic-ai/sdk'
-import { isMaxPlan, isVip } from '@/lib/plans'
+import { isMaxPlan, isVip, isEntitled } from '@/lib/plans'
 import { alertLabel } from '@/lib/alertLabels'
 
 // Débrief de session HYBRIDE : les chiffres sont calculés ici (exacts, jamais
@@ -44,7 +44,12 @@ export async function POST(_req: NextRequest) {
   )
 
   const { data: profile } = await service
-    .from('user_profiles').select('plan').eq('user_id', user.id).single()
+    .from('user_profiles').select('plan, subscription_status').eq('user_id', user.id).single()
+  // Abonnement requis (le middleware ne protège pas les routes /api) : bloque aussi un
+  // compte résilié qui conserverait plan='max'.
+  if (!isEntitled(profile?.subscription_status, user.email)) {
+    return NextResponse.json({ error: 'Abonnement requis.' }, { status: 403 })
+  }
   if (!isMaxPlan(profile?.plan) && !isVip(user.email)) {
     return NextResponse.json({ error: 'Le débrief de session est réservé au plan Max.' }, { status: 403 })
   }
