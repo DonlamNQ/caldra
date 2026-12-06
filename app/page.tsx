@@ -502,11 +502,11 @@ const HTML = `
   <h1>Bien plus qu'un <em>journal de trading.</em></h1>
   <p class="hero-sub">Caldra fait tout ce qu'un journal de trading fait, stats, win rate, profit factor, débriefs IA, puis va plus loin : il t'alerte en temps réel quand ton comportement déraille. Pendant la session, pas le soir une fois le mal fait.</p>
   <div class="hero-ctas">
-    <a href="/signup" class="btn-pri">Essayer 7 jours gratuitement →</a>
+    <a href="/signup" class="btn-pri">Tester gratuitement →</a>
     <a href="/login" class="btn-sec">J'ai déjà un compte</a>
   </div>
   <div class="hero-trust">
-    <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>7 jours d'essai</span>
+    <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>Accès testeur gratuit</span>
     <span class="htrust-sep"></span>
     <span class="htrust"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>Disponible maintenant</span>
   </div>
@@ -734,7 +734,7 @@ const HTML = `
 <section class="sec wrap center" id="tarifs" data-reveal>
   <div class="tag">Tarifs</div>
   <div class="h2">Simple.<br>Rentabilisé au <em>premier trade évité.</em></div>
-  <p class="lead">Essai de 7 jours sur chaque formule. Sans engagement, résiliable à tout moment.</p>
+  <p class="lead">Accès gratuit pendant la phase de test, sans carte bancaire. Ces tarifs s'appliqueront au lancement.</p>
   <div class="pricing">
     <div class="plan plan-pro">
       <div class="plan-lab">Pro</div>
@@ -749,7 +749,7 @@ const HTML = `
         <li><div class="pfc pfc-d"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>Rapport mensuel</li>
         <li><div class="pfc pfc-d"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>Historique illimité</li>
       </ul>
-      <a href="/signup?plan=pro" class="plan-btn plan-btn-sec">Essayer 7 jours gratuitement →</a>
+      <a href="/signup" class="plan-btn plan-btn-sec">Tester gratuitement →</a>
     </div>
     <div class="plan plan-max">
       <div class="plan-pop">Recommandé</div>
@@ -766,10 +766,10 @@ const HTML = `
         <li class="plan-hi"><div class="pfc pfc-v"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>Alertes Telegram</li>
         <li class="plan-hi"><div class="pfc pfc-v"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>Rapport hebdomadaire</li>
       </ul>
-      <a href="/signup?plan=max" class="plan-btn plan-btn-pri">Essayer 7 jours gratuitement →</a>
+      <a href="/signup" class="plan-btn plan-btn-pri">Tester gratuitement →</a>
     </div>
   </div>
-  <p class="price-note">7 jours d'essai gratuit · Carte bancaire requise · Débit automatique à J+7 sauf résiliation</p>
+  <p class="price-note">Gratuit pendant la phase de test · Aucune carte bancaire requise</p>
 </section>
 <div class="divider"></div>
 
@@ -790,8 +790,8 @@ const HTML = `
 <section class="fcta wrap">
   <div class="tag" style="margin-left:auto;margin-right:auto">Disponible maintenant</div>
   <div class="fcta-h">Ton prochain tilt<br><em>peut être le dernier.</em></div>
-  <p class="fcta-sub">7 jours d'essai gratuit. Carte bancaire requise, débit automatique à J+7 sauf résiliation.</p>
-  <a href="/signup" class="btn-pri" style="padding:17px 34px;font-size:15px">Commencer l'essai · 7 jours →</a>
+  <p class="fcta-sub">Accès testeur gratuit, sans carte bancaire. Branche ton compte et reçois tes alertes dès la première session.</p>
+  <a href="/signup" class="btn-pri" style="padding:17px 34px;font-size:15px">Tester gratuitement →</a>
   <p class="fcta-login"><a href="/login">Déjà un compte ? <span>Connexion →</span></a></p>
 </section>
 

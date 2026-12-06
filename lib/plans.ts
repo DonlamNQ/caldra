@@ -17,11 +17,19 @@ export function isPaidPlan(plan: string | null | undefined): boolean {
   return plan === 'pro' || isMaxPlan(plan)
 }
 
+// ── PHASE ALPHA ───────────────────────────────────────────────────────────────
+// Tant que true : inscription en accès LIBRE, sans paiement. Tout le monde entre et
+// teste le produit (le gate d'abonnement du middleware est court-circuité, les routes
+// /api à coût sont ouvertes, et les nouveaux comptes sont mis en plan Max au signup).
+// AU LANCEMENT PAYANT : repasser à false → le paiement/essai redevient obligatoire.
+export const ALPHA_OPEN = true
+
 /** true si l'abonnement donne droit à l'accès (essai, actif, ou impayé en sursis),
- * ou si l'email est VIP. Même logique que le gate du middleware : l'accès dépend du
- * `subscription_status`, pas de la colonne `plan` (qui vaut 'pro' par défaut). À utiliser
- * dans les routes /api (que le middleware ne protège pas) pour bloquer un compte résilié. */
+ * ou si l'email est VIP, ou pendant la phase alpha (accès libre). Même logique que le gate
+ * du middleware : l'accès dépend du `subscription_status`, pas de la colonne `plan`. À
+ * utiliser dans les routes /api (que le middleware ne protège pas) pour bloquer un résilié. */
 export function isEntitled(status: string | null | undefined, email?: string | null): boolean {
+  if (ALPHA_OPEN) return true
   if (isVip(email)) return true
   return status === 'trialing' || status === 'active' || status === 'past_due'
 }

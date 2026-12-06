@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { isVip } from '@/lib/plans'
+import { isVip, ALPHA_OPEN } from '@/lib/plans'
 
 const PUBLIC_ROUTES = ['/', '/login', '/signup', '/pricing', '/support', '/mentions-legales', '/confidentialite', '/auth/callback', '/api/billing/webhook', '/api/waitlist', '/forgot-password', '/reset-password']
 
@@ -88,7 +88,7 @@ export async function middleware(request: NextRequest) {
   // formulaire). On laisse la page s'afficher → permet de se connecter à un autre
   // compte. Seule exception : un plan passé en query (clic sur un prix par un user
   // déjà connecté) → checkout direct du bon plan.
-  if ((path === '/login' || path === '/signup') && user) {
+  if (!ALPHA_OPEN && (path === '/login' || path === '/signup') && user) {
     const plan = request.nextUrl.searchParams.get('plan')
     if (plan === 'pro' || plan === 'max') {
       return NextResponse.redirect(new URL(`/api/billing/checkout?plan=${plan}`, request.url))
@@ -99,7 +99,7 @@ export async function middleware(request: NextRequest) {
   // User connecté mais sans abonnement actif/en essai → renvoyé au checkout.
   // /billing (page résultat succès/annulé) reste accessible pour ne pas casser
   // le retour de Stripe pendant que le webhook met à jour le statut.
-  if (user && !isPublic && path !== '/billing') {
+  if (!ALPHA_OPEN && user && !isPublic && path !== '/billing') {
     const { data: profile } = await supabase
       .from('user_profiles')
       .select('subscription_status')
