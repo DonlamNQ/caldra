@@ -21,7 +21,7 @@ const G    = '#49c57e'
 const O    = '#ffab00'
 // Corps Inter, display Space Grotesk, chiffres GeistMono tabulaire — même patte que le dashboard.
 const SANS = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif"
-const DISPLAY = "'Space Grotesk', 'Inter', system-ui, sans-serif"
+const DISPLAY = "'Urbanist', 'Inter', system-ui, sans-serif"
 const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', monospace"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
