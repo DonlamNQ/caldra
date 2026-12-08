@@ -32,10 +32,10 @@ const C_LIGHT = {
 }
 type Palette = typeof C_DARK
 const ThemeCtx = createContext<Palette>(C_DARK)
-// Corps = Inter (Alpha Futures / Lucid). Display = Urbanist (titres, logo, gros
-// labels, patte prop firm). Chiffres = GeistMono tabulaire (Lucid).
+// Corps = Inter. Display = Space Grotesk (titres, logo, gros labels, patte
+// technique façon trading). Chiffres = GeistMono tabulaire (Lucid).
 const SANS = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif"
-const DISPLAY = "'Urbanist', 'Inter', system-ui, sans-serif"
+const DISPLAY = "'Space Grotesk', 'Inter', system-ui, sans-serif"
 const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', monospace"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
