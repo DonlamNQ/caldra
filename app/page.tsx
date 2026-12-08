@@ -489,17 +489,6 @@ const HTML = `
   </div>
 </section>
 
-<!-- TESTIMONIALS -->
-<section class="sec bt wrap" data-reveal>
-  <div class="tag">Ce qu'ils disent</div>
-  <div class="h2">Testé par de vrais traders.</div>
-  <div class="testi">
-    <div class="tcard"><div class="tstars">★★★★★</div><p class="tq">« J'ai claqué trois semaines de gains en une après-midi à cause du tilt. <strong>Ce genre d'outil, j'en avais besoin depuis longtemps.</strong> »</p><div class="tau"><div class="tav">TM</div><div><div class="tname">Thomas M.</div><div class="trole">Trader Forex · 3 ans</div></div></div></div>
-    <div class="tcard"><div class="tstars">★★★★★</div><p class="tq">« <strong>Je savais même pas que je faisais du revenge sizing.</strong> Ça se voyait pas de l'intérieur. Hâte que ça sorte. »</p><div class="tau"><div class="tav">KF</div><div><div class="tname">KrazoliFX</div><div class="trole">Trader CFD/Forex · Paris</div></div></div></div>
-    <div class="tcard"><div class="tstars">★★★★☆</div><p class="tq">« J'utilise TradeZella mais c'est toujours après coup. <strong>Avec Caldra l'alerte est arrivée pendant ma session.</strong> C'est pas du tout la même chose. »</p><div class="tau"><div class="tav">KL</div><div><div class="tname">Kevin L.</div><div class="trole">Trader Forex · Lyon</div></div></div></div>
-  </div>
-</section>
-
 <!-- PRICING -->
 <section class="sec bt wrap center" id="tarifs" data-reveal>
   <div class="tag">Tarifs</div>
