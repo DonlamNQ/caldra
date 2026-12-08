@@ -16,11 +16,11 @@ import { rulesTz, tzOffsetMin, detectTz, TZ_GROUPS, tzLabel } from '@/lib/tz'
 // ── Palette ────────────────────────────────────────────────────────────────────
 const C_DARK = {
   red: '#7c3aed', rd: 'rgba(124,58,237,.14)', rb: 'rgba(124,58,237,.32)', rg: 'rgba(124,58,237,.07)',
-  bg: '#040406', sf: '#0e0e13', sf2: '#16161d',
-  b: 'rgba(255,255,255,.09)', b2: 'rgba(255,255,255,.16)', b3: 'rgba(255,255,255,.25)',
-  tx: '#f4f4f8', tm: 'rgba(244,244,248,.88)', td: 'rgba(244,244,248,.60)', te: 'rgba(244,244,248,.42)',
-  g: '#2ee08f', o: '#f5a623',
-  pnl: '#e4e6ee',
+  bg: '#070708', sf: '#0e0e11', sf2: '#15151a',
+  b: 'rgba(255,255,255,.06)', b2: 'rgba(255,255,255,.11)', b3: 'rgba(255,255,255,.17)',
+  tx: '#f1f2f6', tm: 'rgba(241,242,246,.86)', td: 'rgba(241,242,246,.56)', te: 'rgba(241,242,246,.38)',
+  g: '#49c57e', o: '#f5a623',
+  pnl: '#e6e7ee',
 }
 const C_LIGHT = {
   red: '#7c3aed', rd: 'rgba(124,58,237,.08)', rb: 'rgba(124,58,237,.20)', rg: 'rgba(124,58,237,.05)',
@@ -33,7 +33,9 @@ const C_LIGHT = {
 type Palette = typeof C_DARK
 const ThemeCtx = createContext<Palette>(C_DARK)
 const SANS = "var(--font-geist-sans), 'Geist', sans-serif"
-const MONO = "var(--font-geist-sans), 'Geist', sans-serif"
+// Mono tabulaire (chiffres financiers façon Lucid). GeistMono est déjà chargé par
+// le layout via --font-geist-mono ; on l'affecte enfin aux numéraux.
+const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', monospace"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 interface TradingRules {
@@ -195,8 +197,8 @@ function ScoreRingSvg({ score }: { score: number }) {
           style={{ transition: 'stroke-dashoffset .6s, stroke .5s' }} />
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-        <span style={{ fontSize: 30, fontWeight: 300, letterSpacing: -1.5, lineHeight: 1, color: col, transition: 'color .5s' }}>{score}</span>
-        <span style={{ fontSize: 9, color: C.te, fontFamily: SANS, marginTop: 2 }}>/ 100</span>
+        <span style={{ fontSize: 31, fontFamily: MONO, fontWeight: 600, letterSpacing: -1, lineHeight: 1, color: col, transition: 'color .5s', fontVariantNumeric: 'tabular-nums' }}>{score}</span>
+        <span style={{ fontSize: 8.5, color: C.te, fontFamily: MONO, letterSpacing: .5, marginTop: 3 }}>/ 100</span>
       </div>
     </div>
   )
@@ -602,7 +604,7 @@ function Sidebar({ score, alerts, stats, financialPnl, rules }: {
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 96, background: `linear-gradient(180deg, ${scoreCol}24 0%, transparent 100%)`, borderTopLeftRadius: 16, borderTopRightRadius: 16, pointerEvents: 'none', transition: 'background .5s' }} />
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${propFirmOn ? 'rgba(124,58,237,.9)' : C.b3} 40%, transparent)`, transition: 'background .5s' }} />
         {propFirmOn && <div style={{ marginBottom: 8 }}><PropFirmChip start={propFirmStart} /></div>}
-        <span style={{ fontSize: 10, letterSpacing: 1.5, color: C.td, display: 'block', marginBottom: 12, textTransform: 'uppercase' as const, fontFamily: SANS }}>Profil comportemental</span>
+        <span style={{ fontSize: 10, letterSpacing: 2, color: C.td, display: 'block', marginBottom: 12, textTransform: 'uppercase' as const, fontFamily: SANS }}>Profil comportemental</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <ScoreRingSvg score={score} />
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -642,7 +644,7 @@ function Sidebar({ score, alerts, stats, financialPnl, rules }: {
       {/* Alertes — heatmap + feed (flex:1 pour remplir l'espace) */}
       <div data-tour="alerts" style={{ padding: '14px 20px', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <span style={{ fontSize: 10, letterSpacing: 1.5, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Alertes</span>
+          <span style={{ fontSize: 10, letterSpacing: 2, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Alertes</span>
           {alerts.length > 0 && (
             <span style={{ fontSize: 9, fontFamily: SANS, padding: '2px 9px', background: C.rd, border: `.5px solid ${C.rb}`, borderRadius: 99, color: C.red, animation: 'pulse 2s infinite' }}>
               {alerts.length}
@@ -885,8 +887,8 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
         <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '18px 18px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
           <div>
-            <div style={{ fontSize: 9, letterSpacing: 1.5, color: C.te, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 5 }}>P&L</div>
-            <div style={{ fontSize: 30, fontWeight: 300, letterSpacing: -1.5, lineHeight: 1, color: C.tx }}>
+            <div style={{ fontSize: 9, letterSpacing: 2, color: C.te, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 6 }}>P&L</div>
+            <div style={{ fontSize: 27, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, color: C.tx, fontVariantNumeric: 'tabular-nums' }}>
               {fmtEur(financialPnl)}
             </div>
           </div>
@@ -898,19 +900,19 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
             { k: 'Consécutives', v: String(streak), warn: streak >= 2 },
           ] as { k: string; v: string; sub?: string; warn?: boolean }[]).map(({ k, v, sub, warn }) => (
             <div key={k}>
-              <div style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: .8, marginBottom: 2 }}>{k}</div>
+              <div style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 3 }}>{k}</div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
-                <span style={{ fontSize: 18, fontFamily: SANS, color: C.td }}>{v}</span>
-                {sub && <span style={{ fontSize: 10.5, color: C.te, fontFamily: SANS }}>{sub}</span>}
+                <span style={{ fontSize: 18, fontFamily: MONO, fontWeight: 500, color: warn ? C.o : C.tx, fontVariantNumeric: 'tabular-nums' }}>{v}</span>
+                {sub && <span style={{ fontSize: 10.5, color: C.te, fontFamily: MONO }}>{sub}</span>}
               </div>
             </div>
           ))}
           {yesterdayStats && (
             <div style={{ borderTop: `.5px solid ${C.b}`, paddingTop: 8 }}>
-              <div style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: .8, marginBottom: 4 }}>J−1</div>
+              <div style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 4 }}>J−1</div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
-                <span style={{ fontSize: 14, color: C.pnl }}>{fmtEur(yesterdayStats.pnl)}</span>
-                <span style={{ fontSize: 11, fontFamily: SANS, color: scoreColor(yesterdayStats.score, C) }}>{yesterdayStats.score} pts</span>
+                <span style={{ fontSize: 14, fontFamily: MONO, color: C.pnl, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(yesterdayStats.pnl)}</span>
+                <span style={{ fontSize: 11, fontFamily: MONO, color: scoreColor(yesterdayStats.score, C) }}>{yesterdayStats.score} pts</span>
               </div>
               {yesterdayStats.alerts > 0 && (
                 <div style={{ fontSize: 9, color: C.te, fontFamily: SANS, marginTop: 2 }}>{yesterdayStats.alerts} alerte{yesterdayStats.alerts > 1 ? 's' : ''}</div>
@@ -923,14 +925,14 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
         <div style={{ background: C.sf, borderTop: `.5px solid ${ambBd}`, borderLeft: `.5px solid ${ambBd}`, borderRight: `.5px solid ${ambBd}`, borderRadius: 12, padding: '16px 18px', display: 'flex', flexDirection: 'column', minWidth: 0, position: 'relative', overflow: 'hidden' }}>
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
           <div data-tour="sessionline">
-            <div style={{ fontSize: 9, color: C.te, letterSpacing: 1.5, marginBottom: 5, textTransform: 'uppercase' as const, fontFamily: SANS }}>Ligne de session</div>
+            <div style={{ fontSize: 9, color: C.te, letterSpacing: 2, marginBottom: 5, textTransform: 'uppercase' as const, fontFamily: SANS }}>Ligne de session</div>
             <div style={{ border: `.5px solid ${C.b}`, borderRadius: 2, height: 44, overflow: 'hidden', flexShrink: 0 }}>
               <SessionLine alerts={alerts} score={score} pnl={stats.total_pnl} />
             </div>
           </div>
           <div style={{ borderTop: `.5px solid ${C.b}`, margin: '10px 0' }} />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 5, minHeight: 18 }}>
-            <span style={{ fontSize: 9, color: C.te, letterSpacing: 1.5, textTransform: 'uppercase' as const, fontFamily: SANS }}>{propFirm ? 'Solde du compte' : 'Courbe P&L'}</span>
+            <span style={{ fontSize: 9, color: C.te, letterSpacing: 2, textTransform: 'uppercase' as const, fontFamily: SANS }}>{propFirm ? 'Solde du compte' : 'Courbe P&L'}</span>
             {challenge && <ChallengeBadge data={challenge} />}
           </div>
           <div style={{ flex: 1, minHeight: 120 }}>
@@ -943,7 +945,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
       <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '16px 20px', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, marginBottom: 12 }}>
-          <span style={{ fontSize: 9, letterSpacing: 1.5, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Session tape</span>
+          <span style={{ fontSize: 9, letterSpacing: 2, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Session tape</span>
           {trades.length > 0 && <span style={{ fontSize: 9, fontFamily: SANS, color: C.te }}>{trades.length} trade{trades.length > 1 ? 's' : ''}</span>}
         </div>
         <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
@@ -1023,7 +1025,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
                         </div>
                         {/* Right: PnL */}
                         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                          <span style={{ fontSize: 12.5, color: C.tx, whiteSpace: 'nowrap' as const }}>
+                          <span style={{ fontSize: 12.5, fontFamily: MONO, color: C.tx, whiteSpace: 'nowrap' as const, fontVariantNumeric: 'tabular-nums' }}>
                             {isOpen ? '—' : fmtEur(t.pnl ?? 0)}
                           </span>
                         </div>
@@ -1081,7 +1083,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
           animation: 'fadeUp .35s ease',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 9, letterSpacing: 1.5, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Message du jour</span>
+            <span style={{ fontSize: 9, letterSpacing: 2, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Message du jour</span>
             <button onClick={dismissNote} aria-label="Fermer" style={{
               background: 'transparent', border: 'none', color: C.te, cursor: 'pointer',
               fontSize: 16, lineHeight: 1, padding: 0, marginLeft: 12, fontFamily: SANS,
@@ -1161,7 +1163,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           {inProp && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-          <div style={{ fontSize: 20, fontWeight: 300, letterSpacing: -.4, color: C.tx }}>Calendrier des sessions</div>
+          <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Calendrier des sessions</div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           {[['rgba(0,209,122,.7)', '≥ 70'], ['rgba(255,171,0,.7)', '40–69'], ['rgba(255,90,61,.7)', '< 40']].map(([bg, lbl]) => (
@@ -1175,7 +1177,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
       {/* Calendar grid */}
       <div data-tour="calendar" style={{ padding: '20px 26px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div style={{ fontSize: 18, fontWeight: 300, letterSpacing: -.3, textTransform: 'capitalize' as const }}>{monthName}</div>
+          <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: -.2, textTransform: 'capitalize' as const }}>{monthName}</div>
           <div style={{ display: 'flex', gap: 5 }}>
             <button onClick={() => setCalOffset(o => o - 1)} style={{ background: 'rgba(255,255,255,.03)', border: `.5px solid ${C.b}`, borderRadius: 7, color: C.td, cursor: 'pointer', width: 30, height: 30, fontSize: 16, transition: 'background .15s' }}
               onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,.06)')}
@@ -1227,9 +1229,9 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
                 {inProp && dateStr >= propFirmStart!.slice(0, 10) && (
                   <span style={{ position: 'absolute', bottom: 6, right: 6, fontSize: 7, fontWeight: 700, letterSpacing: .5, color: '#a78bfa', background: 'rgba(124,58,237,.16)', border: '.5px solid rgba(124,58,237,.45)', borderRadius: 4, padding: '1px 3px', fontFamily: SANS, lineHeight: 1.2 }}>PF</span>
                 )}
-                <div style={{ fontSize: 11, color: C.te, fontFamily: SANS, marginBottom: 4 }}>{d}</div>
-                <div style={{ fontSize: 18, fontWeight: 300, letterSpacing: -1, lineHeight: 1, marginBottom: 2, color: col }}>{s.score}</div>
-                <div style={{ fontSize: 10, color: C.td }}>{fmtEur(s.pnl)}</div>
+                <div style={{ fontSize: 11, color: C.te, fontFamily: MONO, marginBottom: 4 }}>{d}</div>
+                <div style={{ fontSize: 19, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, marginBottom: 2, color: col, fontVariantNumeric: 'tabular-nums' }}>{s.score}</div>
+                <div style={{ fontSize: 10, fontFamily: MONO, color: C.td, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(s.pnl)}</div>
               </div>
             )
           })}
@@ -1245,9 +1247,9 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
           {selectedSession ? (
             <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: 16, position: 'relative', overflow: 'hidden' }}>
               <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: 'linear-gradient(90deg,transparent,rgba(124,58,237,.3),transparent)' }} />
-              <div style={{ fontSize: 11, color: C.td, letterSpacing: .3, marginBottom: 10 }}>{selectedDate}</div>
-              <div style={{ fontSize: 38, fontWeight: 300, letterSpacing: -1.5, lineHeight: 1, color: scoreColor(selectedSession.score, C) }}>{selectedSession.score}</div>
-              <div style={{ fontSize: 13.5, color: C.tm, marginBottom: 12, marginTop: 4 }}>{fmtEur(selectedSession.pnl)}</div>
+              <div style={{ fontSize: 11, color: C.td, fontFamily: MONO, letterSpacing: .3, marginBottom: 10 }}>{selectedDate}</div>
+              <div style={{ fontSize: 38, fontFamily: MONO, fontWeight: 600, letterSpacing: -1.5, lineHeight: 1, color: scoreColor(selectedSession.score, C), fontVariantNumeric: 'tabular-nums' }}>{selectedSession.score}</div>
+              <div style={{ fontSize: 13.5, color: C.tm, fontFamily: MONO, marginBottom: 12, marginTop: 5, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(selectedSession.pnl)}</div>
               {[
                 { k: 'Trades', v: String(selectedSession.tradeCount) },
                 { k: 'Win rate', v: selectedSession.tradeCount > 0 ? `${Math.round(selectedSession.wins / selectedSession.tradeCount * 100)}%` : '—' },
@@ -1287,7 +1289,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
                   <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${fluxLn} 40%,transparent)` }} />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <span style={{ fontSize: 11, color: C.td }}>{w.lbl} <span style={{ fontFamily: SANS, color: C.pnl }}>· {fmtEur(wPnl)}</span></span>
-                    <span style={{ fontSize: 13, fontFamily: SANS, fontWeight: 500, color: col }}>{avg}</span>
+                    <span style={{ fontSize: 13, fontFamily: MONO, fontWeight: 500, color: col }}>{avg}</span>
                   </div>
                   <div style={{ height: 2, background: 'rgba(255,255,255,.05)', borderRadius: 2, overflow: 'hidden', marginBottom: 8 }}>
                     <div style={{ height: '100%', width: `${avg}%`, background: col, borderRadius: 2, transition: 'width .5s' }} />
@@ -1300,7 +1302,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
                       const dbg = ds.score >= 70 ? 'rgba(0,209,122,' : ds.score >= 40 ? 'rgba(255,171,0,' : 'rgba(255,90,61,'
                       return (
                         <div key={d} onClick={() => setSelectedDate(cellDate(d))} style={{ width: 40, height: 40, borderRadius: 8, background: `${dbg}.14)`, border: `.5px solid ${dbg}.35)`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, cursor: 'pointer', transition: 'filter .15s' }}>
-                          <span style={{ fontSize: 13, fontFamily: SANS, fontWeight: 500, color: dc }}>{ds.score}</span>
+                          <span style={{ fontSize: 13, fontFamily: MONO, fontWeight: 500, color: dc }}>{ds.score}</span>
                           <span style={{ fontSize: 8.5, color: C.td, fontFamily: SANS }}>{d}</span>
                         </div>
                       )
@@ -1322,8 +1324,8 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
               ].map((item, i) => (
                 <div key={i} style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 9, padding: '12px 14px', position: 'relative', overflow: 'hidden' }}>
                   <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${fluxLn} 40%,transparent)` }} />
-                  <div style={{ fontSize: 22, fontWeight: 300, letterSpacing: -.5, color: item.col }}>{item.val}</div>
-                  <div style={{ fontSize: 10, color: C.td, letterSpacing: .3, marginTop: 3 }}>{item.lbl}</div>
+                  <div style={{ fontSize: 22, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, color: item.col, fontVariantNumeric: 'tabular-nums' }}>{item.val}</div>
+                  <div style={{ fontSize: 9.5, color: C.te, letterSpacing: 1, textTransform: 'uppercase' as const, fontFamily: SANS, marginTop: 5 }}>{item.lbl}</div>
                 </div>
               ))}
             </div>
@@ -1600,7 +1602,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
       {/* Header */}
       <div style={{ padding: '18px 24px 16px', borderBottom: `.5px solid ${ambBd}`, flexShrink: 0 }}>
         {inProp && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-        <div style={{ fontSize: 20, fontWeight: 300, letterSpacing: -.4, color: C.tx }}>Analytics</div>
+        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Analytics</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>{sessions.length > 0 ? `${inProp ? 'Compte prop firm — ' : ''}Données sur les ${sessions.length} dernières sessions` : inProp ? 'Compte prop firm tout juste démarré — les métriques repartent de zéro' : 'Aucune session encore — tes métriques se rempliront au fil de tes trades'}</div>
       </div>
 
@@ -1634,16 +1636,16 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
                   )
                 })()}
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 9, color: C.te, letterSpacing: 1, textTransform: 'uppercase' as const, fontFamily: SANS, marginBottom: 4 }}>{it.lbl}</div>
-                  <div style={{ fontSize: 21, fontWeight: 300, letterSpacing: -1, lineHeight: 1, color: C.tm }}>{it.frac}%</div>
+                  <div style={{ fontSize: 9, color: C.te, letterSpacing: 1.4, textTransform: 'uppercase' as const, fontFamily: SANS, marginBottom: 4 }}>{it.lbl}</div>
+                  <div style={{ fontSize: 22, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, color: C.tm, fontVariantNumeric: 'tabular-nums' }}>{it.frac}%</div>
                   <div style={{ fontSize: 10, color: C.td, marginTop: 4 }}>{it.sub}</div>
                 </div>
               </>
             ) : (
               <>
-                <div style={{ fontSize: 9, color: C.te, letterSpacing: 1, textTransform: 'uppercase' as const, fontFamily: SANS, marginBottom: 8 }}>{it.lbl}</div>
+                <div style={{ fontSize: 9, color: C.te, letterSpacing: 1.4, textTransform: 'uppercase' as const, fontFamily: SANS, marginBottom: 8 }}>{it.lbl}</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <span style={{ fontSize: 25, fontWeight: 300, letterSpacing: -1, lineHeight: 1, color: it.col }}>{it.val}</span>
+                  <span style={{ fontSize: 24, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, color: it.col, fontVariantNumeric: 'tabular-nums' }}>{it.val}</span>
                   {it.arrow === 'up' && <span style={{ fontSize: 14, lineHeight: 1, color: GREEN }}>↑</span>}
                   {it.arrow === 'down' && <span style={{ fontSize: 14, lineHeight: 1, color: RED }}>↓</span>}
                 </div>
@@ -1679,7 +1681,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
             <div key={sym} style={{ marginBottom: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                 <span style={{ fontSize: 12, color: C.td, fontFamily: SANS }}>{sym} <span style={{ color: C.te }}>· {d.n} tr.</span></span>
-                <span style={{ fontSize: 12, fontFamily: SANS, color: C.tx, fontWeight: 600 }}>{fmtEur(d.pnl)}</span>
+                <span style={{ fontSize: 12, fontFamily: MONO, color: C.tx, fontWeight: 600, fontVariantNumeric: 'tabular-nums' as const }}>{fmtEur(d.pnl)}</span>
               </div>
               <div style={{ height: 5, background: 'rgba(255,255,255,.05)', borderRadius: 3, overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: `${Math.abs(d.pnl) / symMaxAbs * 100}%`, background: BAR, borderRadius: 3 }} />
@@ -1714,7 +1716,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
               const dbg = avg !== null ? (avg >= 70 ? 'rgba(0,209,122,' : avg >= 40 ? 'rgba(255,171,0,' : 'rgba(255,90,61,') : 'rgba(255,255,255,'
               return (
                 <div key={name} style={{ borderRadius: 7, height: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, background: `${dbg}.09)`, border: `.5px solid ${dbg}.22)` }}>
-                  <span style={{ fontSize: 13, fontFamily: SANS, fontWeight: 500, color: col }}>{avg ?? '—'}</span>
+                  <span style={{ fontSize: 13, fontFamily: MONO, fontWeight: 500, color: col }}>{avg ?? '—'}</span>
                   <span style={{ fontSize: 8.5, color: 'rgba(255,255,255,.3)', fontFamily: SANS }}>{name}</span>
                 </div>
               )
@@ -1763,7 +1765,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
               <div key={r.k} style={{ marginBottom: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
                   <span style={{ fontSize: 12.5, color: C.td }}>{r.k} <span style={{ color: C.te, fontFamily: SANS }}>· {r.w}% · {r.n} tr.</span></span>
-                  <span style={{ fontSize: 12.5, fontFamily: SANS, color: C.pnl, fontWeight: 600 }}>{fmtEur(r.pnl)}</span>
+                  <span style={{ fontSize: 12.5, fontFamily: MONO, color: C.pnl, fontWeight: 600, fontVariantNumeric: 'tabular-nums' as const }}>{fmtEur(r.pnl)}</span>
                 </div>
                 <div style={{ height: 8, background: 'rgba(255,255,255,.05)', borderRadius: 4, overflow: 'hidden' }}>
                   <div style={{ height: '100%', width: `${Math.abs(r.pnl) / m * 100}%`, background: BAR, borderRadius: 4 }} />
@@ -1878,7 +1880,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 20, fontWeight: 300, letterSpacing: -.4, color: C.tx }}>Rapports PDF</div>
+        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Rapports PDF</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Score, PnL, alertes comportementales, journal des trades — généré à la demande.</div>
       </div>
     <div style={{ padding: 26, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', flex: 1 }}>
@@ -2192,7 +2194,7 @@ namespace CaldraBot
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
         {propFirmStart && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-        <div style={{ fontSize: 20, fontWeight: 300, letterSpacing: -.4, color: C.tx }}>Intégrations</div>
+        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Intégrations</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Connectez vos plateformes de trading — les trades seront analysés automatiquement.</div>
       </div>
     <div style={{ padding: 26, overflowY: 'auto', flex: 1 }}>
@@ -2707,7 +2709,7 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
       )}
       {/* Header */}
       <div style={{ padding: '18px 28px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 20, fontWeight: 300, letterSpacing: -.4, color: C.tx }}>Règles de session</div>
+        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Règles de session</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Ces seuils définissent quand Caldra déclenche une alerte. Modifiables à tout moment.</div>
       </div>
     <div style={{ padding: '22px 28px', overflowY: 'auto', flex: 1 }}>
@@ -3193,7 +3195,7 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
-            <div style={{ fontSize: 20, fontWeight: 300, letterSpacing: -.4, color: C.tx }}>Billing</div>
+            <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Billing</div>
           <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Plan actuel : <span style={{ color: C.tm, fontWeight: 500, textTransform: 'capitalize' }}>{plan}</span></div>
         </div>
         {isPaid && (
@@ -3220,7 +3222,7 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
                   </div>
                 </div>
                 {isCurrent && (
-                  <span style={{ padding: '4px 10px', background: `${p.accentAlpha}.08)`, border: `.5px solid ${p.accentAlpha}.25)`, borderRadius: 99, fontSize: 9, color: p.accent, letterSpacing: 1.5 }}>ACTIF</span>
+                  <span style={{ padding: '4px 10px', background: `${p.accentAlpha}.08)`, border: `.5px solid ${p.accentAlpha}.25)`, borderRadius: 99, fontSize: 9, color: p.accent, letterSpacing: 2 }}>ACTIF</span>
                 )}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
@@ -3328,7 +3330,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
     fontFamily: SANS, outline: 'none', boxSizing: 'border-box' as const, transition: 'border-color .2s',
   }
 
-  const fieldLbl: React.CSSProperties = { fontSize: 9, letterSpacing: 1.5, color: C.te, marginBottom: 5 }
+  const fieldLbl: React.CSSProperties = { fontSize: 9, letterSpacing: 2, color: C.te, marginBottom: 5 }
   const Card = ({ title, accent, children }: { title: string; accent?: string; children: React.ReactNode }) => (
     <div style={{ background: C.sf, border: `.5px solid ${accent ?? C.b}`, ...(accent ? { borderLeft: `3px solid ${accent}` } : {}), borderRadius: 12, padding: 22, position: 'relative', overflow: 'hidden' }}>
       <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
@@ -3347,7 +3349,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 20, fontWeight: 300, letterSpacing: -.4, color: C.tx }}>Profil</div>
+        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Profil</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Gère tes informations, ta sécurité et ton compte.</div>
       </div>
     <div style={{ padding: 26, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 600 }}>
@@ -3476,7 +3478,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
     fontFamily: SANS, outline: 'none', boxSizing: 'border-box' as const, transition: 'border-color .2s',
   }
 
-  const fieldLbl: React.CSSProperties = { fontSize: 9, letterSpacing: 1.5, color: C.te, marginBottom: 5 }
+  const fieldLbl: React.CSSProperties = { fontSize: 9, letterSpacing: 2, color: C.te, marginBottom: 5 }
   const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
     <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: 22, position: 'relative', overflow: 'hidden' }}>
       <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
@@ -3528,7 +3530,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div>
-          <div style={{ fontSize: 20, fontWeight: 300, letterSpacing: -.4, color: C.tx }}>Aide &amp; support</div>
+          <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Aide &amp; support</div>
           <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Une question, un bug, une suggestion : on répond sous 24h.</div>
         </div>
         {onReplayGuide && (
@@ -4242,10 +4244,10 @@ export default function DashboardClient({
         @keyframes snStream{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
         @keyframes snDot{0%,20%{opacity:.18}50%{opacity:1}80%,100%{opacity:.18}}
         @keyframes snDrift{0%,100%{transform:translate(0,0)}50%{transform:translate(2%,-2%)}}
-        .tab-nav{display:flex;align-items:center;background:${C.b};border:.5px solid ${C.b};border-radius:13px;padding:4px 5px;gap:3px}
-        .tab-btn{display:flex;align-items:center;gap:6px;padding:8px 22px;border-radius:9px;font-size:12.5px;letter-spacing:.3px;color:${C.td};cursor:pointer;border:none;background:none;white-space:nowrap;font-weight:400;font-family:${SANS};transition:color .15s,background .15s,box-shadow .15s}
-        .tab-btn:hover{color:${C.tm};background:${C.b}}
-        .tab-btn.active{color:${C.tx};background:${C.b2};font-weight:500;box-shadow:0 1px 5px rgba(0,0,0,.14)}
+        .tab-nav{display:flex;align-items:center;background:rgba(0,0,0,.28);border:.5px solid ${C.b};border-radius:11px;padding:3px;gap:2px}
+        .tab-btn{display:flex;align-items:center;gap:6px;padding:7px 18px;border-radius:8px;font-size:12px;letter-spacing:.2px;color:${C.td};cursor:pointer;border:none;background:none;white-space:nowrap;font-weight:450;font-family:${SANS};transition:color .15s,background .15s,box-shadow .15s}
+        .tab-btn:hover{color:${C.tm};background:rgba(255,255,255,.04)}
+        .tab-btn.active{color:${C.tx};background:${C.sf2};font-weight:550;box-shadow:0 1px 4px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.045)}
         textarea,input{box-sizing:border-box}
         input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
         input[type=number]{-moz-appearance:textfield}
@@ -4369,7 +4371,7 @@ export default function DashboardClient({
           </div>
           {/* Right controls */}
           <div className="topbar-right" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingRight: 12, marginLeft: 'auto', flexShrink: 0, height: 46 }}>
-            <span className="date-lbl" style={{ fontSize: 10, color: C.te, fontFamily: SANS }}>{displayDate}</span>
+            <span className="date-lbl" style={{ fontSize: 10, color: C.te, fontFamily: MONO, letterSpacing: .2 }}>{displayDate}</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 9px', background: connected ? 'rgba(0,209,122,.06)' : C.rg, border: `.5px solid ${connected ? 'rgba(0,209,122,.18)' : C.rb}`, borderRadius: 99 }}>
               <div style={{ width: 5, height: 5, borderRadius: '50%', background: connected ? C.g : C.red, animation: 'pulse 1.8s infinite' }} />
               <span style={{ fontSize: 9, color: connected ? C.g : C.red, letterSpacing: 1.2, textTransform: 'uppercase' as const, fontFamily: SANS }}>{connected ? 'Live' : 'Sync'}</span>
