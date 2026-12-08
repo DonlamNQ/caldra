@@ -18,6 +18,7 @@ const VSOFT = 'rgba(139,92,246,.1)'
 const VLINE = 'rgba(139,92,246,.28)'
 const G     = '#3ecf8e'
 const SANS  = "'Inter', system-ui, sans-serif"
+const DISP  = "'Urbanist', system-ui, sans-serif"
 const MONO  = "'JetBrains Mono', ui-monospace, monospace"
 
 const FEATURES = [
@@ -58,13 +59,13 @@ export default function LoginPage() {
   return (
     <>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
         *{box-sizing:border-box;margin:0;padding:0}
         html,body{height:100%;background:${BG}}
         .lg-inp{background:rgba(255,255,255,.03);border:1px solid ${LINE2};border-radius:8px;padding:13px 15px;color:${TX};font-size:14px;font-family:${SANS};width:100%;outline:none;transition:border-color .18s,background .18s}
         .lg-inp::placeholder{color:${T3}}
         .lg-inp:focus{border-color:${VLINE}!important;background:${VSOFT}!important}
-        .lg-btn{background:${V};color:#fff;border:none;border-radius:8px;padding:14px;font-size:14.5px;font-weight:600;cursor:pointer;width:100%;font-family:${SANS};transition:background .15s}
+        .lg-btn{background:${V};color:#fff;border:none;border-radius:999px;padding:14px;font-size:15px;font-weight:700;cursor:pointer;width:100%;font-family:${DISP};transition:background .15s}
         .lg-btn:hover{background:${VDIM}}
         .lg-btn:disabled{opacity:.5;cursor:not-allowed}
         @keyframes pulse{0%,100%{opacity:1}50%{opacity:.2}}
@@ -79,13 +80,13 @@ export default function LoginPage() {
         <div className="lg-left" style={{ flex: '0 0 54%', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '64px 72px', borderRight: `1px solid ${LINE}`, background: BG2 }}>
 
           {/* Logo */}
-          <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: -.4, color: '#fff', marginBottom: 52 }}>
+          <div style={{ fontFamily: DISP, fontSize: 24, fontWeight: 800, letterSpacing: -.6, color: '#fff', marginBottom: 52 }}>
             Cald<span style={{ color: V2 }}>ra</span>
           </div>
 
           {/* Headline */}
           <div style={{ marginBottom: 44 }}>
-            <h1 style={{ fontSize: 42, fontWeight: 800, letterSpacing: -1.6, lineHeight: 1.08, color: '#fff', marginBottom: 18 }}>
+            <h1 style={{ fontFamily: DISP, fontSize: 44, fontWeight: 800, letterSpacing: -1.8, lineHeight: 1.05, color: '#fff', marginBottom: 18 }}>
               Tu ne vois pas<br />quand tu dérailles.<br /><span style={{ color: V2 }}>Lui si.</span>
             </h1>
             <p style={{ fontSize: 15.5, color: T2, lineHeight: 1.6, maxWidth: 410 }}>
@@ -133,7 +134,7 @@ export default function LoginPage() {
           <div style={{ width: '100%', maxWidth: 360 }}>
 
             <div style={{ marginBottom: 34 }}>
-              <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: -.6, color: TX, marginBottom: 7 }}>Connexion</div>
+              <div style={{ fontFamily: DISP, fontSize: 28, fontWeight: 800, letterSpacing: -.8, color: TX, marginBottom: 7 }}>Connexion</div>
               <div style={{ fontSize: 13.5, color: T3 }}>Accède à ton espace Caldra</div>
             </div>
 
