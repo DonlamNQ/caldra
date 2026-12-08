@@ -35,7 +35,7 @@ const ThemeCtx = createContext<Palette>(C_DARK)
 // Corps = Inter. Display = Space Grotesk (titres, logo, gros labels, patte
 // technique façon trading). Chiffres = GeistMono tabulaire (Lucid).
 const SANS = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif"
-const DISPLAY = "'Urbanist', 'Inter', system-ui, sans-serif"
+const DISPLAY = "'Michroma', 'Urbanist', system-ui, sans-serif"
 const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', monospace"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
