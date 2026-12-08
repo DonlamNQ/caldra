@@ -67,8 +67,8 @@ nav .wrap{display:flex;align-items:center;justify-content:space-between;height:6
 /* HERO cinematique */
 .hero{position:relative;overflow:hidden;text-align:center;padding:clamp(4.5rem,9vw,8rem) 0 clamp(3rem,5vw,4.5rem)}
 .hero-bg{position:absolute;inset:0;z-index:0;pointer-events:none}
-.hero-bg::before{content:'';position:absolute;top:-30%;left:50%;transform:translateX(-50%);width:1200px;height:900px;max-width:140vw;background:radial-gradient(ellipse at center,rgba(139,92,246,.10),rgba(124,58,237,.03) 42%,transparent 64%);animation:breathe 9s ease-in-out infinite}
-.hero-bg::after{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:64px 64px;-webkit-mask-image:radial-gradient(ellipse 75% 55% at 50% 0%,#000,transparent 72%);mask-image:radial-gradient(ellipse 75% 55% at 50% 0%,#000,transparent 72%)}
+.hero-bg::before{content:none}
+.hero-bg::after{content:none}
 @keyframes breathe{0%,100%{transform:translateX(-50%) scale(1);opacity:.9}50%{transform:translateX(-50%) scale(1.08);opacity:1}}
 .hero .wrap{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center}
 .hero h1{font-family:var(--display);font-size:clamp(2.4rem,5.6vw,4.6rem);font-weight:800;letter-spacing:-1.8px;line-height:1.02;color:#fff;max-width:16ch}
@@ -221,7 +221,7 @@ table.tape .sym{color:var(--tx);font-weight:600}
 /* final */
 .final{position:relative;overflow:hidden;text-align:center;padding:clamp(4.5rem,9vw,7rem) 0}
 .final-bg{position:absolute;inset:0;z-index:0;pointer-events:none}
-.final-bg::before{content:'';position:absolute;bottom:-40%;left:50%;transform:translateX(-50%);width:1000px;height:700px;max-width:130vw;background:radial-gradient(ellipse at center,rgba(139,92,246,.08),transparent 64%)}
+.final-bg::before{content:none}
 .final .wrap{position:relative;z-index:1}
 .final h2{font-family:var(--display);font-size:clamp(2rem,4.2vw,3.2rem);font-weight:800;letter-spacing:-1.2px;color:#fff;max-width:20ch;margin:0 auto;line-height:1.05}
 .final h2 em{font-style:normal;color:inherit}
