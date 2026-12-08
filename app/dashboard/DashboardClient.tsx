@@ -881,49 +881,43 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
   return (
     <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', height: '100%' }}>
 
-      {/* Row 1: terminal stats + chart */}
-      <div className="session-main-grid" style={{ display: 'grid', gridTemplateColumns: '158px 1fr', gap: 12 }}>
+      {/* Bandeau KPI — command deck : P&L vedette + 4 métriques compactes, pleine largeur */}
+      <div className="kpi-hero" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr 1fr 1fr', gap: 10, flexShrink: 0 }}>
 
-        {/* Stats terminal */}
-        <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '18px 18px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {/* P&L — carte vedette */}
+        <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '15px 18px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
-          <div>
-            <div style={{ fontSize: 9, letterSpacing: 2, color: C.te, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 6 }}>P&L</div>
-            <div style={{ fontSize: 27, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, color: C.tx, fontVariantNumeric: 'tabular-nums' }}>
-              {fmtEur(financialPnl)}
-            </div>
-          </div>
-          <div style={{ height: .5, background: C.b }} />
-          {([
-            { k: 'Win rate', v: stats.total_trades > 0 ? `${Math.round(stats.wins / stats.total_trades * 100)}%` : '—', sub: stats.total_trades > 0 ? `${stats.wins}W ${stats.losses}L` : '' },
-            { k: 'Trades', v: String(stats.total_trades), sub: `/ ${rules?.max_trades_per_session ?? '?'}` },
-            { k: 'Drawdown', v: `${drawdownPct}%`, warn: drawdownPct > 80 },
-            { k: 'Consécutives', v: String(streak), warn: streak >= 2 },
-          ] as { k: string; v: string; sub?: string; warn?: boolean }[]).map(({ k, v, sub, warn }) => (
-            <div key={k}>
-              <div style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 3 }}>{k}</div>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
-                <span style={{ fontSize: 18, fontFamily: MONO, fontWeight: 500, color: warn ? C.o : C.tx, fontVariantNumeric: 'tabular-nums' }}>{v}</span>
-                {sub && <span style={{ fontSize: 10.5, color: C.te, fontFamily: MONO }}>{sub}</span>}
-              </div>
-            </div>
-          ))}
+          <div style={{ fontSize: 9, letterSpacing: 2, color: C.te, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 7 }}>P&L {propFirm ? 'du compte' : 'de session'}</div>
+          <div style={{ fontSize: 30, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, color: C.tx, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(financialPnl)}</div>
           {yesterdayStats && (
-            <div style={{ borderTop: `.5px solid ${C.b}`, paddingTop: 8 }}>
-              <div style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 4 }}>J−1</div>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
-                <span style={{ fontSize: 14, fontFamily: MONO, color: C.pnl, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(yesterdayStats.pnl)}</span>
-                <span style={{ fontSize: 11, fontFamily: MONO, color: scoreColor(yesterdayStats.score, C) }}>{yesterdayStats.score} pts</span>
-              </div>
-              {yesterdayStats.alerts > 0 && (
-                <div style={{ fontSize: 9, color: C.te, fontFamily: SANS, marginTop: 2 }}>{yesterdayStats.alerts} alerte{yesterdayStats.alerts > 1 ? 's' : ''}</div>
-              )}
+            <div style={{ marginTop: 11, display: 'flex', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' as const }}>
+              <span style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: 1, textTransform: 'uppercase' as const }}>J−1</span>
+              <span style={{ fontSize: 12, fontFamily: MONO, color: C.pnl, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(yesterdayStats.pnl)}</span>
+              <span style={{ fontSize: 10.5, fontFamily: MONO, color: scoreColor(yesterdayStats.score, C) }}>{yesterdayStats.score} pts</span>
             </div>
           )}
         </div>
 
-        {/* Chart card */}
-        <div style={{ background: C.sf, borderTop: `.5px solid ${ambBd}`, borderLeft: `.5px solid ${ambBd}`, borderRight: `.5px solid ${ambBd}`, borderRadius: 12, padding: '16px 18px', display: 'flex', flexDirection: 'column', minWidth: 0, position: 'relative', overflow: 'hidden' }}>
+        {/* 4 métriques compactes */}
+        {([
+          { k: 'Win rate', v: stats.total_trades > 0 ? `${Math.round(stats.wins / stats.total_trades * 100)}%` : '—', sub: stats.total_trades > 0 ? `${stats.wins}W ${stats.losses}L` : '' },
+          { k: 'Trades', v: String(stats.total_trades), sub: `/ ${rules?.max_trades_per_session ?? '?'}` },
+          { k: 'Drawdown', v: `${drawdownPct}%`, warn: drawdownPct > 80 },
+          { k: 'Consécutives', v: String(streak), warn: streak >= 2 },
+        ] as { k: string; v: string; sub?: string; warn?: boolean }[]).map(({ k, v, sub, warn }) => (
+          <div key={k} style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '15px 16px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
+            <div style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 12 }}>{k}</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
+              <span style={{ fontSize: 22, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, color: warn ? C.o : C.tx, fontVariantNumeric: 'tabular-nums' }}>{v}</span>
+              {sub && <span style={{ fontSize: 10, color: C.te, fontFamily: MONO }}>{sub}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Carte graphique — pleine largeur */}
+      <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '16px 18px', display: 'flex', flexDirection: 'column', minWidth: 0, position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
           <div data-tour="sessionline">
             <div style={{ fontSize: 9, color: C.te, letterSpacing: 2, marginBottom: 5, textTransform: 'uppercase' as const, fontFamily: SANS }}>Ligne de session</div>
@@ -940,7 +934,6 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
             <PnlChart trades={curveTrades} drawdownAmt={rules ? (rules.max_daily_drawdown_pct / 100) * (rules.account_size || 10000) : undefined} baseline={propFirm ? accountSize : undefined} multiDay={challengeMultiDay} />
           </div>
         </div>
-      </div>
 
       {/* Session tape — timeline */}
       <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '16px 20px', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
@@ -4273,6 +4266,7 @@ export default function DashboardClient({
           .detectors-grid{grid-template-columns:repeat(2,1fr)!important}
           .kpi-grid{grid-template-columns:repeat(2,1fr)!important}
           .session-main-grid{grid-template-columns:1fr!important}
+          .kpi-hero{grid-template-columns:repeat(2,1fr)!important}
           .rules-grid{grid-template-columns:1fr!important}
           .main-layout>.score-sidebar{overflow:visible!important;height:auto!important;border-radius:12px!important;margin:10px!important}
           .main-layout>.score-sidebar>div{height:auto!important;overflow:visible!important}
