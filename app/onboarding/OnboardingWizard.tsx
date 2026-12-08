@@ -7,20 +7,22 @@ import { detectTz } from '@/lib/tz'
 
 // ── Design tokens ──────────────────────────────────────────────────────────────
 const RED  = '#7c3aed'
-const BG   = '#0c0c15'
-const SF   = '#12121c'
-const SF2  = '#181826'
-const B    = 'rgba(255,255,255,.055)'
-const B2   = 'rgba(255,255,255,.10)'
-const TX   = '#eae8f5'
-const TD   = 'rgba(234,232,245,.65)'
-const TE   = 'rgba(234,232,245,.35)'
+const BG   = '#070708'
+const SF   = '#0e0e11'
+const SF2  = '#15151a'
+const B    = 'rgba(255,255,255,.06)'
+const B2   = 'rgba(255,255,255,.11)'
+const TX   = '#f1f2f6'
+const TD   = 'rgba(241,242,246,.65)'
+const TE   = 'rgba(241,242,246,.38)'
 const RD   = 'rgba(124,58,237,.09)'
 const RB   = 'rgba(124,58,237,.25)'
-const G    = '#00d17a'
+const G    = '#49c57e'
 const O    = '#ffab00'
-const MONO = "var(--font-geist-sans), 'Geist', sans-serif"
-const SANS = "var(--font-geist-sans), 'Geist', sans-serif"
+// Corps Inter, display Urbanist, chiffres GeistMono tabulaire — même patte que le dashboard.
+const SANS = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif"
+const DISPLAY = "'Urbanist', 'Inter', system-ui, sans-serif"
+const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', monospace"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 type Platform = 'ctrader' | 'mt5' | 'ibkr'
@@ -227,7 +229,7 @@ export default function OnboardingWizard({ userName }: { userName: string }) {
         <div style={{ marginBottom: 44, display: 'flex', alignItems: 'center', gap: 12, position: 'relative', zIndex: 1 }}>
           <div style={{ width: 2.5, height: 38, background: `linear-gradient(180deg, ${RED}, ${RED}20)`, borderRadius: 2 }} />
           <div>
-            <div style={{ fontSize: 21, fontWeight: 500, letterSpacing: 8, textTransform: 'uppercase' as const, color: TX }}>Cald<span style={{ color: RED }}>ra</span></div>
+            <div style={{ fontSize: 21, fontFamily: DISPLAY, fontWeight: 700, letterSpacing: 8, textTransform: 'uppercase' as const, color: TX }}>Cald<span style={{ color: RED }}>ra</span></div>
             <div style={{ fontSize: 8.5, letterSpacing: 3.5, textTransform: 'uppercase' as const, color: TE, marginTop: 4, fontFamily: SANS }}>Session Monitor</div>
           </div>
         </div>
@@ -245,7 +247,7 @@ export default function OnboardingWizard({ userName }: { userName: string }) {
                     {userName ? `Bienvenue, ${userName} — compte activé` : 'Compte activé'}
                   </span>
                 </div>
-                <h1 style={{ fontSize: 32, fontWeight: 200, letterSpacing: -1, lineHeight: 1.15, color: TX, marginBottom: 14 }}>
+                <h1 style={{ fontSize: 32, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.8, lineHeight: 1.15, color: TX, marginBottom: 14 }}>
                   Tu ne vois pas<br />quand tu dérailles.
                   <span style={{ color: RED }}> Lui si.</span>
                 </h1>
@@ -281,7 +283,7 @@ export default function OnboardingWizard({ userName }: { userName: string }) {
                   { n: '100', label: 'score de session',    sub: 'ton état comportemental en live' },
                 ].map(f => (
                   <div key={f.label} style={{ background: SF, border: `.5px solid ${B}`, borderRadius: 9, padding: '13px 14px' }}>
-                    <div style={{ fontSize: 22, fontWeight: 200, letterSpacing: -1, color: TX, fontFamily: SANS, marginBottom: 3 }}>{f.n}</div>
+                    <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: -.5, color: TX, fontFamily: MONO, marginBottom: 3, fontVariantNumeric: 'tabular-nums' }}>{f.n}</div>
                     <div style={{ fontSize: 11.5, color: TD, marginBottom: 3, fontWeight: 500 }}>{f.label}</div>
                     <div style={{ fontSize: 11.5, color: TE, lineHeight: 1.45 }}>{f.sub}</div>
                   </div>
@@ -303,7 +305,7 @@ export default function OnboardingWizard({ userName }: { userName: string }) {
           {step === 2 && (
             <div className="ob-step">
               <div style={{ marginBottom: 28 }}>
-                <h2 style={{ fontSize: 24, fontWeight: 200, letterSpacing: -.5, color: TX, marginBottom: 8 }}>Ton profil de trading</h2>
+                <h2 style={{ fontSize: 24, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.5, color: TX, marginBottom: 8 }}>Ton profil de trading</h2>
                 <p style={{ fontSize: 13, color: TD }}>Ces informations servent à pré-configurer tes règles. Tu pourras tout modifier ensuite.</p>
               </div>
 
@@ -383,7 +385,7 @@ export default function OnboardingWizard({ userName }: { userName: string }) {
           {step === 3 && (
             <div className="ob-step">
               <div style={{ marginBottom: 24 }}>
-                <h2 style={{ fontSize: 24, fontWeight: 200, letterSpacing: -.5, color: TX, marginBottom: 8 }}>Tes garde-fous</h2>
+                <h2 style={{ fontSize: 24, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.5, color: TX, marginBottom: 8 }}>Tes garde-fous</h2>
                 <p style={{ fontSize: 13, color: TD }}>Pré-configurés selon ton profil. Modifiables à tout moment dans Paramètres.</p>
               </div>
 
@@ -446,7 +448,7 @@ export default function OnboardingWizard({ userName }: { userName: string }) {
                   <span style={{ width: 5, height: 5, borderRadius: '50%', background: G, display: 'inline-block' }} />
                   Règles enregistrées
                 </div>
-                <h2 style={{ fontSize: 24, fontWeight: 200, letterSpacing: -.5, color: TX, marginBottom: 8 }}>Connecte ta plateforme</h2>
+                <h2 style={{ fontSize: 24, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.5, color: TX, marginBottom: 8 }}>Connecte ta plateforme</h2>
                 <p style={{ fontSize: 13, color: TD }}>Une clé API unique a été générée. Elle identifie tous tes trades entrants.</p>
               </div>
 

@@ -32,9 +32,10 @@ const C_LIGHT = {
 }
 type Palette = typeof C_DARK
 const ThemeCtx = createContext<Palette>(C_DARK)
-const SANS = "var(--font-geist-sans), 'Geist', sans-serif"
-// Mono tabulaire (chiffres financiers façon Lucid). GeistMono est déjà chargé par
-// le layout via --font-geist-mono ; on l'affecte enfin aux numéraux.
+// Corps = Inter (Alpha Futures / Lucid). Display = Urbanist (titres, logo, gros
+// labels, patte prop firm). Chiffres = GeistMono tabulaire (Lucid).
+const SANS = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif"
+const DISPLAY = "'Urbanist', 'Inter', system-ui, sans-serif"
 const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', monospace"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -1163,7 +1164,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           {inProp && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-          <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Calendrier des sessions</div>
+          <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Calendrier des sessions</div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           {[['rgba(0,209,122,.7)', '≥ 70'], ['rgba(255,171,0,.7)', '40–69'], ['rgba(255,90,61,.7)', '< 40']].map(([bg, lbl]) => (
@@ -1177,7 +1178,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
       {/* Calendar grid */}
       <div data-tour="calendar" style={{ padding: '20px 26px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: -.2, textTransform: 'capitalize' as const }}>{monthName}</div>
+          <div style={{ fontSize: 16, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.2, textTransform: 'capitalize' as const }}>{monthName}</div>
           <div style={{ display: 'flex', gap: 5 }}>
             <button onClick={() => setCalOffset(o => o - 1)} style={{ background: 'rgba(255,255,255,.03)', border: `.5px solid ${C.b}`, borderRadius: 7, color: C.td, cursor: 'pointer', width: 30, height: 30, fontSize: 16, transition: 'background .15s' }}
               onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,.06)')}
@@ -1602,7 +1603,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
       {/* Header */}
       <div style={{ padding: '18px 24px 16px', borderBottom: `.5px solid ${ambBd}`, flexShrink: 0 }}>
         {inProp && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Analytics</div>
+        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Analytics</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>{sessions.length > 0 ? `${inProp ? 'Compte prop firm — ' : ''}Données sur les ${sessions.length} dernières sessions` : inProp ? 'Compte prop firm tout juste démarré — les métriques repartent de zéro' : 'Aucune session encore — tes métriques se rempliront au fil de tes trades'}</div>
       </div>
 
@@ -1880,7 +1881,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Rapports PDF</div>
+        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Rapports PDF</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Score, PnL, alertes comportementales, journal des trades — généré à la demande.</div>
       </div>
     <div style={{ padding: 26, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', flex: 1 }}>
@@ -2194,7 +2195,7 @@ namespace CaldraBot
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
         {propFirmStart && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Intégrations</div>
+        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Intégrations</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Connectez vos plateformes de trading — les trades seront analysés automatiquement.</div>
       </div>
     <div style={{ padding: 26, overflowY: 'auto', flex: 1 }}>
@@ -2709,7 +2710,7 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
       )}
       {/* Header */}
       <div style={{ padding: '18px 28px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Règles de session</div>
+        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Règles de session</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Ces seuils définissent quand Caldra déclenche une alerte. Modifiables à tout moment.</div>
       </div>
     <div style={{ padding: '22px 28px', overflowY: 'auto', flex: 1 }}>
@@ -3195,7 +3196,7 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
-            <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Billing</div>
+            <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Billing</div>
           <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Plan actuel : <span style={{ color: C.tm, fontWeight: 500, textTransform: 'capitalize' }}>{plan}</span></div>
         </div>
         {isPaid && (
@@ -3216,9 +3217,9 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
               <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${isCurrent ? p.accent : C.b3},transparent)` }} />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 500, color: C.tx, marginBottom: 6 }}>{p.name}</div>
-                  <div style={{ fontSize: 26, fontWeight: 200, letterSpacing: -1, color: isCurrent ? p.accent : C.tx, lineHeight: 1 }}>
-                    {p.price}<span style={{ fontSize: 13, color: C.td, fontWeight: 300 }}>/mois</span>
+                  <div style={{ fontSize: 16, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.2, color: C.tx, marginBottom: 6 }}>{p.name}</div>
+                  <div style={{ fontSize: 26, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, color: isCurrent ? p.accent : C.tx, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+                    {p.price}<span style={{ fontSize: 13, fontFamily: SANS, color: C.td, fontWeight: 400 }}>/mois</span>
                   </div>
                 </div>
                 {isCurrent && (
@@ -3349,7 +3350,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Profil</div>
+        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Profil</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Gère tes informations, ta sécurité et ton compte.</div>
       </div>
     <div style={{ padding: 26, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 600 }}>
@@ -3530,7 +3531,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div>
-          <div style={{ fontSize: 19, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Aide &amp; support</div>
+          <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Aide &amp; support</div>
           <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Une question, un bug, une suggestion : on répond sous 24h.</div>
         </div>
         {onReplayGuide && (
@@ -4333,7 +4334,7 @@ export default function DashboardClient({
           {/* Logo */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 18px 0 20px', borderRight: `.5px solid ${C.b}`, alignSelf: 'stretch', flexShrink: 0, height: 46, minHeight: 46 }}>
             <div style={{ width: 2, height: 17, background: C.red, borderRadius: 1 }} />
-            <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: 5, textTransform: 'uppercase' as const, color: C.tx }}>Cald<span style={{ color: C.red }}>ra</span></span>
+            <span style={{ fontSize: 12.5, fontFamily: DISPLAY, fontWeight: 700, letterSpacing: 5, textTransform: 'uppercase' as const, color: C.tx }}>Cald<span style={{ color: C.red }}>ra</span></span>
           </div>
           {/* Statut notifications — déplacé ici (haut à gauche) */}
           <div style={{ display: 'flex', alignItems: 'center', padding: '0 16px', flexShrink: 0 }}>

@@ -44,6 +44,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="fr" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
+        {/* Patte « prop firm » (Alpha Futures) : Urbanist (titres/display) + Inter
+            (corps). Chargées via Google Fonts, référencées par nom de famille dans
+            les stacks de l'intérieur. GeistMono reste la mono tabulaire (Lucid). */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
       </head>
       <body style={{ background: '#08080d', margin: 0 }}>{children}</body>
     </html>
