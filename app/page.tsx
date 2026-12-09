@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 
 const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
 :root{
@@ -12,7 +12,7 @@ html{scroll-behavior:smooth}
   --tx:#ededed;--t2:#9a9a9a;--t3:#6a6a6a;--t4:#444444;
   --v:#8b5cf6;--v2:#b39dfb;--vdim:#7c3aed;--vsoft:rgba(139,92,246,.1);--vline:rgba(139,92,246,.3);
   --green:#3ecf8e;--amber:#f5a623;--orange:#e07b2e;--red:#e2503c;
-  --display:'Space Grotesk',system-ui,sans-serif;--sans:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;
+  --display:'Inter',system-ui,sans-serif;--sans:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;
   --maxw:1180px;
 }
 body{font-family:var(--sans);background:var(--bg);color:var(--tx);line-height:1.6;overflow-x:hidden;-webkit-font-smoothing:antialiased}
