@@ -4,7 +4,7 @@ import { alertLabel } from './alertLabels'
 import { newsConflict } from './economic-calendar'
 import { isMaxPlan, MAX_ONLY_DETECTORS, isVip } from './plans'
 import { detectorEnabled, detectorThreshold } from './detectors'
-import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, type PropFirmPhase } from './propfirms'
+import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, resolvePropFirm, type PropFirmPhase } from './propfirms'
 import { rulesTz, tzOffsetMin } from './tz'
 
 const getSupabase = () => createClient(
@@ -278,7 +278,7 @@ type ChallengeCtx = {
 async function fetchChallengeContext(rules: Record<string, any>): Promise<ChallengeCtx | null> {
   if (!isPropStrict(rules)) return null
   const startedAt = (rules.prop_firm_started_at as string | null) || null
-  const preset = PROPFIRM_PRESETS.find(p => p.id === rules.prop_firm)
+  const preset = resolvePropFirm(rules.prop_firm, rules.detector_config)   // firme connue ou règles personnalisées
   if (!startedAt || !preset || !rules.user_id) return null
 
   const { data } = await getSupabase().from('trades')

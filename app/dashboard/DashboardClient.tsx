@@ -11,7 +11,7 @@ import { alertTechnical } from '@/lib/alertTechnical'
 import { randomNote } from '@/lib/coachNotes'
 import { isMaxPlan, isPaidPlan, MAX_ONLY_DETECTORS } from '@/lib/plans'
 import { DETECTOR_DEFS } from '@/lib/detectors'
-import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, type PropFirmPhase } from '@/lib/propfirms'
+import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, resolvePropFirm, readCustomPropFirm, customPreset, phasesFor, CUSTOM_PROPFIRM_ID, CUSTOM_DEFAULTS, type PropFirmPhase } from '@/lib/propfirms'
 import { rulesTz, tzOffsetMin, detectTz, TZ_GROUPS, tzLabel } from '@/lib/tz'
 // ── Palette ────────────────────────────────────────────────────────────────────
 const C_DARK = {
@@ -1937,6 +1937,21 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
   // (rien n'est perdu). Fallback legacy : si le flag n'existe pas encore, on déduit de la firme.
   const [propActive, setPropActive] = useState<boolean>((initial as any)?.prop_firm_active ?? !!(initial as any)?.prop_firm)
   const [propPhase, setPropPhase] = useState<PropFirmPhase>(((initial as any)?.prop_firm_phase as PropFirmPhase) || 'p1')
+  // Règles personnalisées (« Personnalisé », créées par l'onboarding) : 1 ou 2 étapes et les
+  // pourcentages saisis par le trader, stockés dans detector_config.__propfirm. Valeurs brutes
+  // pendant la saisie, assainies par readCustomPropFirm à l'affichage et à l'enregistrement.
+  const [pfCustom, setPfCustom] = useState<Record<string, any>>(() => ({ ...readCustomPropFirm((initial as any)?.detector_config) }))
+  const pfClean = () => readCustomPropFirm({ __propfirm: pfCustom })
+  function setPfField(k: 'daily' | 'total' | 'target1' | 'target2' | 'minDays', v: string) {
+    setPfCustom(p => ({ ...p, [k]: v }))
+    if (k === 'daily') setRules(p => ({ ...p, max_daily_drawdown_pct: v as any }))   // une seule limite du jour
+    setSave('idle')
+  }
+  function setPfSteps(n: 1 | 2) {
+    setPfCustom(p => ({ ...p, steps: n, ...(n === 2 && !(Number(p.target2) > 0) ? { target2: CUSTOM_DEFAULTS[2].target2 } : {}) }))
+    if (n === 1 && propPhase === 'p2') setPropPhase('p1')   // pas de Phase 2 en 1 étape
+    setSave('idle')
+  }
   // Confirmation in-app (modale Caldra) au lieu des boîtes natives du navigateur.
   const [confirmBox, setConfirmBox] = useState<{ title: string; body: string; confirmLabel: string; onConfirm: () => void } | null>(null)
 
@@ -1950,7 +1965,8 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
 
   // Éditer à la main le drawdown journalier désélectionne le preset (la valeur diverge).
   const PROPFIRM_FIELDS: (keyof TradingRules)[] = ['max_daily_drawdown_pct']
-  function set(k: keyof TradingRules, v: string) { setRules(p => ({ ...p, [k]: v })); if (PROPFIRM_FIELDS.includes(k)) setPropFirm(''); setSave('idle') }
+  // En règles personnalisées, la limite du jour reste synchronisée au lieu de désélectionner.
+  function set(k: keyof TradingRules, v: string) { setRules(p => ({ ...p, [k]: v })); if (PROPFIRM_FIELDS.includes(k)) { if (propFirm === CUSTOM_PROPFIRM_ID) setPfCustom(p => ({ ...p, daily: v })); else setPropFirm('') } setSave('idle') }
   function setBool(k: keyof TradingRules, v: boolean) { setRules(p => ({ ...p, [k]: v })); setSave('idle') }
 
   // Mode prop firm : cale le drawdown journalier max sur la règle de perte journalière
@@ -1958,28 +1974,44 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
   // Applique réellement le choix de firme (après confirmation si c'est un changement).
   // Mise à jour STAGÉE : l'utilisateur enregistre lui-même ensuite.
   function doApplyFirm(id: string) {
-    const preset = PROPFIRM_PRESETS.find(p => p.id === id)
+    let preset = id === CUSTOM_PROPFIRM_ID ? customPreset(pfClean()) : PROPFIRM_PRESETS.find(p => p.id === id)
     if (!preset) return
-    const isChange = !!propFirm && id !== propFirm
+    // D'une firme connue vers « Personnalisé » : même challenge, on part des règles de la firme
+    // (dates et phase conservées) pour les ajuster.
+    const fromPreset = id === CUSTOM_PROPFIRM_ID ? PROPFIRM_PRESETS.find(p => p.id === propFirm) : undefined
+    if (fromPreset) {
+      const c = { steps: 2 as const, daily: fromPreset.daily, total: fromPreset.total, target1: fromPreset.target1, target2: fromPreset.target2, minDays: fromPreset.minDays }
+      setPfCustom(c)
+      preset = customPreset(c)
+    }
+    const isChange = !!propFirm && id !== propFirm && !fromPreset
     setPropFirm(id)
     setPropActive(true)   // choisir une firme = activer la vue prop firm
-    if (isChange) setPropPhase('p1')   // nouvelle firme = nouveau challenge → Phase 1
+    if (isChange || (preset.steps === 1 && propPhase === 'p2')) setPropPhase('p1')   // nouvelle firme = nouveau challenge → Phase 1
     // Changement de firme = nouvelle évaluation + nouvelle phase → les DEUX dates repartent.
-    // Même firme qu'avant → on garde les horodatages mémorisés.
+    // Même firme qu'avant (ou passage en Personnalisé) → on garde les horodatages.
     const sameFirm = id === initialPropFirm
     const now = new Date().toISOString()
-    setPropFirmStart(sameFirm ? (initialPropStart || now) : now)
-    setPropFirmPhaseStart(sameFirm ? (initialPhaseStart || initialPropStart || now) : now)
-    setRules(p => ({ ...p, max_daily_drawdown_pct: preset.daily }))
+    if (fromPreset) {
+      setPropFirmStart(propFirmStart || now)
+      setPropFirmPhaseStart(propFirmPhaseStart || propFirmStart || now)
+    } else {
+      setPropFirmStart(sameFirm ? (initialPropStart || now) : now)
+      setPropFirmPhaseStart(sameFirm ? (initialPhaseStart || initialPropStart || now) : now)
+    }
+    const daily = preset.daily
+    setRules(p => ({ ...p, max_daily_drawdown_pct: daily }))
     setSave('idle')
   }
 
   function applyPropFirm(id: string) {
-    const preset = PROPFIRM_PRESETS.find(p => p.id === id)
-    if (!preset) { setPropFirm(''); setPropFirmStart(null); setSave('idle'); return }
+    const known = id === CUSTOM_PROPFIRM_ID || PROPFIRM_PRESETS.some(p => p.id === id)
+    if (!known) { setPropFirm(''); setPropFirmStart(null); setSave('idle'); return }
     // Changer de firme = nouveau challenge → confirmation via modale Caldra (pas la boîte
     // native). On STAGE le changement : l'utilisateur clique « Enregistrer » ensuite.
-    if (propFirm && id !== propFirm) {
+    // Passer d'une firme à « Personnalisé » garde le challenge en cours : pas de confirmation.
+    const toCustomFromPreset = id === CUSTOM_PROPFIRM_ID && PROPFIRM_PRESETS.some(p => p.id === propFirm)
+    if (propFirm && id !== propFirm && !toCustomFromPreset) {
       setConfirmBox({
         title: 'Changer de firme ?',
         body: 'Nouvelle firme = nouveau challenge. Ton objectif, tes marges, ton P&L de challenge, tes jours et ta phase repartent de zéro. Ton historique comportemental, lui, reste conservé.\n\nPense à enregistrer pour appliquer.',
@@ -2038,7 +2070,7 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setSave('saving')
-    const payload = { ...rules, detector_config: detCfg, prop_firm: propFirm || null, prop_firm_started_at: propFirm ? (propFirmStart || new Date().toISOString()) : null, prop_firm_phase_started_at: propFirm ? (propFirmPhaseStart || propFirmStart || new Date().toISOString()) : null, prop_firm_active: !!(propActive && propFirm), prop_firm_phase: propPhase }
+    const payload = { ...rules, detector_config: propFirm === CUSTOM_PROPFIRM_ID ? { ...detCfg, __propfirm: pfClean() } : detCfg, prop_firm: propFirm || null, prop_firm_started_at: propFirm ? (propFirmStart || new Date().toISOString()) : null, prop_firm_phase_started_at: propFirm ? (propFirmPhaseStart || propFirmStart || new Date().toISOString()) : null, prop_firm_active: !!(propActive && propFirm), prop_firm_phase: propPhase }
     const res = await fetch('/api/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     if (res.ok) savedSnap.current = snapshot()
     setSave(res.ok ? 'saved' : 'error')
@@ -2061,7 +2093,7 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
   }
 
   // Suivi des modifications non enregistrées (instantané de l'état au chargement / au dernier enregistrement).
-  const snapshot = () => JSON.stringify([rules, detCfg, propFirm, propActive, propPhase, propFirmStart, propFirmPhaseStart])
+  const snapshot = () => JSON.stringify([rules, detCfg, propFirm, propActive, propPhase, propFirmStart, propFirmPhaseStart, pfCustom])
   const savedSnap = useRef<string | null>(null)
   if (savedSnap.current === null) savedSnap.current = snapshot()
   const dirty = snapshot() !== savedSnap.current || !initial
@@ -2078,8 +2110,21 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
   )
   const maxExtra = DETECTOR_DEFS.filter(d => MAX_ONLY_DETECTORS.has(d.type) && d.type !== 'consistency_rule' && d.type !== 'near_target_oversizing')
   const activeCount = DETECTOR_DEFS.filter(d => detEnabled(d.type)).length
-  const pfPreset = propFirm ? PROPFIRM_PRESETS.find(p => p.id === propFirm) : null
+  const pfIsCustom = propFirm === CUSTOM_PROPFIRM_ID
+  const pfPreset = pfIsCustom ? customPreset(pfClean()) : (propFirm ? (PROPFIRM_PRESETS.find(p => p.id === propFirm) ?? null) : null)
   const pfTarget = pfPreset ? targetForPhase(pfPreset, propPhase) : 0
+  const pfSteps: 1 | 2 = pfPreset?.steps === 1 ? 1 : 2
+  // Champ des règles personnalisées (appel de fonction, pas un composant : pas de remontage à la frappe).
+  const pfInput = (k: 'daily' | 'total' | 'target1' | 'target2' | 'minDays', label: string, unit: string, max: number, step: number) => {
+    const v = Number(pfCustom[k]); const amt = unit === '%' ? eur(v) : null
+    return (
+      <label className="pf-f" key={k}>
+        <small>{label}</small>
+        <span><input className="fm-input num" type="number" min={0} max={max} step={step} value={pfCustom[k] ?? ''} onChange={e => setPfField(k, e.target.value)} /><i>{unit}</i></span>
+        {amt && <em>{amt}</em>}
+      </label>
+    )
+  }
 
   return (
     <div className="sl sl-narrow">
@@ -2195,25 +2240,43 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
                     <div>En mode prop firm, tes <b style={{ fontWeight: 500, color: C.tx }}>chiffres</b> (P&amp;L, drawdown, taux de réussite) repartent de zéro à l’activation du challenge. Ton <b style={{ fontWeight: 500, color: C.tx }}>historique comportemental</b>, lui, reste conservé sur toute ta durée.</div>
                   </div>
                   <div className="fm-field">
-                    <label>Ta firme</label>
+                    <label>Règles du challenge</label>
                     <div className="seg">
-                      {PROPFIRM_PRESETS.map(pf => (
+                      {[{ id: CUSTOM_PROPFIRM_ID, name: 'Personnalisé' }, ...PROPFIRM_PRESETS].map(pf => (
                         <button key={pf.id} type="button" className={propFirm === pf.id ? 'on' : undefined} onClick={() => applyPropFirm(pf.id)}>{pf.name}</button>
                       ))}
                     </div>
                   </div>
+                  {pfIsCustom && (
+                    <>
+                      <div className="fm-field">
+                        <label>Nombre d'étapes</label>
+                        <div className="seg">
+                          <button type="button" className={pfSteps === 1 ? 'on' : undefined} onClick={() => setPfSteps(1)}>1 étape</button>
+                          <button type="button" className={pfSteps === 2 ? 'on' : undefined} onClick={() => setPfSteps(2)}>2 étapes</button>
+                        </div>
+                      </div>
+                      <div className="pf-in">
+                        {pfInput('daily', 'Perte max du jour', '%', 50, 0.1)}
+                        {pfInput('total', 'Perte max totale', '%', 100, 0.1)}
+                        {pfInput('target1', pfSteps === 1 ? 'Objectif de profit' : 'Objectif phase 1', '%', 100, 0.1)}
+                        {pfSteps === 2 && pfInput('target2', 'Objectif phase 2', '%', 100, 0.1)}
+                        {pfInput('minDays', 'Jours de trading min.', 'j', 60, 1)}
+                      </div>
+                    </>
+                  )}
                   {pfPreset && (
                     <div className="fm-field">
                       <label>Phase du challenge</label>
                       <div className="seg">
-                        {PROPFIRM_PHASES.map(ph => {
+                        {phasesFor(pfPreset).map(ph => {
                           const tgt = targetForPhase(pfPreset, ph.id)
                           return <button key={ph.id} type="button" className={propPhase === ph.id ? 'on' : undefined} onClick={() => changePhase(ph.id)}>{ph.label}{tgt > 0 ? ` · ${tgt} %` : ''}</button>
                         })}
                       </div>
                     </div>
                   )}
-                  {pfPreset && (
+                  {pfPreset && !pfIsCustom && (
                     <>
                       <div className="pf-facts">
                         <div><small>Objectif {PROPFIRM_PHASES.find(p => p.id === propPhase)?.label}</small><b>{pfTarget > 0 ? `+${pfTarget} %` : 'aucun'}</b></div>
@@ -2918,6 +2981,10 @@ function Ico({ name, size = 16 }: { name: string; size?: number }) {
 
 const DANGER = '#ef6f5e'
 
+// Barre d'onglets mobile : collée au bas de l'écran, juste au-dessus de la barre d'accueil iOS.
+// Les éléments flottants (menu Configuration, toasts, barre d'enregistrement) se placent au-dessus.
+const TB_B = 'max(8px, calc(env(safe-area-inset-bottom) - 8px))'
+
 function shellCss(C: Palette) {
   const dark = C.bg === '#000000'
   const glass = dark ? 'rgba(16,17,21,.82)' : 'rgba(255,255,255,.86)'
@@ -2962,20 +3029,20 @@ function shellCss(C: Palette) {
     .cd-rail,.cd-head{display:none}
     .cd-mtop{display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;position:sticky;top:0;z-index:60;background:${C.bg};border-bottom:1px solid ${C.b}}
     /* Navigation mobile : barre d'icônes flottante centrée en bas ; Configuration ouvre une feuille */
-    .cd-tabbar{display:flex;align-items:center;gap:2px;position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;padding:5px;border-radius:999px;background:${glass};border:1px solid ${C.b2};backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);box-shadow:0 12px 36px rgba(0,0,0,${dark ? '.5' : '.14'})}
-    .cd-tb{position:relative;width:50px;height:44px;border:0;border-radius:999px;background:none;color:${C.td};display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s,background .2s,transform .12s}
+    .cd-tabbar{display:flex;align-items:center;gap:2px;position:fixed;left:50%;bottom:${TB_B};transform:translateX(-50%);z-index:80;padding:4px;border-radius:999px;background:${glass};border:1px solid ${C.b2};backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);box-shadow:0 12px 36px rgba(0,0,0,${dark ? '.5' : '.14'})}
+    .cd-tb{position:relative;width:48px;height:36px;border:0;border-radius:999px;background:none;color:${C.td};display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s,background .2s,transform .12s}
     .cd-tb:active{transform:scale(.92)}
     .cd-tb.on{background:${C.tx};color:${C.bg}}
-    .cd-tb-dot{position:absolute;top:8px;right:12px;width:7px;height:7px;border-radius:50%;background:${C.red};box-shadow:0 0 0 2px ${glassRing}}
+    .cd-tb-dot{position:absolute;top:6px;right:12px;width:7px;height:7px;border-radius:50%;background:${C.red};box-shadow:0 0 0 2px ${glassRing}}
     .cd-tb.on .cd-tb-dot{box-shadow:0 0 0 2px ${C.tx}}
     .cd-sheet-bg{display:block;position:fixed;inset:0;z-index:78;background:rgba(0,0,0,.4);animation:fadeIn .15s}
-    .cd-sheet{display:block;position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));z-index:79;width:min(330px,calc(100vw - 24px));transform:translateX(-50%);padding:6px;border-radius:18px;background:${C.sf};border:1px solid ${C.b2};box-shadow:0 20px 60px rgba(0,0,0,${dark ? '.55' : '.16'});animation:cdSheetIn .22s cubic-bezier(.2,.8,.2,1)}
+    .cd-sheet{display:block;position:fixed;left:50%;bottom:calc(${TB_B} + 56px);z-index:79;width:min(330px,calc(100vw - 24px));transform:translateX(-50%);padding:6px;border-radius:18px;background:${C.sf};border:1px solid ${C.b2};box-shadow:0 20px 60px rgba(0,0,0,${dark ? '.55' : '.16'});animation:cdSheetIn .22s cubic-bezier(.2,.8,.2,1)}
     .cd-sheet-h{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:${C.te};padding:10px 12px 6px}
     .cd-sheet-it{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:0;border-radius:12px;background:none;color:${C.tm};font-family:inherit;font-size:14.5px;letter-spacing:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .cd-sheet-it:hover,.cd-sheet-it.on{background:${C.sf2};color:${C.tx}}
     .cd-sheet-go{margin-left:auto;display:flex;color:${C.te}}
-    .cd-body{overflow:visible;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-    .cd-float-b{bottom:calc(80px + env(safe-area-inset-bottom))!important}
+    .cd-body{overflow:visible;padding-bottom:calc(${TB_B} + 66px)}
+    .cd-float-b{bottom:calc(${TB_B} + 58px)!important}
   }
   @keyframes cdSheetIn{from{opacity:0;transform:translate(-50%,10px) scale(.98)}to{opacity:1;transform:translate(-50%,0)}}
 
@@ -3039,7 +3106,7 @@ function shellCss(C: Palette) {
   @media(max-width:1180px){.sl-hero{grid-template-columns:1fr 1fr}.sl-hero>:last-child{grid-column:1/-1}}
   @media(max-width:900px){
     .sl{padding:18px 14px 32px}
-    .sl-toast{left:14px;right:14px;bottom:calc(80px + env(safe-area-inset-bottom));max-width:none}
+    .sl-toast{left:14px;right:14px;bottom:calc(${TB_B} + 58px);max-width:none}
     .sl-hero,.sl-grid{grid-template-columns:1fr}
     .sl-big{font-size:38px}
     .sl-tr{grid-template-columns:44px minmax(80px,1fr) 64px minmax(60px,.8fr) 36px}
@@ -3292,7 +3359,7 @@ function shellCss(C: Palette) {
     .fm-row .fm-in .fm-input.num,.fm-row .fm-in .fm-input.time{flex:1;width:auto;text-align:left}
     .fm-row .fm-in select.fm-input{flex:1}
     .det-row{flex-wrap:wrap}
-    .rg-save{bottom:calc(76px + env(safe-area-inset-bottom))}
+    .rg-save{bottom:calc(${TB_B} + 56px)}
     .rg-save small{display:none}
   }
   .sl-ct .tag{font-size:10px}
@@ -3302,6 +3369,13 @@ function shellCss(C: Palette) {
   .pf-facts div{padding:12px 14px;border-radius:12px;background:${C.bg};border:1px solid ${C.b}}
   .pf-facts small{display:block;font-size:12px;color:${C.te};margin-bottom:4px}
   .pf-facts b{font-size:18px;font-weight:500;letter-spacing:-.02em;color:${C.tx};font-variant-numeric:tabular-nums}
+  .pf-in{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}
+  .pf-f{display:flex;flex-direction:column;gap:7px;padding:12px 14px;border-radius:12px;background:${C.bg};border:1px solid ${C.b}}
+  .pf-f small{font-size:12px;color:${C.te}}
+  .pf-f span{display:flex;align-items:center;gap:8px}
+  .pf-f .fm-input.num{width:100%;text-align:left}
+  .pf-f i{font-style:normal;font-size:12px;color:${C.te};min-width:12px}
+  .pf-f em{font-style:normal;font-size:12px;color:${C.td};font-variant-numeric:tabular-nums}
   @media(max-width:900px){.pf-facts{grid-template-columns:1fr}}
   `
 }
@@ -3396,7 +3470,7 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
   // Vue prop firm active uniquement si le flag est vrai (fallback legacy = firme configurée).
   const propActiveSaved = (rules as any)?.prop_firm_active ?? !!(rules as any)?.prop_firm
   const propFirmId = (propActiveSaved && (rules as any)?.prop_firm) ? ((rules as any).prop_firm as string) : null
-  const propFirm = propFirmId ? PROPFIRM_PRESETS.find(p => p.id === propFirmId) : null
+  const propFirm = propFirmId ? resolvePropFirm(propFirmId, (rules as any)?.detector_config) : null
   const propFirmStart = propFirm ? ((rules as any)?.prop_firm_started_at as string | null) : null
   // En challenge, la courbe suit tout le challenge (challengeTrades même vide).
   const curveTrades = (challenge && challengeTrades) ? challengeTrades : trades
@@ -3927,7 +4001,7 @@ export default function DashboardClient({
   // cours de journée compterait les trades d'avant le redémarrage.
   const challengeData: ChallengeData | null = (() => {
     if (!activePropFirm || !activePhaseStart || !challengeTrades) return null
-    const preset = PROPFIRM_PRESETS.find(p => p.id === activePropFirm)
+    const preset = resolvePropFirm(activePropFirm, _lr?.detector_config)
     if (!preset) return null
     const phase = ((_lr?.prop_firm_phase as PropFirmPhase) || 'p1')
     const capital = liveRules?.account_size || 10000
@@ -4384,13 +4458,13 @@ export default function DashboardClient({
             {NAV_GROUPS[0].items.map(it => (
               <button key={it.id} type="button" className={`cd-tb${activeTab === it.id && !cfgOpen ? ' on' : ''}`} aria-label={it.label} title={it.label}
                 aria-current={activeTab === it.id ? 'page' : undefined} onClick={() => { setCfgOpen(false); setActiveTab(it.id); window.scrollTo(0, 0) }}>
-                <Ico name={it.id} size={21} />
+                <Ico name={it.id} size={19} />
                 {it.id === 'session' && alerts.length > 0 && <span className="cd-tb-dot" />}
               </button>
             ))}
             <button type="button" className={`cd-tb${cfgOpen || NAV_GROUPS[1].items.some(i => i.id === activeTab) ? ' on' : ''}`} aria-label="Configuration" title="Configuration"
               aria-haspopup="menu" aria-expanded={cfgOpen} onClick={() => setCfgOpen(o => !o)}>
-              <Ico name="config" size={21} />
+              <Ico name="config" size={19} />
             </button>
           </nav>
           {cfgOpen && (

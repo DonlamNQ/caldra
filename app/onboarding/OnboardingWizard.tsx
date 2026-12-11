@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { saveRulesAction } from './actions'
 import { detectTz, tzOffsetMin } from '@/lib/tz'
-import { PROPFIRM_PRESETS, targetForPhase } from '@/lib/propfirms'
+import { CUSTOM_DEFAULTS, CUSTOM_PROPFIRM_ID, type PropFirmCustom } from '@/lib/propfirms'
 
 // ── Onboarding « une question par écran » ─────────────────────────────────────
-// Chaque écran pose UNE question, donne UNE info ou propose UN choix ; répondre fait
-// passer au suivant. Les réponses deviennent de vrais garde-fous (trading_rules),
+// Chaque écran pose UNE question, donne UNE info ou propose UN choix ; on répond, puis on
+// appuie sur Continuer (Retour pour corriger). Les réponses deviennent de vrais garde-fous (trading_rules),
 // enregistrés au récapitulatif. Même langage visuel que le dashboard : noir, Geist,
 // boutons blancs, violet réservé aux données, aucune police monospace.
 
@@ -25,14 +25,17 @@ const SANS = "var(--font-geist-sans), 'Geist', system-ui, -apple-system, 'Segoe 
 type AccountKind = 'perso' | 'challenge' | 'funded'
 type Style = 'scalp' | 'day' | 'swing'
 type Pain = 'reentry' | 'sizing' | 'overtrade' | 'stop' | 'streak'
-type StepId = 'welcome' | 'how' | 'account' | 'firm' | 'phase' | 'size' | 'propinfo' | 'style' | 'pains'
+type StepId = 'welcome' | 'how' | 'account' | 'steps' | 'size' | 'pfrules' | 'style' | 'pains'
   | 'daily' | 'risk' | 'losses' | 'hours' | 'recap' | 'notif' | 'platform'
 type NotifState = 'idle' | 'asking' | 'granted' | 'denied' | 'unsupported' | 'ios'
+type PfVals = { daily: number; total: number; target1: number; target2: number }
+type PfDraft = { daily: string; total: string; target1: string; target2: string }
 
 interface Answers {
   account: AccountKind | null
-  firm: string | null          // id de preset prop firm, ou 'other'
+  steps: 1 | 2 | null          // challenge en 1 ou 2 étapes
   phase: 'p1' | 'p2'
+  pf: PfVals | null            // règles du challenge saisies (null = valeurs les plus courantes)
   size: number | null
   style: Style | null
   pains: Pain[]
@@ -45,13 +48,13 @@ interface Answers {
 }
 
 const EMPTY: Answers = {
-  account: null, firm: null, phase: 'p1', size: null, style: null, pains: [],
+  account: null, steps: null, phase: 'p1', pf: null, size: null, style: null, pains: [],
   daily: null, risk: null, losses: null, hours: null, start: '09:00', end: '17:30',
 }
 
 const ACCOUNTS: { id: AccountKind; label: string; sub: string }[] = [
   { id: 'perso', label: 'Mon propre capital', sub: 'Un compte chez un broker, avec ton argent.' },
-  { id: 'challenge', label: 'Un challenge prop firm', sub: "Phase 1 ou 2 d'une évaluation : FTMO, FundedNext, The5ers…" },
+  { id: 'challenge', label: 'Un challenge prop firm', sub: 'Une évaluation en 1 ou 2 étapes, quelle que soit ta prop firm.' },
   { id: 'funded', label: 'Un compte financé', sub: 'Tu as validé le challenge et tu trades le capital de la firme.' },
 ]
 
@@ -68,6 +71,11 @@ const PAINS: { id: Pain; label: string }[] = [
   { id: 'overtrade', label: 'Je prends trop de trades' },
   { id: 'stop', label: "Je déplace ou j'enlève mon stop" },
   { id: 'streak', label: "J'enchaîne les pertes sans m'arrêter" },
+]
+
+const STEP_OPTS: { v: 1 | 2; label: string; sub: string }[] = [
+  { v: 1, label: 'En 1 étape', sub: 'Une seule évaluation, puis le compte financé.' },
+  { v: 2, label: 'En 2 étapes', sub: 'Une phase 1, puis une phase 2, puis le compte financé.' },
 ]
 
 const SIZES = [5000, 10000, 25000, 50000, 100000, 200000]
@@ -106,18 +114,53 @@ function convertTime(hhmm: string, fromTz: string, toTz: string): string {
 const hoursRange = (h: typeof HOURS[number], tz: string) => ({ start: convertTime(h.from[0], h.from[1], tz), end: convertTime(h.to[0], h.to[1], tz) })
 
 const isProp = (a: Answers) => a.account === 'challenge' || a.account === 'funded'
-const presetOf = (a: Answers) => (isProp(a) && a.firm && a.firm !== 'other') ? (PROPFIRM_PRESETS.find(p => p.id === a.firm) ?? null) : null
 const styleOf = (a: Answers) => STYLES.find(s => s.id === (a.style ?? 'day'))!
+// Un compte financé a déjà passé l'évaluation : on garde le modèle 2 étapes par défaut.
+const stepsOf = (a: Answers): 1 | 2 => (a.account === 'challenge' && a.steps === 1 ? 1 : 2)
+
+// Règles du challenge (prop firm) : celles saisies par le trader, sinon les plus courantes.
+function pfOf(a: Answers): PropFirmCustom | null {
+  if (!isProp(a)) return null
+  const steps = stepsOf(a)
+  const d = CUSTOM_DEFAULTS[steps]
+  const v = a.pf
+  return {
+    steps,
+    daily: v?.daily ?? d.daily,
+    total: v?.total ?? d.total,
+    target1: v?.target1 ?? d.target1,
+    target2: steps === 1 ? 0 : (v?.target2 || CUSTOM_DEFAULTS[2].target2),
+    minDays: 0,
+  }
+}
+
+const fmtNum = (n: number) => String(n).replace('.', ',')
+const parsePct = (s: string) => { const t = s.replace(',', '.').trim(); return t === '' ? NaN : Number(t) }
+function draftOf(a: Answers): PfDraft {
+  const v = pfOf(a) ?? { ...CUSTOM_DEFAULTS[2] }
+  return { daily: fmtNum(v.daily), total: fmtNum(v.total), target1: fmtNum(v.target1), target2: fmtNum(v.target2 || CUSTOM_DEFAULTS[2].target2) }
+}
+// null = valide ; '' = un champ est vide (bouton désactivé, sans message) ; sinon le message.
+function draftError(d: PfDraft, a: Answers): string | null {
+  const challenge = a.account === 'challenge'
+  const keys: (keyof PfDraft)[] = ['daily', 'total']
+  if (challenge) keys.push('target1')
+  if (challenge && stepsOf(a) === 2) keys.push('target2')
+  if (keys.some(k => d[k].trim() === '')) return ''
+  const vals = keys.map(k => parsePct(d[k]))
+  if (vals.some(x => !isFinite(x) || x <= 0)) return 'Indique un pourcentage positif dans chaque case.'
+  if (parsePct(d.daily) > 50 || vals.some(x => x > 100)) return 'Un de ces pourcentages paraît trop élevé. Vérifie les règles de ta prop firm.'
+  if (parsePct(d.daily) > parsePct(d.total)) return 'La perte max du jour ne peut pas dépasser la perte max totale.'
+  return null
+}
 
 function computeFlow(a: Answers, skipNotif: boolean): StepId[] {
-  const preset = presetOf(a)
   const f: StepId[] = ['welcome', 'how', 'account']
-  if (isProp(a)) f.push('firm')
-  if (a.account === 'challenge' && preset) f.push('phase')
+  if (a.account === 'challenge') f.push('steps')
   f.push('size')
-  if (preset) f.push('propinfo')
+  if (isProp(a)) f.push('pfrules')   // prop firm : la limite du jour vient des règles du challenge
   f.push('style', 'pains')
-  if (!preset) f.push('daily')   // prop firm connue : la limite du jour est celle de la firme
+  if (!isProp(a)) f.push('daily')
   f.push('risk', 'losses', 'hours', 'recap')
   if (!skipNotif) f.push('notif')
   f.push('platform')
@@ -125,11 +168,11 @@ function computeFlow(a: Answers, skipNotif: boolean): StepId[] {
 }
 
 function rulesOf(a: Answers) {
-  const preset = presetOf(a)
+  const pf = pfOf(a)
   const st = styleOf(a)
   return {
     account_size: a.size ?? 10000,
-    max_daily_drawdown_pct: preset ? preset.daily : (a.daily ?? 3),
+    max_daily_drawdown_pct: pf ? pf.daily : (a.daily ?? 3),
     max_risk_per_trade_pct: a.risk ?? 1,
     max_consecutive_losses: a.losses ?? 3,
     max_trades_per_session: a.pains.includes('overtrade') ? st.tightTrades : st.trades,
@@ -223,6 +266,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
   const [tz, setTz] = useState('Europe/Paris')
   const [skipNotif, setSkipNotif] = useState(false)
   const [customSize, setCustomSize] = useState('')
+  const [pfDraft, setPfDraft] = useState<PfDraft>({ daily: '', total: '', target1: '', target2: '' })
   const [customHours, setCustomHours] = useState(false)
   const [hoursErr, setHoursErr] = useState('')
   const [saving, setSaving] = useState(false)
@@ -277,14 +321,14 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
   const flow = useMemo(() => computeFlow(a, skipNotif), [a, skipNotif])
   const idx = Math.max(0, flow.indexOf(step))
   const progress = idx / Math.max(1, flow.length - 1)
-  const preset = presetOf(a)
-  const st = styleOf(a)
   const rules = rulesOf(a)
   const size = a.size ?? 10000
 
   // ── Navigation ──
   function go(to: StepId, d: 'f' | 'b') {
     busy.current = false
+    // Règles du challenge : brouillon repris des réponses ; Retour l'abandonne, Continuer le valide.
+    if (to === 'pfrules') setPfDraft(draftOf(aRef.current))
     setDir(d)
     setStep(to)
     window.scrollTo(0, 0)
@@ -305,17 +349,34 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
     else busy.current = false
   }
 
-  // Réponse à un choix simple : la sélection s'affiche un instant, puis écran suivant.
+  // Réponse à un choix : la sélection s'affiche, le trader passe à la suite avec Continuer.
+  // Un changement qui modifie la suite du parcours fait reposer les questions qui en dépendent.
   function choose(p: Partial<Answers>) {
-    if (busy.current) return
-    busy.current = true
-    const from = step
     const prev = aRef.current
-    if (p.account !== undefined && p.account !== prev.account) (['firm', 'phase', 'propinfo'] as StepId[]).forEach(s => done.current.delete(s))
-    if (p.firm !== undefined && p.firm !== prev.firm) (['phase', 'propinfo'] as StepId[]).forEach(s => done.current.delete(s))
-    const n = update(p)
-    done.current.add(from)
-    window.setTimeout(() => advance(from, n), 300)
+    if (p.account !== undefined && p.account !== prev.account) (['steps', 'pfrules'] as StepId[]).forEach(s => done.current.delete(s))
+    if (p.steps !== undefined && p.steps !== prev.steps) done.current.delete('pfrules')
+    update(p)
+  }
+
+  // Valide les règles du challenge saisies. Valeurs identiques aux valeurs courantes → null,
+  // pour qu'elles suivent le nombre d'étapes si le trader le change ensuite.
+  function commitPf() {
+    const ans = aRef.current
+    if (draftError(pfDraft, ans) !== null) return
+    const v: PfVals = { daily: parsePct(pfDraft.daily), total: parsePct(pfDraft.total), target1: parsePct(pfDraft.target1), target2: parsePct(pfDraft.target2) }
+    const steps = stepsOf(ans)
+    const d = CUSTOM_DEFAULTS[steps]
+    const same = v.daily === d.daily && v.total === d.total
+      && (ans.account !== 'challenge' || (v.target1 === d.target1 && (steps === 1 || v.target2 === d.target2)))
+    update({ pf: same ? null : v })
+    proceed()
+  }
+
+  function typeCustomSize(raw: string) {
+    const digits = raw.replace(/\D/g, '').slice(0, 9)
+    setCustomSize(digits)
+    const n = Number(digits)
+    choose({ size: digits !== '' && n >= 100 && n <= 100000000 ? n : null })
   }
 
   function proceed() {
@@ -334,6 +395,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
 
   function edit(target: StepId) {
     fromRecap.current = true
+    if (target === 'account') done.current.delete('steps')   // le compte se précise avec ses étapes
     if (target === 'hours') setCustomHours(aRef.current.hours === 'custom')
     go(target, 'b')
   }
@@ -344,7 +406,6 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
   }
 
   const customSizeNum = Number(customSize)
-  const customSizeOk = customSize !== '' && customSizeNum >= 100 && customSizeNum <= 100000000
 
   function validateHours() {
     const { start, end } = aRef.current
@@ -358,10 +419,11 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
     if (saving) return
     const ans = aRef.current
     const r = rulesOf(ans)
-    const pf = presetOf(ans)
+    const pf = pfOf(ans)
+    // Suivi du challenge (perte totale, objectif) : plan Max. Sinon les règles restent mémorisées.
     const usePF = !!(pf && isMax)
-    const phase: 'p1' | 'p2' | 'funded' = ans.account === 'funded' ? 'funded' : ans.phase
-    const snap = JSON.stringify([r, usePF ? pf!.id : null, phase, tz])
+    const phase: 'p1' | 'p2' | 'funded' = ans.account === 'funded' ? 'funded' : (pf?.steps === 1 ? 'p1' : ans.phase)
+    const snap = JSON.stringify([r, usePF, pf, phase, tz])
     if (savedSnap.current === snap) return proceed()   // retour arrière sans changement
     setSaving(true)
     setSaveErr('')
@@ -374,11 +436,12 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
           ...r,
           timezone: tz,
           slack_webhook_url: null,
-          prop_firm: usePF ? pf!.id : null,
+          prop_firm: usePF ? CUSTOM_PROPFIRM_ID : null,
           prop_firm_active: usePF,
           prop_firm_phase: phase,
           prop_firm_started_at: usePF ? now : null,
           prop_firm_phase_started_at: usePF ? now : null,
+          ...(pf ? { detector_config: { __propfirm: pf } } : {}),
         })
         if ('error' in res) {
           setSaving(false)
@@ -397,11 +460,9 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
 
   async function askNotif() {
     if (notif === 'asking') return
-    if (preview) { setNotif('granted'); window.setTimeout(proceed, 900); return }
+    if (preview) { setNotif('granted'); return }
     setNotif('asking')
-    const r = await requestNotifications()
-    setNotif(r)
-    if (r === 'granted') window.setTimeout(proceed, 900)
+    setNotif(await requestNotifications())
   }
 
   function leave(href: string) {
@@ -461,49 +522,37 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
             </div>
           ),
           options: ACCOUNTS.map(o => () => choose({ account: o.id })),
-          cta: a.account ? { label: 'Continuer', onClick: proceed } : undefined,
+          cta: { label: 'Continuer', onClick: proceed, disabled: !a.account },
           kbd: true,
         }
 
-      case 'firm': {
-        const firms = [
-          ...PROPFIRM_PRESETS.map(p => ({ id: p.id, label: p.name, sub: `Jour ${pct(p.daily)} · total ${pct(p.total)}` })),
-          { id: 'other', label: 'Une autre firme', sub: 'Tu fixeras tes limites toi-même.' },
-        ]
+      case 'steps': {
+        const pickSteps = (v: 1 | 2) => choose(v === 1 ? { steps: 1, phase: 'p1' } : { steps: 2 })
         return {
-          kicker: 'Ta prop firm',
-          title: 'Avec quelle firme ?',
-          sub: isMax
-            ? 'Caldra reprend ses règles officielles : perte du jour, perte totale, objectif.'
-            : 'Caldra reprend sa limite de perte du jour. Le suivi complet du challenge est inclus dans le plan Max.',
+          kicker: 'Ton challenge',
+          title: "Ton challenge se passe en combien d'étapes ?",
+          sub: 'Tu le trouves dans les conditions de ta prop firm.',
           body: (
-            <div className="ob-opts two">
-              {firms.map((f, i) => <Opt key={f.id} i={i} on={a.firm === f.id} label={f.label} sub={f.sub} onClick={() => choose({ firm: f.id })} />)}
-            </div>
+            <>
+              <div className="ob-opts">
+                {STEP_OPTS.map((o, i) => <Opt key={o.v} i={i} on={a.steps === o.v} label={o.label} sub={o.sub} onClick={() => pickSteps(o.v)} />)}
+              </div>
+              {a.steps === 2 && (
+                <div className="ob-seg-wrap">
+                  <small id="ob-phase-l">Tu en es à quelle phase ?</small>
+                  <div className="ob-seg" role="group" aria-labelledby="ob-phase-l">
+                    {(['p1', 'p2'] as const).map(ph => (
+                      <button key={ph} type="button" className={a.phase === ph ? 'on' : undefined} aria-pressed={a.phase === ph} onClick={() => choose({ phase: ph })}>
+                        {ph === 'p1' ? 'Phase 1' : 'Phase 2'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           ),
-          options: firms.map(f => () => choose({ firm: f.id })),
-          cta: a.firm ? { label: 'Continuer', onClick: proceed } : undefined,
-        }
-      }
-
-      case 'phase': {
-        const phases: { id: 'p1' | 'p2'; label: string; target: number }[] = preset
-          ? [{ id: 'p1', label: 'Phase 1', target: preset.target1 }, { id: 'p2', label: 'Phase 2', target: preset.target2 }]
-          : []
-        return {
-          kicker: 'Ta prop firm',
-          title: 'Tu en es où dans le challenge ?',
-          sub: "L'objectif de profit change d'une phase à l'autre.",
-          body: (
-            <div className="ob-opts">
-              {phases.map((p, i) => (
-                <Opt key={p.id} i={i} on={done.current.has('phase') && a.phase === p.id} label={p.label}
-                  sub={`Objectif +${pct(p.target)}`} aside={`+${eur(size * p.target / 100)}`} onClick={() => choose({ phase: p.id })} />
-              ))}
-            </div>
-          ),
-          options: phases.map(p => () => choose({ phase: p.id })),
-          cta: done.current.has('phase') ? { label: 'Continuer', onClick: proceed } : undefined,
+          options: STEP_OPTS.map(o => () => pickSteps(o.v)),
+          cta: { label: 'Continuer', onClick: proceed, disabled: !a.steps },
         }
       }
 
@@ -511,7 +560,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: 'Ton compte',
           title: 'Quelle est la taille de ton compte ?',
-          sub: isProp(a) ? 'La taille du challenge ou du compte financé. Sert à traduire tes limites en euros.' : 'Sert à traduire tes limites en euros.',
+          sub: isProp(a) ? 'La taille de ton challenge ou de ton compte financé. Elle sert à traduire les pourcentages en euros.' : 'Sert à traduire tes limites en euros.',
           body: (
             <>
               <div className="ob-tiles">
@@ -520,44 +569,55 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
                     aria-pressed={a.size === v} onClick={() => { setCustomSize(''); choose({ size: v }) }}>{eur(v)}</button>
                 ))}
               </div>
-              <form className="ob-custom" onSubmit={e => { e.preventDefault(); if (customSizeOk) choose({ size: customSizeNum }) }}>
+              <div className="ob-custom">
                 <input className="ob-in" inputMode="numeric" placeholder="Autre montant" aria-label="Autre montant, en euros"
                   value={customSize ? nf.format(customSizeNum) : (a.size && !SIZES.includes(a.size) ? nf.format(a.size) : '')}
-                  onChange={e => setCustomSize(e.target.value.replace(/\D/g, '').slice(0, 9))} />
+                  onChange={e => typeCustomSize(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && aRef.current.size) { e.preventDefault(); proceed() } }} />
                 <span className="ob-unit">€</span>
-                <button type="submit" className="ob-btn sm" disabled={!customSizeOk}>Valider</button>
-              </form>
+              </div>
             </>
           ),
           options: SIZES.map(v => () => { setCustomSize(''); choose({ size: v }) }),
-          cta: a.size ? { label: 'Continuer', onClick: proceed } : undefined,
+          cta: { label: 'Continuer', onClick: proceed, disabled: !a.size },
         }
 
-      case 'propinfo': {
-        if (!preset) return { title: '' }
-        const phase = a.account === 'funded' ? 'funded' : a.phase
-        const target = targetForPhase(preset, phase)
+      case 'pfrules': {
+        const funded = a.account === 'funded'
+        const steps = stepsOf(a)
+        const err = draftError(pfDraft, a)
+        const field = (k: keyof PfDraft, label: string, hint: string, i: number) => {
+          const n = parsePct(pfDraft[k])
+          const ok = isFinite(n) && n > 0
+          return (
+            <label key={k} className="ob-pf-row" style={{ '--i': i } as CSSProperties}>
+              <span className="ob-pf-l"><b>{label}</b><small className={ok ? 'v' : undefined}>{ok ? `soit ${eur(size * n / 100)}` : hint}</small></span>
+              <span className="ob-pf-in">
+                <input inputMode="decimal" value={pfDraft[k]} aria-label={`${label}, en pourcentage`}
+                  onChange={e => { const v = e.target.value.replace(/[^0-9.,]/g, '').slice(0, 5); setPfDraft(d => ({ ...d, [k]: v })) }}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitPf() } }} />
+                <i>%</i>
+              </span>
+            </label>
+          )
+        }
         return {
-          kicker: preset.name,
-          title: `Caldra se cale sur les règles ${preset.name}.`,
-          sub: 'Tu es prévenu à 80 % de la limite du jour, avant que la firme ne coupe le compte.',
+          kicker: funded ? 'Ton compte financé' : 'Ton challenge',
+          title: funded ? 'Quelles sont les limites de ton compte ?' : 'Quelles sont les règles de ton challenge ?',
+          sub: 'Pré-rempli avec les valeurs les plus courantes. Remplace-les par celles de ta prop firm.',
           body: (
             <>
-              <div className="ob-facts">
-                <div style={{ '--i': 0 } as CSSProperties}><small>Perte max du jour</small><b>{pct(preset.daily)}</b><span>{eur(size * preset.daily / 100)}</span></div>
-                <div style={{ '--i': 1 } as CSSProperties}><small>Perte max totale</small><b>{pct(preset.total)}</b><span>{eur(size * preset.total / 100)}</span></div>
-                <div style={{ '--i': 2 } as CSSProperties}>
-                  <small>{phase === 'funded' ? 'Objectif' : `Objectif ${phase === 'p1' ? 'Phase 1' : 'Phase 2'}`}</small>
-                  <b>{target ? `+${pct(target)}` : 'Aucun'}</b><span>{target ? eur(size * target / 100) : 'on protège tes gains'}</span>
-                </div>
-                <div style={{ '--i': 3 } as CSSProperties}>
-                  <small>Jours de trading minimum</small><b>{preset.minDays || 'Aucun'}</b><span>{preset.minDays ? 'jours' : 'pas de minimum'}</span>
-                </div>
+              <div className="ob-pf">
+                {field('daily', 'Perte max sur une journée', 'Ce que la firme tolère en un jour.', 0)}
+                {field('total', 'Perte max totale', 'Sur toute la durée du compte.', 1)}
+                {!funded && field('target1', steps === 1 ? 'Objectif de profit' : 'Objectif de la phase 1', 'Le gain à atteindre pour valider.', 2)}
+                {!funded && steps === 2 && field('target2', 'Objectif de la phase 2', 'Le gain à atteindre pour valider.', 3)}
               </div>
-              <p className="ob-note">Valeurs du challenge 2-step principal de la firme. Si ta variante diffère, tu ajustes dans Règles.</p>
+              {err && <p className="ob-err">{err}</p>}
+              {!isMax && <p className="ob-note">Avec ton plan actuel, Caldra applique ta perte max du jour. Le suivi de la perte totale et de l'objectif fait partie du plan Max.</p>}
             </>
           ),
-          cta: { label: 'Parfait', onClick: proceed },
+          cta: { label: 'Continuer', onClick: commitPf, disabled: err !== null },
         }
       }
 
@@ -572,7 +632,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
             </div>
           ),
           options: STYLES.map(o => () => choose({ style: o.id })),
-          cta: a.style ? { label: 'Continuer', onClick: proceed } : undefined,
+          cta: { label: 'Continuer', onClick: proceed, disabled: !a.style },
         }
 
       case 'pains':
@@ -600,7 +660,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
             </div>
           ),
           options: DAILY.map(o => () => choose({ daily: o.v })),
-          cta: a.daily ? { label: 'Continuer', onClick: proceed } : undefined,
+          cta: { label: 'Continuer', onClick: proceed, disabled: !a.daily },
         }
 
       case 'risk':
@@ -614,7 +674,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
             </div>
           ),
           options: RISK.map(o => () => choose({ risk: o.v })),
-          cta: a.risk ? { label: 'Continuer', onClick: proceed } : undefined,
+          cta: { label: 'Continuer', onClick: proceed, disabled: !a.risk },
         }
 
       case 'losses':
@@ -631,12 +691,13 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
             </div>
           ),
           options: LOSSES.map(n => () => choose({ losses: n })),
-          cta: a.losses ? { label: 'Continuer', onClick: proceed } : undefined,
+          cta: { label: 'Continuer', onClick: proceed, disabled: !a.losses },
         }
 
       case 'hours': {
         const presets = HOURS.map(h => ({ ...h, ...hoursRange(h, tz) }))
         const openCustom = () => { setHoursErr(''); setCustomHours(true) }
+        const onTimeKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); validateHours() } }
         return {
           kicker: 'Ta session',
           title: 'Quand est-ce que tu trades ?',
@@ -651,18 +712,17 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
                 <Opt i={presets.length} on={customHours} label="Mes propres horaires" sub="Tu choisis le début et la fin." onClick={openCustom} />
               </div>
               {customHours && (
-                <form className="ob-times-wrap" onSubmit={e => { e.preventDefault(); validateHours() }}>
+                <div className="ob-times-wrap">
                   <div className="ob-times">
                     <label className="ob-time"><small>Début</small>
-                      <input type="time" value={a.start} onChange={e => { setHoursErr(''); update({ start: e.target.value }) }} />
+                      <input type="time" value={a.start} onKeyDown={onTimeKey} onChange={e => { setHoursErr(''); update({ start: e.target.value }) }} />
                     </label>
                     <label className="ob-time"><small>Fin</small>
-                      <input type="time" value={a.end} onChange={e => { setHoursErr(''); update({ end: e.target.value }) }} />
+                      <input type="time" value={a.end} onKeyDown={onTimeKey} onChange={e => { setHoursErr(''); update({ end: e.target.value }) }} />
                     </label>
                   </div>
                   {hoursErr && <p className="ob-err">{hoursErr}</p>}
-                  <button type="submit" className="ob-btn sm ob-times-ok">Valider ces horaires</button>
-                </form>
+                </div>
               )}
             </>
           ),
@@ -670,19 +730,23 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
             ...presets.map(h => () => { setCustomHours(false); choose({ hours: h.id, start: h.start, end: h.end }) }),
             openCustom,
           ],
-          cta: !customHours && a.hours ? { label: 'Continuer', onClick: proceed } : undefined,
+          cta: customHours ? { label: 'Continuer', onClick: validateHours } : { label: 'Continuer', onClick: proceed, disabled: !a.hours },
         }
       }
 
       case 'recap': {
-        const phaseLabel = a.account === 'funded' ? 'Financé' : (a.phase === 'p2' ? 'Phase 2' : 'Phase 1')
+        const pf = pfOf(a)
         const accLabel = a.account === 'perso' ? 'Capital personnel'
-          : preset ? `${preset.name} · ${phaseLabel}`
-          : a.account === 'funded' ? 'Compte financé' : 'Challenge prop firm'
+          : a.account === 'funded' ? 'Compte financé'
+          : stepsOf(a) === 1 ? 'Challenge en 1 étape' : `Challenge en 2 étapes, phase ${a.phase === 'p2' ? 2 : 1}`
         const rows: { label: string; value: string; extra?: string; to: StepId }[] = [
           { label: 'Compte', value: accLabel, to: 'account' },
           { label: 'Taille du compte', value: eur(rules.account_size), to: 'size' },
-          { label: 'Perte max par jour', value: pct(rules.max_daily_drawdown_pct), extra: eur(rules.account_size * rules.max_daily_drawdown_pct / 100), to: preset ? 'firm' : 'daily' },
+          { label: 'Perte max par jour', value: pct(rules.max_daily_drawdown_pct), extra: eur(rules.account_size * rules.max_daily_drawdown_pct / 100), to: pf ? 'pfrules' : 'daily' },
+          ...(pf ? [{ label: 'Perte max totale', value: pct(pf.total), extra: eur(rules.account_size * pf.total / 100), to: 'pfrules' as StepId }] : []),
+          ...(pf && a.account === 'challenge'
+            ? [{ label: 'Objectif de profit', value: pf.steps === 1 ? `+${pct(pf.target1)}` : `+${pct(pf.target1)} puis +${pct(pf.target2)}`, to: 'pfrules' as StepId }]
+            : []),
           { label: 'Risque max par trade', value: pct(rules.max_risk_per_trade_pct), extra: eur(rules.account_size * rules.max_risk_per_trade_pct / 100), to: 'risk' },
           { label: "Pertes d'affilée avant alerte", value: String(rules.max_consecutive_losses), to: 'losses' },
           { label: 'Trades max par session', value: String(rules.max_trades_per_session), to: 'style' },
@@ -743,7 +807,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
           ),
           cta: notif === 'idle' || notif === 'asking'
             ? { label: notif === 'asking' ? 'En attente de ta réponse…' : 'Activer les notifications', onClick: askNotif, disabled: notif === 'asking' }
-            : { label: 'Continuer', onClick: proceed, disabled: notif === 'granted' },
+            : { label: 'Continuer', onClick: proceed },
           secondary: notif === 'idle' ? { label: 'Plus tard', onClick: proceed } : undefined,
         }
 
@@ -846,7 +910,7 @@ const css = `
 
   .ob-opts{display:flex;flex-direction:column;gap:10px}
   .ob-opts.two{display:grid;grid-template-columns:1fr 1fr}
-  .ob-opts>*,.ob-tiles>*,.ob-facts>*,.ob-sum>*{animation:obUp .45s ${EASE} both;animation-delay:calc(var(--i,0) * 40ms + 70ms)}
+  .ob-opts>*,.ob-tiles>*,.ob-pf>*,.ob-sum>*{animation:obUp .45s ${EASE} both;animation-delay:calc(var(--i,0) * 40ms + 70ms)}
   .ob-opt{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:15px 16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};color:#fff;font:inherit;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
   .ob-opt:hover{border-color:${C.b3};background:${C.sf2}}
   .ob-opt:active{transform:scale(.99)}
@@ -877,7 +941,7 @@ const css = `
   .ob-tile.on{border-color:#fff;background:rgba(255,255,255,.045)}
   .ob-tile.big{font-size:30px;font-weight:600;letter-spacing:-.02em;padding:20px 8px 16px}
   .ob-tile small{display:block;font-size:12px;font-weight:400;letter-spacing:0;color:${C.te};margin-top:4px}
-  .ob-custom{display:flex;align-items:center;gap:10px;margin-top:12px;padding:6px 6px 6px 16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};transition:border-color .15s}
+  .ob-custom{display:flex;align-items:center;gap:10px;margin-top:12px;padding:5px 16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};transition:border-color .15s}
   .ob-custom:focus-within{border-color:${C.b3}}
   .ob-in{flex:1;min-width:0;padding:9px 0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:15px;font-variant-numeric:tabular-nums}
   .ob-in::placeholder{color:${C.te}}
@@ -888,7 +952,6 @@ const css = `
   .ob-time:focus-within{border-color:${C.b3}}
   .ob-time small{font-size:12px;color:${C.te}}
   .ob-time input{padding:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:20px;font-weight:500;font-variant-numeric:tabular-nums;color-scheme:dark}
-  .ob-times-ok{align-self:flex-start}
 
   .ob-notifs{display:flex;flex-direction:column;gap:10px}
   .ob-nt{display:flex;gap:12px;padding:14px 16px;border:1px solid ${C.b2};border-radius:18px;background:rgba(22,23,28,.92);box-shadow:0 18px 50px rgba(0,0,0,.5);animation:obDrop .7s ${EASE} both;animation-delay:calc(var(--i,0) * 700ms + 350ms)}
@@ -910,11 +973,25 @@ const css = `
   .ob-how b{display:block;font-size:15px;font-weight:500}
   .ob-how p{margin:4px 0 0;font-size:13.5px;line-height:1.5;color:${C.td}}
 
-  .ob-facts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .ob-facts>div{padding:16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf}}
-  .ob-facts small{display:block;font-size:12.5px;color:${C.te}}
-  .ob-facts b{display:block;margin-top:8px;font-size:26px;font-weight:600;letter-spacing:-.02em;color:${C.v};font-variant-numeric:tabular-nums}
-  .ob-facts span{display:block;margin-top:2px;font-size:13px;color:${C.td};font-variant-numeric:tabular-nums}
+  .ob-seg-wrap{margin-top:18px;animation:obUp .35s ${EASE} both}
+  .ob-seg-wrap>small{display:block;font-size:13.5px;color:${C.td};margin-bottom:10px}
+  .ob-seg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ob-seg button{height:48px;border:1px solid ${C.b};border-radius:13px;background:${C.sf};color:${C.td};font:inherit;font-size:15px;font-weight:500;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+  .ob-seg button:hover{border-color:${C.b3};color:#fff}
+  .ob-seg button.on{border-color:#fff;color:#fff;background:rgba(255,255,255,.045)}
+  .ob-seg button:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
+
+  .ob-pf{border:1px solid ${C.b};border-radius:16px;background:${C.sf};overflow:hidden}
+  .ob-pf-row{display:flex;align-items:center;gap:14px;padding:14px 16px;border-top:1px solid ${C.b};cursor:text}
+  .ob-pf-row:first-child{border-top:0}
+  .ob-pf-l{flex:1;min-width:0}
+  .ob-pf-l b{display:block;font-size:15px;font-weight:500;line-height:1.3}
+  .ob-pf-l small{display:block;margin-top:3px;font-size:13px;line-height:1.4;color:${C.te}}
+  .ob-pf-l small.v{color:${C.v};font-variant-numeric:tabular-nums}
+  .ob-pf-in{flex-shrink:0;display:flex;align-items:center;gap:6px;width:100px;height:46px;padding:0 13px;border:1px solid ${C.b2};border-radius:12px;background:#000;transition:border-color .15s,box-shadow .15s}
+  .ob-pf-in:focus-within{border-color:${C.v};box-shadow:0 0 0 3px rgba(153,132,216,.18)}
+  .ob-pf-in input{width:100%;min-width:0;padding:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:18px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+  .ob-pf-in i{font-style:normal;font-size:15px;color:${C.te}}
   .ob-note{margin:14px 0 0;font-size:12.5px;line-height:1.5;color:${C.te}}
 
   .ob-sum{border:1px solid ${C.b};border-radius:16px;background:${C.sf};overflow:hidden}
@@ -967,7 +1044,8 @@ const css = `
     .ob-tiles.four{grid-template-columns:repeat(4,1fr)}
     .ob-tile.big{font-size:26px;padding:16px 4px 13px}
     .ob-opt{padding:14px}
-    .ob-facts b{font-size:22px}
+    .ob-pf-row{padding:13px 14px}
+    .ob-pf-in{width:92px}
     .ob-foot{position:sticky;bottom:0;z-index:4;margin-top:auto;padding:18px 0 calc(16px + env(safe-area-inset-bottom));background:linear-gradient(to top,#000 74%,rgba(0,0,0,0))}
     .ob-body + .ob-foot,.ob-sub + .ob-foot{margin-top:auto}
   }

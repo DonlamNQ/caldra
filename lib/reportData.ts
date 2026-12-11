@@ -4,7 +4,7 @@
 // document, sans dupliquer la logique.
 
 import { alertLabel } from './alertLabels'
-import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, type PropFirmPhase } from './propfirms'
+import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, resolvePropFirm, type PropFirmPhase } from './propfirms'
 import type {
   WeeklyReportData, DayData, AlertTypeData, TradeItem,
   PerfMetrics, SideStat, SymbolStat, PropFirmInfo, Comparison,
@@ -243,7 +243,7 @@ export async function fetchPropFirmInfo(
   const firmId = (rules as any).prop_firm
   const startedAt = (rules as any).prop_firm_started_at
   if (!active || !firmId || !startedAt) return null
-  const preset = PROPFIRM_PRESETS.find(p => p.id === firmId)
+  const preset = resolvePropFirm(firmId, (rules as any).detector_config)
   if (!preset) return null
 
   const { data: chalTrades } = await service.from('trades')

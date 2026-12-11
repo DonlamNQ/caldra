@@ -32,9 +32,11 @@ caldra/
 │   ├── auth/callback/route.ts        # Échange code Supabase → session → redirect
 │   ├── onboarding/
 │   │   ├── page.tsx                  # Server Component — skip si règles existent
-│   │   └── OnboardingWizard.tsx      # Parcours « une question par écran » (compte, prop firm, capital,
-│   │                                 #   style, difficultés, risque, horaires, récap, notifications,
-│   │                                 #   plateforme) → trading_rules ; ?preview=1 = aperçu sans enregistrement
+│   │   └── OnboardingWizard.tsx      # Parcours « une question par écran » (compte, challenge en 1 ou 2
+│   │                                 #   étapes, capital, règles du challenge en %, style, difficultés,
+│   │                                 #   risque, horaires, récap, notifications, plateforme) → trading_rules.
+│   │                                 #   Pas d'avance auto : on choisit puis on appuie sur Continuer.
+│   │                                 #   ?preview=1 = aperçu sans enregistrement
 │   ├── connect/
 │   │   ├── ConnectShell.tsx          # Coque commune des pages de connexion (même style que l'onboarding)
 │   │   ├── mt5/page.tsx              # Connexion MT5 (numéro, serveur, mot de passe investisseur)
@@ -83,6 +85,9 @@ caldra/
 │   ├── engine.ts                     # 9 détecteurs comportementaux → INSERT alerts
 │   ├── alertLabels.ts                # Mapping type d'alerte → libellé FR (UI)
 │   ├── economic-calendar.ts          # Fenêtres news pour le détecteur news_trading
+│   ├── propfirms.ts                  # Presets prop firm + règles « Personnalisé » (prop_firm='custom',
+│   │                                 #   valeurs dans detector_config.__propfirm : steps, daily, total,
+│   │                                 #   target1, target2, minDays). Toujours passer par resolvePropFirm()
 │   ├── brevo.ts / push.ts            # Emails Brevo / web push
 │   ├── pdf/WeeklyReport.tsx          # Rapport hebdo PDF
 │   ├── schema.sql                    # Schéma complet Supabase v2 (à exécuter en SQL Editor)

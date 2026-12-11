@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
+import { readCustomPropFirm } from '@/lib/propfirms'
 
 export async function saveRulesAction(rules: Record<string, unknown>): Promise<{ ok: true } | { error: string }> {
   const supabase = await createClient()
@@ -29,8 +30,18 @@ export async function saveRulesAction(rules: Record<string, unknown>): Promise<{
     account_size:                 Number(rules.account_size) || 10000,
     slack_webhook_url:            rules.slack_webhook_url ? String(rules.slack_webhook_url) : null,
   }
+  // Règles du challenge saisies dans l'onboarding (1 ou 2 étapes, pourcentages) : rangées dans
+  // detector_config.__propfirm, fusionnées avec une éventuelle config déjà présente.
+  const pfIn = (rules.detector_config as any)?.__propfirm
+  let detectorConfig: Record<string, unknown> | null = null
+  if (pfIn && typeof pfIn === 'object') {
+    const { data: cur } = await service.from('trading_rules').select('detector_config').eq('user_id', user.id).maybeSingle()
+    detectorConfig = { ...(((cur as any)?.detector_config as Record<string, unknown>) || {}), __propfirm: readCustomPropFirm({ __propfirm: pfIn }) }
+  }
+
   // Colonnes ajoutées par des migrations plus récentes : écrites si elles existent.
   const optional = {
+    ...(detectorConfig ? { detector_config: detectorConfig } : {}),
     timezone:                   (typeof rules.timezone === 'string' && (rules.timezone as string).includes('/')) ? rules.timezone as string : 'Europe/Paris',
     require_stop_loss:          rules.require_stop_loss === true,
     prop_firm:                  propFirm,
