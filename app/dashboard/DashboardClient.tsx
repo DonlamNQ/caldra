@@ -674,12 +674,11 @@ function PropFirmChip({ start }: { start?: string | null }) {
 function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; propFirmStart?: string | null }) {
   const C = useContext(ThemeCtx)
   const inProp = !!propFirmStart
-  // Filet lumineux des cartes : violet en mode prop firm, argenté (C.b3) sinon.
-  const fluxLn = inProp ? 'rgba(153,132,216,.9)' : C.b3
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [calOffset, setCalOffset] = useState(0)
 
   const now = new Date()
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   const displayDate = new Date(now.getFullYear(), now.getMonth() + calOffset, 1)
   const year = displayDate.getFullYear()
   const month = displayDate.getMonth()
@@ -691,11 +690,15 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
   const sessionByDate: Record<string, DaySession> = {}
   for (const s of sessions) { sessionByDate[s.date] = s }
 
-  const selectedSession = selectedDate ? sessionByDate[selectedDate] : null
-
   function cellDate(d: number) {
     return `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
   }
+
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`
+  const monthSessions = sessions.filter(s => (s.date || '').startsWith(monthKey)).sort((a, b) => a.date.localeCompare(b.date))
+  const lastOfMonth = monthSessions[monthSessions.length - 1]
+  const activeDate = selectedDate && sessionByDate[selectedDate] ? selectedDate : (lastOfMonth?.date ?? null)
+  const sel = activeDate ? sessionByDate[activeDate] : null
 
   const weeks: { lbl: string; days: number[] }[] = []
   let weekDays: number[] = []
@@ -703,193 +706,145 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
   for (let d = 1; d <= daysInMonth; d++) {
     const dow = (new Date(year, month, d).getDay() + 6) % 7
     if (dow === 0 && weekDays.length > 0) {
-      weeks.push({ lbl: `Sem (${weekStart}–${d - 1})`, days: [...weekDays] })
+      weeks.push({ lbl: `${weekStart} au ${d - 1}`, days: [...weekDays] })
       weekDays = []; weekStart = d
     }
     weekDays.push(d)
   }
-  if (weekDays.length > 0) weeks.push({ lbl: `Sem (${weekStart}–${daysInMonth})`, days: weekDays })
+  if (weekDays.length > 0) weeks.push({ lbl: `${weekStart} au ${daysInMonth}`, days: weekDays })
 
-  const avgScore = sessions.length > 0 ? Math.round(sessions.reduce((s, d) => s + d.score, 0) / sessions.length) : 0
-  const totalPnl = sessions.reduce((s, d) => s + d.pnl, 0)
-  const critical = sessions.filter(d => d.criticalAlerts > 0).length
+  const mAvg = monthSessions.length > 0 ? Math.round(monthSessions.reduce((s, d) => s + d.score, 0) / monthSessions.length) : null
+  const mPnl = monthSessions.reduce((s, d) => s + d.pnl, 0)
+  const mClean = monthSessions.filter(d => d.alertCount === 0).length
+  const mCritical = monthSessions.filter(d => d.criticalAlerts > 0).length
+  const bestDay = monthSessions.reduce<DaySession | null>((m, s) => (!m || s.score > m.score) ? s : m, null)
+
+  const fmtDay = (iso: string) => { const t = new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1) }
+  const summary = monthSessions.length === 0
+    ? 'Aucune session ce mois-ci. Chaque jour tradé apparaîtra ici avec son score et son P&L.'
+    : `${monthSessions.length} session${monthSessions.length > 1 ? 's' : ''} ce mois-ci, ${mClean === 0 ? 'toutes avec au moins une alerte' : mClean === monthSessions.length ? 'toutes sans alerte' : `${mClean} sans alerte`}${bestDay ? `. Meilleur score : ${bestDay.score} le ${new Date(bestDay.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ''}.`
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflowY: 'auto' }}>
-
-      {/* Header */}
-      <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+    <div className="sl">
+      <div className="sl-top">
         <div>
-          {inProp && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-          <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Calendrier des sessions</div>
+          <h1>Calendrier</h1>
+          <p>{summary}</p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          {[['rgba(63,203,127,.7)', '≥ 70'], ['rgba(255,171,0,.7)', '40–69'], ['rgba(255,90,61,.7)', '< 40']].map(([bg, lbl]) => (
-            <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: C.td }}>
-              <div style={{ width: 7, height: 7, borderRadius: 2, background: bg }} />{lbl}
-            </div>
-          ))}
+        <div className="sl-top-r">
+          {inProp && <PropFirmChip start={propFirmStart} />}
+          <div className="ca-legend">
+            <span><i style={{ background: C.g }} />70 et plus</span>
+            <span><i style={{ background: C.o }} />40 à 69</span>
+            <span><i style={{ background: DANGER }} />moins de 40</span>
+          </div>
         </div>
       </div>
 
-      {/* Calendar grid */}
-      <div data-tour="calendar" style={{ padding: '20px 26px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div style={{ fontSize: 16, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.2, textTransform: 'capitalize' as const }}>{monthName}</div>
-          <div style={{ display: 'flex', gap: 5 }}>
-            <button onClick={() => setCalOffset(o => o - 1)} style={{ background: 'rgba(255,255,255,.03)', border: `.5px solid ${C.b}`, borderRadius: 7, color: C.td, cursor: 'pointer', width: 30, height: 30, fontSize: 16, transition: 'background .15s' }}
-              onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,.06)')}
-              onMouseLeave={e => (e.currentTarget.style.background = 'rgba(255,255,255,.03)')}>‹</button>
-            <button onClick={() => setCalOffset(o => o + 1)} style={{ background: 'rgba(255,255,255,.03)', border: `.5px solid ${C.b}`, borderRadius: 7, color: C.td, cursor: 'pointer', width: 30, height: 30, fontSize: 16, transition: 'background .15s' }}
-              onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,.06)')}
-              onMouseLeave={e => (e.currentTarget.style.background = 'rgba(255,255,255,.03)')}>›</button>
+      <section className="an-kpis">
+        <div className="sl-card an-kpi"><div className="sl-k">Score moyen</div><b style={{ color: mAvg == null ? C.te : C.tx }}>{mAvg ?? '—'}</b><small>{mAvg == null ? 'pas encore de session' : 'sur 100'}</small></div>
+        <div className="sl-card an-kpi"><div className="sl-k">Sessions</div><b>{monthSessions.length}</b><small>jours tradés</small></div>
+        <div className="sl-card an-kpi"><div className="sl-k">Sessions propres</div><b>{mClean}</b><small>{mCritical > 0 ? `${mCritical} avec alerte grave` : 'aucune alerte grave'}</small></div>
+        <div className="sl-card an-kpi"><div className="sl-k">P&amp;L du mois</div><b style={{ color: C.pnl }}>{monthSessions.length ? fmtEur(mPnl) : '—'}</b><small>réalisé</small></div>
+      </section>
+
+      <section className="ca-layout">
+        <div className="sl-card" data-tour="calendar">
+          <div className="sl-ct">
+            <h2 style={{ textTransform: 'capitalize' }}>{monthName}</h2>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {calOffset !== 0 && <button className="ca-nav ca-today" onClick={() => setCalOffset(0)}>Aujourd’hui</button>}
+              <button className="ca-nav" aria-label="Mois précédent" onClick={() => setCalOffset(o => o - 1)}>‹</button>
+              <button className="ca-nav" aria-label="Mois suivant" onClick={() => setCalOffset(o => o + 1)}>›</button>
+            </div>
+          </div>
+          <div className="ca-grid ca-dow">
+            {['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((d, i) => <div key={d} style={{ opacity: i >= 5 ? .5 : 1 }}>{d}</div>)}
+          </div>
+          <div className="ca-grid">
+            {Array.from({ length: firstDOW }, (_, i) => <div key={`e${i}`} />)}
+            {Array.from({ length: daysInMonth }, (_, i) => {
+              const d = i + 1
+              const dateStr = cellDate(d)
+              const dow = (new Date(year, month, d).getDay() + 6) % 7
+              const s = sessionByDate[dateStr]
+              const isToday = dateStr === todayStr
+              const cls = ['ca-day', s ? 'has' : 'off', dow >= 5 && !s ? 'we' : '', activeDate === dateStr ? 'on' : '', isToday ? 'today' : ''].filter(Boolean).join(' ')
+              if (!s) return <div key={d} className={cls}><span className="ca-n">{d}</span></div>
+              const tone = scoreTone(s.score, C)
+              return (
+                <button key={d} className={cls} onClick={() => setSelectedDate(dateStr)}>
+                  <span className="ca-n">{d}{s.alertCount > 0 && <i style={{ background: s.criticalAlerts > 0 ? DANGER : C.o }} />}</span>
+                  <b>{s.score}</b>
+                  <small>{fmtEur(s.pnl)}</small>
+                  <span className="ca-bar" style={{ background: tone }} />
+                  {inProp && dateStr >= propFirmStart!.slice(0, 10) && <span className="ca-pf">PF</span>}
+                </button>
+              )
+            })}
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4, marginBottom: 4 }}>
-          {['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map((d, i) => (
-            <div key={d} style={{ textAlign: 'center' as const, fontSize: 10.5, color: C.td, padding: 3, opacity: i >= 5 ? .4 : 1 }}>{d}</div>
-          ))}
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4 }}>
-          {Array.from({ length: firstDOW }, (_, i) => <div key={`e${i}`} />)}
-          {Array.from({ length: daysInMonth }, (_, i) => {
-            const d = i + 1
-            const dateStr = cellDate(d)
-            const dow = (new Date(year, month, d).getDay() + 6) % 7
-            const isWeekend = dow >= 5
-            const s = sessionByDate[dateStr]
-            const isSelected = selectedDate === dateStr
-
-            if (isWeekend || !s) {
-              return (
-                <div key={d} style={{ minHeight: 68, borderRadius: 9, border: `.5px solid ${C.b2}`, background: C.sf2, display: 'flex', flexDirection: 'column', padding: 9, opacity: isWeekend ? 0.3 : 0.45 }}>
-                  <div style={{ fontSize: 11, color: C.td, fontFamily: SANS }}>{d}</div>
-                </div>
-              )
-            }
-            const col = scoreColor(s.score, C)
-            const cellBg = s.score >= 70 ? 'rgba(63,203,127,.13)' : s.score >= 40 ? 'rgba(255,171,0,.12)' : 'rgba(255,90,61,.12)'
-            const cellBorder = isSelected
-              ? 'rgba(153,132,216,.6)'
-              : s.score >= 70 ? 'rgba(63,203,127,.35)' : s.score >= 40 ? 'rgba(255,171,0,.35)' : 'rgba(255,90,61,.35)'
-
-            return (
-              <div key={d} onClick={() => setSelectedDate(isSelected ? null : dateStr)} style={{
-                minHeight: 74, borderRadius: 9, border: `.5px solid ${cellBorder}`,
-                background: isSelected ? 'rgba(153,132,216,.12)' : cellBg,
-                cursor: 'pointer', display: 'flex', flexDirection: 'column', padding: 9,
-                position: 'relative', transition: 'all .18s',
-                outline: isSelected ? '1.5px solid rgba(153,132,216,.5)' : 'none', outlineOffset: 1,
-              }}>
-                {s.alertCount > 0 && <div style={{ position: 'absolute', top: 7, right: 7, width: 5, height: 5, borderRadius: '50%', background: C.red }} />}
-                {inProp && dateStr >= propFirmStart!.slice(0, 10) && (
-                  <span style={{ position: 'absolute', bottom: 6, right: 6, fontSize: 7, fontWeight: 700, letterSpacing: .5, color: '#c3b6f2', background: 'rgba(153,132,216,.16)', border: '.5px solid rgba(153,132,216,.45)', borderRadius: 4, padding: '1px 3px', fontFamily: SANS, lineHeight: 1.2 }}>PF</span>
-                )}
-                <div style={{ fontSize: 11, color: C.te, fontFamily: MONO, marginBottom: 4 }}>{d}</div>
-                <div style={{ fontSize: 19, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, marginBottom: 2, color: col, fontVariantNumeric: 'tabular-nums' }}>{s.score}</div>
-                <div style={{ fontSize: 10, fontFamily: MONO, color: C.td, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(s.pnl)}</div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Detail + weeks + stats */}
-      <div style={{ padding: '0 26px 30px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
-
-        {/* Day detail */}
-        <div>
-          <span style={{ fontSize: 11, letterSpacing: .3, color: C.td, display: 'block', marginBottom: 10 }}>Détail du jour</span>
-          {selectedSession ? (
-            <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 16, position: 'relative', overflow: 'hidden' }}>
-              <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: 'linear-gradient(90deg,transparent,rgba(153,132,216,.3),transparent)' }} />
-              <div style={{ fontSize: 11, color: C.td, fontFamily: MONO, letterSpacing: .3, marginBottom: 10 }}>{selectedDate}</div>
-              <div style={{ fontSize: 38, fontFamily: MONO, fontWeight: 600, letterSpacing: -1.5, lineHeight: 1, color: scoreColor(selectedSession.score, C), fontVariantNumeric: 'tabular-nums' }}>{selectedSession.score}</div>
-              <div style={{ fontSize: 13.5, color: C.tm, fontFamily: MONO, marginBottom: 12, marginTop: 5, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(selectedSession.pnl)}</div>
-              {[
-                { k: 'Trades', v: String(selectedSession.tradeCount) },
-                { k: 'Win rate', v: selectedSession.tradeCount > 0 ? `${Math.round(selectedSession.wins / selectedSession.tradeCount * 100)}%` : '—' },
-                { k: 'Alertes', v: String(selectedSession.alertCount) },
-              ].map(({ k, v }) => (
-                <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `.5px solid rgba(255,255,255,.04)` }}>
-                  <span style={{ fontSize: 12, color: C.td }}>{k}</span>
-                  <span style={{ fontSize: 12.5, fontFamily: SANS, color: C.tm, fontWeight: 500 }}>{v}</span>
-                </div>
-              ))}
-              {selectedSession.alerts.slice(0, 2).map((a, i) => (
-                <div key={i} style={{ padding: '8px 10px', borderRadius: 7, marginTop: 8, border: `.5px solid ${a.level >= 3 ? 'rgba(239,111,94,.25)' : a.level >= 2 ? C.rb : 'rgba(255,171,0,.18)'}`, background: a.level >= 3 ? 'rgba(239,111,94,.08)' : a.level >= 2 ? C.rd : 'rgba(255,171,0,.06)' }}>
-                  <div style={{ fontSize: 10, fontFamily: SANS, marginBottom: 3, color: a.level >= 3 ? '#ef6f5e' : a.level >= 2 ? C.red : C.o }}>L{a.level} · {a.type}</div>
-                  <div style={{ fontSize: 11.5, color: C.tm, lineHeight: 1.4, fontWeight: 300 }}>{a.message}</div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div style={{ fontSize: 12, color: C.te, fontStyle: 'italic', background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 16 }}>
-              Clique sur un jour du calendrier pour voir le détail.
-            </div>
-          )}
-        </div>
-
-        {/* Weeks + month stats */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div>
-            <span style={{ fontSize: 11, letterSpacing: .3, color: C.td, display: 'block', marginBottom: 10 }}>Scores par semaine</span>
-            {weeks.map(w => {
-              const wScores = w.days.map(d => sessionByDate[cellDate(d)]?.score).filter((s): s is number => s !== undefined)
-              if (wScores.length === 0) return null
-              const avg = Math.round(wScores.reduce((a, b) => a + b) / wScores.length)
-              const col = scoreColor(avg, C)
-              const wPnl = w.days.reduce((a, d) => a + (sessionByDate[cellDate(d)]?.pnl ?? 0), 0)
-              return (
-                <div key={w.lbl} style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 9, padding: '12px 14px', marginBottom: 8, position: 'relative', overflow: 'hidden' }}>
-                  <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${fluxLn} 40%,transparent)` }} />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <span style={{ fontSize: 11, color: C.td }}>{w.lbl} <span style={{ fontFamily: SANS, color: C.pnl }}>· {fmtEur(wPnl)}</span></span>
-                    <span style={{ fontSize: 13, fontFamily: MONO, fontWeight: 500, color: col }}>{avg}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+          <div className="sl-card">
+            <div className="sl-ct"><h2>Détail du jour</h2>{sel && <span>{fmtDay(activeDate!)}</span>}</div>
+            {sel ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+                  <ScoreDial score={sel.score} size={104} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="sl-k">P&amp;L de la session</div>
+                    <div style={{ fontSize: 30, fontWeight: 500, letterSpacing: '-.03em', lineHeight: 1, color: C.pnl, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(sel.pnl)}</div>
                   </div>
-                  <div style={{ height: 2, background: 'rgba(255,255,255,.05)', borderRadius: 2, overflow: 'hidden', marginBottom: 8 }}>
-                    <div style={{ height: '100%', width: `${avg}%`, background: col, borderRadius: 2, transition: 'width .5s' }} />
-                  </div>
-                  <div style={{ display: 'flex', gap: 5 }}>
-                    {w.days.map(d => {
-                      const ds = sessionByDate[cellDate(d)]
-                      if (!ds) return <div key={d} style={{ width: 40, height: 40, borderRadius: 8, background: C.sf2, border: `.5px solid ${C.b2}`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, opacity: .4 }}><span style={{ fontSize: 8.5, color: C.td, fontFamily: SANS }}>{d}</span></div>
-                      const dc = scoreColor(ds.score, C)
-                      const dbg = ds.score >= 70 ? 'rgba(63,203,127,' : ds.score >= 40 ? 'rgba(255,171,0,' : 'rgba(255,90,61,'
+                </div>
+                <div className="sl-sub">
+                  <div><b>{sel.tradeCount}</b><small>trades</small></div>
+                  <div><b>{sel.tradeCount > 0 ? `${Math.round(sel.wins / sel.tradeCount * 100)}%` : '—'}</b><small>réussite</small></div>
+                  <div><b>{sel.alertCount}</b><small>alertes</small></div>
+                </div>
+                {sel.alerts.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
+                    {groupAlerts(sel.alerts as any).slice(0, 4).map((a, i) => {
+                      const lc = levelColor(a.level, C)
                       return (
-                        <div key={d} onClick={() => setSelectedDate(cellDate(d))} style={{ width: 40, height: 40, borderRadius: 8, background: `${dbg}.14)`, border: `.5px solid ${dbg}.35)`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, cursor: 'pointer', transition: 'filter .15s' }}>
-                          <span style={{ fontSize: 13, fontFamily: MONO, fontWeight: 500, color: dc }}>{ds.score}</span>
-                          <span style={{ fontSize: 8.5, color: C.td, fontFamily: SANS }}>{d}</span>
+                        <div key={i} className="sl-al">
+                          <div className="sl-al-h" style={{ marginBottom: 0 }}>
+                            <span className="sl-lvl" style={{ color: lc, borderColor: `${lc}55` }}>N{a.level}</span>
+                            <b>{alertLabel(a.type)}</b>
+                            {a.count > 1 && <time>×{a.count}</time>}
+                          </div>
                         </div>
                       )
                     })}
                   </div>
+                ) : (
+                  <div className="sl-note" style={{ marginTop: 14 }}>Aucune alerte ce jour-là : session tenue de bout en bout.</div>
+                )}
+              </>
+            ) : (
+              <div className="sl-empty"><div className="ic"><Ico name="calendrier" /></div>Clique sur un jour tradé pour voir son score, son P&amp;L et ses alertes.</div>
+            )}
+          </div>
+
+          <div className="sl-card">
+            <div className="sl-ct"><h2>Semaine par semaine</h2><span>score moyen</span></div>
+            {weeks.every(w => w.days.every(d => !sessionByDate[cellDate(d)])) ? (
+              <div className="sl-note" style={{ marginTop: 0 }}>Les semaines se rempliront au fil de tes sessions.</div>
+            ) : weeks.map(w => {
+              const ws = w.days.map(d => sessionByDate[cellDate(d)]).filter(Boolean) as DaySession[]
+              if (ws.length === 0) return null
+              const avg = Math.round(ws.reduce((a, b) => a + b.score, 0) / ws.length)
+              const wPnl = ws.reduce((a, b) => a + b.pnl, 0)
+              return (
+                <div key={w.lbl} className="sl-guard">
+                  <div className="sl-guard-h"><span>Du {w.lbl} · {ws.length} session{ws.length > 1 ? 's' : ''} · <span style={{ color: C.pnl }}>{fmtEur(wPnl)}</span></span><b style={{ color: C.tx }}>{avg}</b></div>
+                  <div className="sl-track"><div className="sl-fill" style={{ width: `${avg}%`, background: scoreTone(avg, C) }} /></div>
                 </div>
               )
             })}
           </div>
-
-          <div>
-            <span style={{ fontSize: 11, letterSpacing: .3, color: C.td, display: 'block', marginBottom: 10 }}>Stats du mois</span>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              {[
-                { val: String(avgScore), lbl: 'Score moy.', col: C.tm },
-                { val: String(sessions.length), lbl: 'Sessions', col: C.tm },
-                { val: String(critical), lbl: 'Critiques', col: C.tm },
-                { val: fmtEur(totalPnl), lbl: 'P&L total', col: C.pnl },
-              ].map((item, i) => (
-                <div key={i} style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 9, padding: '12px 14px', position: 'relative', overflow: 'hidden' }}>
-                  <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${fluxLn} 40%,transparent)` }} />
-                  <div style={{ fontSize: 22, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, color: item.col, fontVariantNumeric: 'tabular-nums' }}>{item.val}</div>
-                  <div style={{ fontSize: 9.5, color: C.te, letterSpacing: 1, textTransform: 'uppercase' as const, fontFamily: SANS, marginTop: 5 }}>{item.lbl}</div>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
-      </div>
+      </section>
     </div>
   )
 }
@@ -899,7 +854,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
 // le jour du dernier trade finit positif, rouge sinon), rendue en dégradé + info
 // par trade au survol. Pas de ligne du haut/bas ni de ligne zéro pointillée ;
 // seuls les montants restent dans la gouttière de gauche.
-function EquityCurve({ trades }: { trades: JournalTrade[] }) {
+function EquityCurve({ trades, height }: { trades: JournalTrade[]; height?: number }) {
   const C = useContext(ThemeCtx)
   const [hover, setHover] = useState<number | null>(null)
   const GREEN = '#3fcb7f', RED = '#ef6f5e'
@@ -995,7 +950,7 @@ function EquityCurve({ trades }: { trades: JournalTrade[] }) {
   const hyV = hover != null ? yOf(pts[hover].v) : 0
 
   return (
-    <div style={{ height: H, marginTop: 6, position: 'relative', touchAction: 'pan-y' }}
+    <div style={{ height: height ?? H, marginTop: 6, position: 'relative', touchAction: 'pan-y' }}
       onMouseMove={onMove} onMouseLeave={() => setHover(null)}
       onTouchStart={onTouch} onTouchMove={onTouch} onTouchEnd={() => setHover(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: '100%', display: 'block' }} preserveAspectRatio="none">
@@ -1154,198 +1109,166 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
   // ── Statistiques de journal supplémentaires ──────────────────────────────────
   const maxDDpct = accountSize > 0 ? (maxDD / accountSize) * 100 : 0
 
+  const netPnl = grossProfit - grossLoss
+  const r = 22, circ = 2 * Math.PI * r
+  const summary = nJ === 0
+    ? (inProp ? 'Compte prop firm tout juste démarré : les métriques repartent de zéro.' : 'Aucun trade fermé pour l’instant. Tes statistiques se rempliront au fil de tes sessions.')
+    : `${nJ} trade${nJ > 1 ? 's' : ''} fermé${nJ > 1 ? 's' : ''} sur ${sessions.length} session${sessions.length > 1 ? 's' : ''}${inProp ? ' du compte prop firm' : ''}. ${profitFactor >= 1 ? `Tes gains couvrent tes pertes ${fmtPF(profitFactor)} fois.` : 'Tes pertes dépassent encore tes gains.'} Score comportemental moyen : ${avgScore}.`
+
   return (
-    <div className={inProp ? 'ana-prop' : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', minHeight: 0 }}>
-
-      {/* Header */}
-      <div style={{ padding: '18px 24px 16px', borderBottom: `.5px solid ${ambBd}`, flexShrink: 0 }}>
-        {inProp && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Analytics</div>
-        <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>{sessions.length > 0 ? `${inProp ? 'Compte prop firm — ' : ''}Données sur les ${sessions.length} dernières sessions` : inProp ? 'Compte prop firm tout juste démarré — les métriques repartent de zéro' : 'Aucune session encore — tes métriques se rempliront au fil de tes trades'}</div>
-      </div>
-
-    <div style={{ padding: '20px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0 }}>
-
-      {/* Bandeau unique : chiffres clés du journal. R:R placé juste après Drawdown max
-          → sur mobile (2 par rangée) plus de case vide ; desktop en 4 par rangée. */}
-      <div className="kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, flexShrink: 0 }}>
-        {([
-          { type: 'val', val: fmtEur(grossProfit - grossLoss), lbl: 'P&L net', hint: `${nJ} trades`, col: pnlCol(grossProfit - grossLoss) },
-          { type: 'donut', lbl: 'Win rate', frac: jWinRate, sub: `${jWins.length}G / ${jLosses.length}P` },
-          { type: 'val', val: fmtPF(profitFactor), lbl: 'Profit factor', hint: 'gains ÷ pertes', col: C.tx },
-          { type: 'val', val: fmtEur(expectancy), lbl: 'Gain attendu', hint: 'par trade', col: C.tx },
-          { type: 'val', val: fmtEur(-maxDD), lbl: 'Drawdown max', hint: maxDD > 0 ? `−${maxDDpct.toFixed(1)}% du capital` : 'pire creux', col: C.tm },
-          { type: 'val', val: avgLoss > 0 ? fmtPF(payoff) : '—', lbl: 'R:R réalisé', hint: 'gain ÷ perte', col: C.tx },
-          { type: 'val', val: jWins.length > 0 ? fmtEur(avgWin) : '—', lbl: 'Gain moyen', hint: `${jWins.length} gagnants`, col: C.tx, arrow: jWins.length > 0 ? 'up' : null },
-          { type: 'val', val: jLosses.length > 0 ? fmtEur(-avgLoss) : '—', lbl: 'Perte moyenne', hint: `${jLosses.length} perdants`, col: C.tx, arrow: jLosses.length > 0 ? 'down' : null },
-        ] as any[]).map((it, i) => (
-          <div key={i} style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '15px 17px', position: 'relative', overflow: 'hidden', display: it.type === 'donut' ? 'flex' : 'block', alignItems: 'center', gap: 12 }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${ambLn} 40%,transparent)` }} />
-            {it.type === 'donut' ? (
-              <>
-                {(() => {
-                  const r = 17, circ = 2 * Math.PI * r
-                  return (
-                    <svg width="44" height="44" viewBox="0 0 44 44" style={{ flexShrink: 0 }}>
-                      <circle cx="22" cy="22" r={r} fill="none" stroke={C.b2} strokeWidth="5" />
-                      <circle cx="22" cy="22" r={r} fill="none" stroke={C.red} strokeWidth="5" strokeLinecap="round"
-                        strokeDasharray={`${circ * (it.frac / 100)} ${circ}`} transform="rotate(-90 22 22)" />
-                    </svg>
-                  )
-                })()}
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 9, color: C.te, letterSpacing: 1.4, textTransform: 'uppercase' as const, fontFamily: SANS, marginBottom: 4 }}>{it.lbl}</div>
-                  <div style={{ fontSize: 22, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, color: C.tm, fontVariantNumeric: 'tabular-nums' }}>{it.frac}%</div>
-                  <div style={{ fontSize: 10, color: C.td, marginTop: 4 }}>{it.sub}</div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{ fontSize: 9, color: C.te, letterSpacing: 1.4, textTransform: 'uppercase' as const, fontFamily: SANS, marginBottom: 8 }}>{it.lbl}</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <span style={{ fontSize: 24, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, color: it.col, fontVariantNumeric: 'tabular-nums' }}>{it.val}</span>
-                  {it.arrow === 'up' && <span style={{ fontSize: 14, lineHeight: 1, color: GREEN }}>↑</span>}
-                  {it.arrow === 'down' && <span style={{ fontSize: 14, lineHeight: 1, color: RED }}>↓</span>}
-                </div>
-                <div style={{ fontSize: 10, color: C.td, marginTop: 5 }}>{it.hint}</div>
-              </>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {/* Grande courbe d'evolution du capital (trade par trade) */}
-      <div data-tour="equity" style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
-        <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-          <div style={{ fontSize: 11, color: C.td, letterSpacing: .3 }}>Évolution du capital</div>
+    <div className="sl">
+      <div className="sl-top">
+        <div>
+          <h1>Analytics</h1>
+          <p>{summary}</p>
         </div>
-        <EquityCurve trades={jt} />
+        <div className="sl-top-r">
+          {inProp && <PropFirmChip start={propFirmStart} />}
+          <span className="cd-pill">{sessions.length} session{sessions.length > 1 ? 's' : ''} · {nJ} trades</span>
+        </div>
       </div>
 
-      {/* Détails : Par instrument | Comportement */}
-      <div className="resp-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, flexShrink: 0 }}>
-
-        {/* Par instrument */}
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
-          <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
-            <div style={{ fontSize: 11, color: C.td, letterSpacing: .3 }}>Par instrument</div>
-            <div style={{ fontSize: 9.5, color: C.te, fontFamily: SANS }}>barre = ampleur du P&L</div>
+      <section className="an-kpis">
+        <div className="sl-card an-kpi">
+          <div className="sl-k">P&amp;L net</div>
+          <b style={{ color: pnlCol(netPnl) }}>{fmtEur(netPnl)}</b>
+          <small>{nJ} trade{nJ > 1 ? 's' : ''} fermé{nJ > 1 ? 's' : ''}</small>
+        </div>
+        <div className="sl-card an-kpi an-donut">
+          <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
+            <circle cx="28" cy="28" r={r} fill="none" stroke={C.b} strokeWidth="6" />
+            <circle cx="28" cy="28" r={r} fill="none" stroke={C.red} strokeWidth="6" strokeLinecap="round"
+              strokeDasharray={`${circ * (jWinRate / 100)} ${circ}`} transform="rotate(-90 28 28)" />
+          </svg>
+          <div>
+            <div className="sl-k">Taux de réussite</div>
+            <b>{nJ ? `${jWinRate}%` : '—'}</b>
+            <small>{jWins.length} gagnant{jWins.length > 1 ? 's' : ''} · {jLosses.length} perdant{jLosses.length > 1 ? 's' : ''}</small>
           </div>
-          {bySymbol.length === 0 ? (
-            <div style={{ fontSize: 13, color: C.te, fontStyle: 'italic' }}>Aucun trade fermé.</div>
-          ) : bySymbol.slice(0, 6).map(([sym, d]) => (
-            <div key={sym} style={{ marginBottom: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                <span style={{ fontSize: 12, color: C.td, fontFamily: SANS }}>{sym} <span style={{ color: C.te }}>· {d.n} tr.</span></span>
-                <span style={{ fontSize: 12, fontFamily: MONO, color: C.tx, fontWeight: 600, fontVariantNumeric: 'tabular-nums' as const }}>{fmtEur(d.pnl)}</span>
-              </div>
-              <div style={{ height: 5, background: 'rgba(255,255,255,.05)', borderRadius: 3, overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: `${Math.abs(d.pnl) / symMaxAbs * 100}%`, background: BAR, borderRadius: 3 }} />
-              </div>
-            </div>
-          ))}
-          <div style={{ height: 6 }} />
+        </div>
+        <div className="sl-card an-kpi">
+          <div className="sl-k">Profit factor</div>
+          <b>{nJ ? fmtPF(profitFactor) : '—'}</b>
+          <small>gains bruts ÷ pertes brutes</small>
+        </div>
+        <div className="sl-card an-kpi">
+          <div className="sl-k">Gain attendu</div>
+          <b style={{ color: nJ ? pnlCol(expectancy) : C.te }}>{nJ ? fmtEur(expectancy) : '—'}</b>
+          <small>en moyenne par trade</small>
+        </div>
+      </section>
+
+      <section className="an-eq">
+        <div className="sl-card" data-tour="equity">
+          <div className="sl-ct"><h2>Évolution du capital</h2><span>P&amp;L cumulé, trade par trade</span></div>
+          <EquityCurve trades={jt} height={236} />
+        </div>
+        <div className="sl-card an-side">
+          <div className="sl-ct"><h2>Risque et rendement</h2></div>
           {([
-            { k: 'Meilleur trade', v: best ? `${fmtEur(best.pnl ?? 0)} · ${best.symbol}` : '—', col: C.tx },
-            { k: 'Pire trade', v: worst ? `${fmtEur(worst.pnl ?? 0)} · ${worst.symbol}` : '—', col: C.tx },
-          ] as any[]).map(({ k, v, col }) => (
-            <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', borderBottom: `.5px solid rgba(255,255,255,.04)` }}>
-              <span style={{ fontSize: 12.5, color: C.td }}>{k}</span>
-              <span style={{ fontSize: 12.5, fontFamily: SANS, color: col, fontWeight: 500 }}>{v}</span>
+            { k: 'Drawdown max', v: maxDD > 0 ? fmtEur(-maxDD) : '—', s: maxDD > 0 ? `${maxDDpct.toFixed(1)} % du capital` : 'pire creux depuis un sommet' },
+            { k: 'R:R réalisé', v: avgLoss > 0 ? fmtPF(payoff) : '—', s: 'gain moyen ÷ perte moyenne' },
+            { k: 'Gain moyen', v: jWins.length ? fmtEur(avgWin) : '—', s: `sur ${jWins.length} gagnant${jWins.length > 1 ? 's' : ''}` },
+            { k: 'Perte moyenne', v: jLosses.length ? fmtEur(-avgLoss) : '—', s: `sur ${jLosses.length} perdant${jLosses.length > 1 ? 's' : ''}` },
+          ]).map(it => (
+            <div key={it.k} className="an-row">
+              <div><span>{it.k}</span><small>{it.s}</small></div>
+              <b>{it.v}</b>
             </div>
           ))}
         </div>
+      </section>
 
-        {/* Comportement */}
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
-          <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
-            <div style={{ fontSize: 11, color: C.td, letterSpacing: .3 }}>Comportement</div>
-            <div style={{ fontSize: 10.5, color: C.te, fontFamily: SANS }}>score moy. <span style={{ color: C.tx, fontWeight: 600 }}>{avgScore}</span></div>
-          </div>
-          <div style={{ fontSize: 9.5, color: C.te, letterSpacing: 1, textTransform: 'uppercase' as const, fontFamily: SANS, marginBottom: 10 }}>Score moyen par jour</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 5, marginBottom: 16 }}>
+      <section className="an-two">
+        <div className="sl-card">
+          <div className="sl-ct"><h2>Par instrument</h2><span>barre = ampleur du P&amp;L</span></div>
+          {bySymbol.length === 0 ? (
+            <div className="sl-empty"><div className="ic"><Ico name="analytics" /></div>Aucun trade fermé pour l’instant.</div>
+          ) : (
+            <>
+              {bySymbol.slice(0, 6).map(([sym, d]) => (
+                <div key={sym} className="sl-guard">
+                  <div className="sl-guard-h"><span>{sym} <span style={{ color: C.te }}>· {d.n} trade{d.n > 1 ? 's' : ''}</span></span><b style={{ color: pnlCol(d.pnl) }}>{fmtEur(d.pnl)}</b></div>
+                  <div className="sl-track"><div className="sl-fill" style={{ width: `${Math.max(2, Math.abs(d.pnl) / symMaxAbs * 100)}%`, background: BAR }} /></div>
+                </div>
+              ))}
+              <div className="an-bw">
+                <div><small>Meilleur trade</small><b style={{ color: best ? pnlCol(best.pnl ?? 0) : C.te }}>{best ? fmtEur(best.pnl ?? 0) : '—'}</b><span>{best?.symbol ?? ''}</span></div>
+                <div><small>Pire trade</small><b style={{ color: worst ? pnlCol(worst.pnl ?? 0) : C.te }}>{worst ? fmtEur(worst.pnl ?? 0) : '—'}</b><span>{worst?.symbol ?? ''}</span></div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="sl-card">
+          <div className="sl-ct"><h2>Comportement</h2><span>score moyen {avgScore}</span></div>
+          <div className="sl-k">Score moyen par jour de semaine</div>
+          <div className="sl-mini" style={{ marginTop: 0, marginBottom: 20 }}>
             {dayNames.map((name, i) => {
               const ds = byDow[i] ?? []
               const avg = ds.length > 0 ? Math.round(ds.reduce((s, d) => s + d.score, 0) / ds.length) : null
-              const col = avg !== null ? scoreColor(avg, C) : C.te
-              const dbg = avg !== null ? (avg >= 70 ? 'rgba(63,203,127,' : avg >= 40 ? 'rgba(255,171,0,' : 'rgba(255,90,61,') : 'rgba(255,255,255,'
               return (
-                <div key={name} style={{ borderRadius: 7, height: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, background: `${dbg}.09)`, border: `.5px solid ${dbg}.22)` }}>
-                  <span style={{ fontSize: 13, fontFamily: MONO, fontWeight: 500, color: col }}>{avg ?? '—'}</span>
-                  <span style={{ fontSize: 8.5, color: 'rgba(255,255,255,.3)', fontFamily: SANS }}>{name}</span>
+                <div key={name}>
+                  <b style={{ color: avg == null ? C.te : scoreTone(avg, C) }}>{avg ?? '—'}</b>
+                  <small>{name}</small>
                 </div>
               )
             })}
           </div>
-          <div style={{ fontSize: 9.5, color: C.te, letterSpacing: 1, textTransform: 'uppercase' as const, fontFamily: SANS, marginBottom: 10 }}>Patterns récurrents</div>
+          <div className="sl-k">Schémas les plus fréquents</div>
           {patterns.length === 0 ? (
-            <div style={{ fontSize: 13, color: C.te, fontStyle: 'italic' }}>Aucun pattern — excellent travail.</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {patterns.map(([type, count]) => {
-                const pct = Math.round((count / maxCount) * 100)
-                const col = pct >= 60 ? C.red : pct >= 30 ? C.o : C.b3
-                return (
-                  <div key={type} style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                    <span title={alertLabel(type)} style={{ fontSize: 12, color: C.td, width: 120, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>{alertLabel(type)}</span>
-                    <div style={{ flex: 1, height: 4, background: 'rgba(255,255,255,.05)', borderRadius: 2, overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: col, borderRadius: 2 }} />
-                    </div>
-                    <span style={{ fontSize: 12, color: C.tm, fontFamily: SANS, width: 28, textAlign: 'right' as const, fontWeight: 500 }}>{count}×</span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
+            <div className="sl-note" style={{ marginTop: 0 }}>Aucun schéma détecté pour l’instant.</div>
+          ) : patterns.map(([type, count]) => {
+            const pct = Math.round((count / maxCount) * 100)
+            return (
+              <div key={type} className="an-pat">
+                <span title={alertLabel(type)}>{alertLabel(type)}</span>
+                <div className="sl-track"><div className="sl-fill" style={{ width: `${pct}%`, background: pct >= 60 ? C.red : C.b3 }} /></div>
+                <b>{count}×</b>
+              </div>
+            )
+          })}
           {hiddenPatterns > 0 && (
-            <div style={{ fontSize: 11, color: C.te, marginTop: 10, fontStyle: 'italic' }}>
-              + {hiddenPatterns} autre{hiddenPatterns > 1 ? 's' : ''} schéma{hiddenPatterns > 1 ? 's' : ''} · visibles avec le plan <span style={{ color: C.tm }}>Max</span>
-            </div>
+            <div className="sl-note">+ {hiddenPatterns} autre{hiddenPatterns > 1 ? 's' : ''} schéma{hiddenPatterns > 1 ? 's' : ''}, visible{hiddenPatterns > 1 ? 's' : ''} avec le plan <span style={{ color: C.tx }}>Max</span>.</div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Long vs Short | PnL par jour de semaine */}
-      <div className="resp-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, flexShrink: 0 }}>
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
-          <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
-          <div style={{ fontSize: 11, color: C.td, letterSpacing: .3, marginBottom: 16 }}>Long vs Short</div>
+      <section className="an-two">
+        <div className="sl-card">
+          <div className="sl-ct"><h2>Long ou short</h2><span>P&amp;L et réussite par sens</span></div>
           {(() => {
             const m = Math.max(1, Math.abs(longPnl), Math.abs(shortPnl))
-            const rows = [
+            return [
               { k: 'Long', pnl: longPnl, w: wr(longs), n: longs.length },
               { k: 'Short', pnl: shortPnl, w: wr(shorts), n: shorts.length },
-            ]
-            return rows.map(r => (
-              <div key={r.k} style={{ marginBottom: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
-                  <span style={{ fontSize: 12.5, color: C.td }}>{r.k} <span style={{ color: C.te, fontFamily: SANS }}>· {r.w}% · {r.n} tr.</span></span>
-                  <span style={{ fontSize: 12.5, fontFamily: MONO, color: C.pnl, fontWeight: 600, fontVariantNumeric: 'tabular-nums' as const }}>{fmtEur(r.pnl)}</span>
+            ].map(row => (
+              <div key={row.k} className="an-ls">
+                <div className="an-ls-h">
+                  <span>{row.k}</span>
+                  <b style={{ color: row.n ? pnlCol(row.pnl) : C.te }}>{row.n ? fmtEur(row.pnl) : '—'}</b>
                 </div>
-                <div style={{ height: 8, background: 'rgba(255,255,255,.05)', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ height: '100%', width: `${Math.abs(r.pnl) / m * 100}%`, background: BAR, borderRadius: 4 }} />
-                </div>
+                <div className="sl-track" style={{ height: 8 }}><div className="sl-fill" style={{ width: `${Math.abs(row.pnl) / m * 100}%`, background: BAR }} /></div>
+                <small>{row.n} trade{row.n > 1 ? 's' : ''} · {row.n ? `${row.w} % de réussite` : 'aucun trade'}</small>
               </div>
             ))
           })()}
         </div>
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
-          <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
-          <div style={{ fontSize: 11, color: C.td, letterSpacing: .3, marginBottom: 16 }}>PnL par jour de semaine</div>
+
+        <div className="sl-card">
+          <div className="sl-ct"><h2>P&amp;L par jour de semaine</h2><span>sur la période</span></div>
           {(() => {
             const m = Math.max(1, ...dowPnl.map(v => Math.abs(v)))
             return (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6, alignItems: 'end', height: 100 }}>
+              <div className="an-dow">
                 {dayNames.map((name, i) => {
-                  const v = dowPnl[i], h = Math.abs(v) / m * 60, up = v >= 0
+                  const v = dowPnl[i]
+                  const h = Math.abs(v) / m * 100
                   return (
-                    <div key={name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
-                      <span style={{ fontSize: 9, fontFamily: SANS, color: pnlCol(v), marginBottom: 3 }}>{v >= 0 ? '+' : ''}{Math.round(v)}</span>
-                      <div style={{ width: '66%', height: Math.max(2, h), background: up ? GREEN : RED, borderRadius: 2, opacity: 0.9 }} />
-                      <span style={{ fontSize: 8.5, color: 'rgba(255,255,255,.3)', fontFamily: SANS, marginTop: 5 }}>{name}</span>
+                    <div key={name}>
+                      <span style={{ color: v === 0 ? C.te : pnlCol(v) }}>{v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(Math.round(v))}`}</span>
+                      <div className="an-dow-bar"><i style={{ height: `${Math.max(v === 0 ? 0 : 3, h)}%`, background: C.b3 }} /></div>
+                      <small>{name}</small>
                     </div>
                   )
                 })}
@@ -1353,9 +1276,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
             )
           })()}
         </div>
-      </div>
-
-    </div>
+      </section>
     </div>
   )
 }
@@ -3354,6 +3275,74 @@ function shellCss(C: Palette) {
     .sl-tr{grid-template-columns:44px minmax(80px,1fr) 64px minmax(60px,.8fr) 36px}
     .sl-tr .hide-m{display:none}
     .sl-det{margin-left:8px}
+  }
+
+  /* ── Analytics + Calendrier ── */
+  .an-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+  .an-kpi b{display:block;font-size:30px;font-weight:500;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums;color:${C.tx}}
+  .an-kpi small{display:block;font-size:12px;color:${C.te};margin-top:8px}
+  .an-donut{display:flex;align-items:center;gap:16px}
+  .an-donut svg{flex-shrink:0}
+  .an-eq{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr);gap:14px}
+  .an-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid ${C.b}}
+  .an-row:first-of-type{border-top:0;padding-top:0}
+  .an-row span{display:block;font-size:13px;color:${C.tm}}
+  .an-row small{display:block;font-size:11.5px;color:${C.te};margin-top:2px}
+  .an-row b{font-size:17px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:${C.tx};white-space:nowrap}
+  .an-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .an-bw{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+  .an-bw div{padding:12px 14px;border-radius:12px;background:${C.bg};border:1px solid ${C.b}}
+  .an-bw small{display:block;font-size:11.5px;color:${C.te};margin-bottom:4px}
+  .an-bw b{font-size:18px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .an-bw span{font-size:12px;color:${C.td};margin-left:7px}
+  .an-pat{display:grid;grid-template-columns:minmax(0,150px) 1fr 34px;align-items:center;gap:12px;margin-bottom:11px;font-size:12.5px}
+  .an-pat>span{color:${C.td};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .an-pat b{font-weight:500;text-align:right;color:${C.tm};font-variant-numeric:tabular-nums}
+  .an-ls{margin-bottom:18px}
+  .an-ls:last-child{margin-bottom:0}
+  .an-ls-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+  .an-ls-h span{font-size:14px;color:${C.tx}}
+  .an-ls-h b{font-size:17px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .an-ls small{display:block;font-size:11.5px;color:${C.te};margin-top:7px}
+  .an-dow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;height:170px}
+  .an-dow>div{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:0}
+  .an-dow>div>span{font-size:12px;font-variant-numeric:tabular-nums}
+  .an-dow-bar{flex:1;width:100%;max-width:44px;display:flex;align-items:flex-end;border-radius:8px;background:${C.bg};border:1px solid ${C.b};overflow:hidden}
+  .an-dow-bar i{display:block;width:100%;border-radius:6px 6px 0 0;transition:height .5s cubic-bezier(.2,.8,.2,1)}
+  .an-dow small{font-size:11.5px;color:${C.te}}
+  .ca-legend{display:flex;gap:14px;font-size:12px;color:${C.td}}
+  .ca-legend span{display:inline-flex;align-items:center;gap:6px}
+  .ca-legend i{width:8px;height:8px;border-radius:50%}
+  .ca-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:14px;align-items:start}
+  .ca-nav{height:30px;min-width:30px;padding:0 9px;border-radius:8px;border:1px solid ${C.b2};background:none;color:${C.td};font-size:15px;cursor:pointer;font-family:inherit}
+  .ca-nav:hover{color:${C.tx};background:${C.b}}
+  .ca-today{font-size:12px}
+  .ca-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+  .ca-dow{margin-bottom:6px}
+  .ca-dow div{font-size:11.5px;color:${C.te};text-align:center;padding:2px 0}
+  .ca-day{position:relative;min-height:86px;border-radius:12px;border:1px solid ${C.b};background:${C.bg};padding:9px 10px 12px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;font-family:inherit;color:${C.tx};overflow:hidden}
+  .ca-day.off{opacity:.5}
+  .ca-day.we{opacity:.25}
+  .ca-day.has{cursor:pointer;background:${C.sf2};transition:border-color .15s,transform .15s}
+  .ca-day.has:hover{border-color:${C.b3}}
+  .ca-day.on{border-color:${C.red};box-shadow:0 0 0 1px ${C.red}}
+  .ca-day.today .ca-n{color:${C.tx};font-weight:600}
+  .ca-n{display:flex;align-items:center;gap:6px;font-size:12px;color:${C.te};font-variant-numeric:tabular-nums}
+  .ca-n i{width:5px;height:5px;border-radius:50%}
+  .ca-day b{font-size:22px;font-weight:500;letter-spacing:-.03em;line-height:1;margin-top:auto;font-variant-numeric:tabular-nums}
+  .ca-day small{font-size:11.5px;color:${C.td};margin-top:4px;font-variant-numeric:tabular-nums}
+  .ca-bar{position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0}
+  .ca-pf{position:absolute;top:8px;right:8px;font-size:8.5px;font-weight:600;letter-spacing:.04em;color:${C.red};border:1px solid ${C.rb};border-radius:4px;padding:0 4px}
+  @media(max-width:1180px){.an-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.an-eq,.ca-layout{grid-template-columns:1fr}}
+  @media(max-width:900px){
+    .an-two{grid-template-columns:1fr}
+    .an-kpi b{font-size:26px}
+    .ca-grid{gap:4px}
+    .ca-day{min-height:60px;padding:6px 6px 9px;border-radius:9px}
+    .ca-day b{font-size:16px}
+    .ca-day small,.ca-pf{display:none}
+    .ca-bar{left:6px;right:6px}
+    .ca-legend{display:none}
   }
   `
 }
