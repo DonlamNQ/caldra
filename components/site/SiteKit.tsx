@@ -6,8 +6,8 @@ import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject }
    Kit visuel des pages publiques (landing, tarifs, connexion, inscription,
    mot de passe). Style « observatoire de nuit » : fond noir #000, cartes
    #050607 à peine plus claires (rayon 16px), texte blanc et gris cendre
-   #b3b3b3, titres en serif (Cormorant Garamond), interface en Inter serré
-   (-0.03em), boutons blancs (rayon 6px), aucune ombre portée.
+   #b3b3b3, titres et interface en Geist, la police de l'app
+   (chargée par app/layout.tsx), boutons blancs (rayon 6px), aucune ombre portée.
    Deux accents réservés aux données et aux états, jamais en décor ni en
    fond de bouton : violet #9984d8 (courbes, niveaux, focus) et vert
    #3fcb7f (direct, validation).
@@ -17,7 +17,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject }
    ────────────────────────────────────────────────────────────────────────── */
 
 export const SITE_CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap');
+
 
 html{background:#000;color-scheme:dark}
 body{background:#000!important}
@@ -28,10 +28,10 @@ body{background:#000!important}
   --bone:#e8eaee;--ash:#b3b3b3;--steel:#808080;
   --violet:#9984d8;--violet-2:#c3b6f2;--mint:#3fcb7f;--err:#f0907f;
   --spot:rgba(153,132,216,.12);
-  --serif:'Cormorant Garamond','EB Garamond',Georgia,'Times New Roman',serif;
-  --f:'Inter',ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --display:var(--font-geist-sans),'Geist',ui-sans-serif,system-ui,sans-serif;
+  --f:var(--font-geist-sans),'Geist',ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
   --ease:cubic-bezier(.2,.8,.2,1);
-  position:relative;min-height:100vh;font-family:var(--f);font-weight:400;font-size:16px;line-height:1.5;letter-spacing:-.03em;
+  position:relative;min-height:100vh;font-family:var(--f);font-weight:400;font-size:16px;line-height:1.5;letter-spacing:-.011em;
   color:#fff;background:var(--bg);color-scheme:dark;
   overflow-x:clip;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale
 }
@@ -111,7 +111,7 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .logo:hover .mark{animation:spinC .9s var(--ease)}
 
 /* ── boutons : blanc plein (action principale), contour, texte ── */
-.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 20px;border-radius:6px;border:1px solid transparent;font-size:14px;font-weight:500;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;isolation:isolate;transition:background-color .25s,border-color .25s,color .25s,opacity .25s,transform .45s var(--ease)}
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 20px;border-radius:6px;border:1px solid transparent;font-size:14px;font-weight:500;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;isolation:isolate;transition:background-color .25s,border-color .25s,color .25s,opacity .25s,transform .45s var(--ease)}
 .btn.sm{height:36px;padding:0 14px;font-size:13.5px}
 .btn.lg{height:46px;padding:0 24px;font-size:15px}
 .btn-p{background:#fff;color:#000;border-color:#fff}
@@ -133,11 +133,11 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .chip{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;font-size:13px;font-weight:500;color:var(--ash);white-space:nowrap}
 
 /* ── textes ── */
-.h1{margin-top:24px;font-family:var(--serif);font-weight:500;font-size:clamp(42px,5vw,64px);line-height:1.03;letter-spacing:-.01em;text-wrap:balance}
-.h2{margin-top:20px;font-family:var(--serif);font-weight:500;font-size:clamp(36px,4.2vw,54px);line-height:1.04;letter-spacing:-.01em;max-width:13em;text-wrap:balance}
+.h1{margin-top:24px;font-family:var(--display);font-weight:600;font-size:clamp(38px,4.6vw,58px);line-height:1.06;letter-spacing:-.045em;text-wrap:balance}
+.h2{margin-top:20px;font-family:var(--display);font-weight:600;font-size:clamp(30px,3.4vw,44px);line-height:1.1;letter-spacing:-.04em;max-width:16em;text-wrap:balance}
 .lead{margin-top:22px;max-width:620px;font-size:18px;line-height:1.56;color:var(--ash);text-wrap:pretty}
 .shead.c{display:flex;flex-direction:column;align-items:center;text-align:center}
-.shead.c .h2{max-width:15em}
+.shead.c .h2{max-width:19em}
 .sec{position:relative;padding:clamp(88px,10vw,128px) 0}
 .rule{height:1px;background:var(--line)}
 .chk{width:15px;height:15px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
@@ -198,7 +198,7 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .st.anim .cta-card:not([data-in]) .cta-line path{stroke-dashoffset:1}
 .st.anim .cta-card[data-in] .cta-line path{stroke-dashoffset:1;animation:draw 3s .3s linear forwards}
 .cta-card[data-spot]::before{background:radial-gradient(520px circle at var(--mx,50%) var(--my,50%),rgba(153,132,216,.14),transparent 60%)}
-.cta-card h2{margin:0 auto;max-width:13em;font-family:var(--serif);font-weight:500;font-size:clamp(38px,4.6vw,58px);line-height:1.03;letter-spacing:-.01em;text-wrap:balance}
+.cta-card h2{margin:0 auto;max-width:15em;font-family:var(--display);font-weight:600;font-size:clamp(32px,3.8vw,48px);line-height:1.08;letter-spacing:-.045em;text-wrap:balance}
 .cta-card p{margin:20px auto 0;max-width:46ch;font-size:18px;line-height:1.55;color:var(--ash)}
 .cta-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:36px}
 .cta-card .cta-row{justify-content:center}
@@ -222,7 +222,7 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .st .auth-aside{position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;justify-content:space-between;gap:40px;padding:32px clamp(28px,4.5vw,64px) 28px;overflow:hidden;background:var(--card);border-right:1px solid var(--line)}
 .auth-aside>.ngrid{background-image:radial-gradient(ellipse 85% 55% at 25% 0%,rgba(163,102,255,.3),rgba(123,78,245,.16) 35%,rgba(82,49,184,.06) 60%,transparent 80%),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:100% 100%,56px 56px,56px 56px;-webkit-mask-image:radial-gradient(ellipse 110% 75% at 25% 0%,#000 20%,transparent 85%);mask-image:radial-gradient(ellipse 110% 75% at 25% 0%,#000 20%,transparent 85%)}
 .aa-body{max-width:460px}
-.aa-h{font-family:var(--serif);font-weight:500;font-size:clamp(36px,3.4vw,50px);line-height:1.04;letter-spacing:-.01em;text-wrap:balance}
+.aa-h{font-family:var(--display);font-weight:600;font-size:clamp(30px,2.8vw,40px);line-height:1.1;letter-spacing:-.04em;text-wrap:balance}
 .aa-p{margin-top:18px;max-width:40ch;font-size:17px;line-height:1.55;color:var(--ash)}
 .aa-pts{display:grid;gap:12px;margin-top:26px}
 .aa-pts li{display:flex;align-items:flex-start;gap:12px;font-size:15px;line-height:1.45;color:var(--bone)}
@@ -235,7 +235,7 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .am-top .tlink{font-size:14px}
 .am-top-q{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:14px;color:var(--ash)}
 .am-box{width:100%;max-width:400px;margin:auto;padding:48px 0}
-.am-h{font-family:var(--serif);font-weight:500;font-size:clamp(38px,3.2vw,48px);line-height:1.02;letter-spacing:-.01em}
+.am-h{font-family:var(--display);font-weight:600;font-size:clamp(28px,2.4vw,34px);line-height:1.1;letter-spacing:-.04em}
 .am-sub{margin-top:12px;font-size:16px;line-height:1.5;color:var(--ash)}
 .am-sub b{color:#fff}
 .am-form{display:grid;gap:16px;margin-top:32px}
@@ -258,7 +258,7 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .fld-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .fld-row a{font-size:13px;color:var(--ash)}
 .fld-row a:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
-.inp{display:block;width:100%;height:44px;padding:0 14px;border:1px solid var(--line-2);border-radius:6px;background:var(--card);color:#fff;font:inherit;font-size:15px;letter-spacing:-.02em;outline:none;transition:border-color .25s,box-shadow .25s,background-color .25s}
+.inp{display:block;width:100%;height:44px;padding:0 14px;border:1px solid var(--line-2);border-radius:6px;background:var(--card);color:#fff;font:inherit;font-size:15px;letter-spacing:-.01em;outline:none;transition:border-color .25s,box-shadow .25s,background-color .25s}
 .inp::placeholder{color:#5d6168;opacity:1}
 .inp:hover{border-color:var(--line-3)}
 .inp:focus{border-color:var(--violet);background:#07080a;box-shadow:0 0 0 3px rgba(153,132,216,.18)}
@@ -324,7 +324,7 @@ select.inp option{background:#0b0c0f;color:#fff}
   .st .auth-aside{position:relative;height:auto;gap:0;padding:20px 20px 28px;border-right:0;border-bottom:1px solid var(--line)}
   .aa-p,.aa-pts,.aa-vis,.aa-foot{display:none}
   .aa-body{margin-top:24px}
-  .aa-h{font-size:clamp(30px,8vw,38px)}
+  .aa-h{font-size:clamp(26px,7vw,32px)}
   .auth-main{padding:16px 20px 56px}
   .am-box{margin:0 auto;padding:24px 0 0}
 }
@@ -497,7 +497,7 @@ export function FinalCta() {
           <div className="cta-grid" aria-hidden="true" />
           <div>
             <h2>Trade ta prochaine session <em>sous surveillance.</em></h2>
-            <p>Branche ton compte en lecture seule et reçois tes alertes dès la première session.</p>
+            <p>Connecte ton compte en lecture seule, les alertes tournent dès ton premier trade.</p>
             <div className="cta-row">
               <a href="/signup" className="btn btn-p lg">Tester gratuitement</a>
               <a href="/login" className="btn btn-t lg">Déjà un compte&nbsp;? Connexion <Arrow /></a>
@@ -516,7 +516,7 @@ export function SiteFooter() {
         <div className="foot-grid">
           <div>
             <Logo />
-            <p className="foot-tag">Monitoring comportemental pour traders. Caldra t&apos;alerte pendant la session, pas le lendemain.</p>
+            <p className="foot-tag">Caldra surveille ta discipline de trader en direct, sur cTrader, MetaTrader 5 et Interactive Brokers.</p>
           </div>
           <div>
             <h4>Produit</h4>

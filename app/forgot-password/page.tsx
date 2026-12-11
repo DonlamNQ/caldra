@@ -29,8 +29,8 @@ export default function ForgotPasswordPage() {
   return (
     <AuthShell
       aside={{
-        title: <>La discipline ne se force pas. <em>Elle se protège.</em></>,
-        text: "Indique ton email, on t'envoie un lien pour choisir un nouveau mot de passe.",
+        title: <>Mot de passe oublié, <em>ça arrive.</em></>,
+        text: "Indique ton email, on t'envoie un lien pour en choisir un nouveau.",
       }}
       top={<a href="/login" className="tlink"><Arrow back />Retour à la connexion</a>}
     >

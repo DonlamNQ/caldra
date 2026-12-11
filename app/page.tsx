@@ -5,8 +5,8 @@ import { SiteStyle } from '@/components/site/SiteKit'
 
 /* ──────────────────────────────────────────────────────────────────────────
    Landing Caldra, style « observatoire de nuit »
-   Fond noir, cartes carbone #050607 (rayon 16px), titres en serif
-   (Cormorant Garamond), interface en Inter serré, boutons blancs (rayon 6px),
+   Fond noir, cartes carbone #050607 (rayon 16px), titres et interface en
+   Geist (la police de l'app), boutons blancs (rayon 6px),
    aucune ombre portée. Violet #9984d8 et vert #3fcb7f réservés aux données
    et aux états (courbes, niveaux d'alerte, direct). Les bases communes
    (couleurs, menu, boutons, tarifs, appel final, pied de page) viennent du
@@ -57,7 +57,7 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
 .pill{display:inline-flex;align-items:center;gap:10px;height:32px;padding:0 14px 0 12px;border:1px solid var(--line-2);border-radius:999px;background:rgba(255,255,255,.025);font-size:13px;font-weight:500;color:var(--ash);transition:border-color .3s,background-color .3s,color .3s}
 .pill b{color:#fff}
 .pill:hover{border-color:var(--line-3);background:rgba(255,255,255,.05);color:#fff}
-.display{margin-top:28px;max-width:12.5em;font-family:var(--serif);font-weight:500;font-size:clamp(44px,5.6vw,72px);line-height:1.02;letter-spacing:-.012em;text-wrap:balance}
+.display{margin-top:28px;max-width:14em;font-family:var(--display);font-weight:600;font-size:clamp(40px,5vw,64px);line-height:1.05;letter-spacing:-.05em;text-wrap:balance}
 .display .w>span{animation:wUp 1.15s var(--ease) both;animation-delay:calc(.12s + var(--i,0) * 55ms)}
 .hero-sub{margin-top:24px;max-width:600px;font-size:18px;line-height:1.56;color:var(--ash);text-wrap:pretty}
 .hero .cta-row{justify-content:center;gap:14px}
@@ -149,7 +149,7 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
 
 /* ── manifeste : mots qui s'allument + courbe tracée au scroll (--mp = 0 → 1) ── */
 .mf-sec{--mp:1}
-.mf{margin:0 auto;max-width:18em;font-family:var(--serif);font-weight:500;font-size:clamp(30px,3.7vw,50px);line-height:1.16;letter-spacing:-.005em;text-align:center;text-wrap:pretty}
+.mf{margin:0 auto;max-width:25em;font-family:var(--display);font-weight:500;font-size:clamp(24px,2.8vw,36px);line-height:1.3;letter-spacing:-.035em;text-align:center;text-wrap:pretty}
 .mw{color:rgba(255,255,255,.14);transition:color .4s var(--ease)}
 .st:not(.anim) .mw,.mw.lit{color:var(--ash)}
 .st:not(.anim) .mw.mk,.mw.mk.lit{color:#fff}
@@ -237,7 +237,7 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
 .flist li{display:flex;align-items:flex-start;gap:12px;font-size:16px;color:var(--ash)}
 .flist .chk{margin-top:4px}
 .st.anim .flist .chk path{animation:none}
-.flist[data-in] .chk path{animation:draw .7s var(--ease) forwards;animation-delay:calc(.35s + var(--i,0) * .12s)}
+.st.anim .flist[data-in] .chk path{animation:draw .7s var(--ease) forwards;animation-delay:calc(.35s + var(--i,0) * .12s)}
 
 /* écran « position ouverte » sur fond de lavis violet */
 .lock{position:relative;min-height:520px;padding:30px;border:1px solid var(--line-2);border-radius:16px;overflow:hidden;background:radial-gradient(ellipse 95% 70% at 15% 0%,rgba(163,102,255,.36),rgba(123,78,245,.2) 32%,rgba(82,49,184,.08) 58%,transparent 80%),var(--card)}
@@ -411,6 +411,7 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
 }
 @media (max-width:600px){
   .hero{padding-top:44px}
+  .pill{height:auto;min-height:32px;padding:6px 14px 6px 12px;line-height:1.35;text-align:left}
   .hero .cta-row{width:100%;max-width:340px}
   .sess-body{padding:14px}
   .sess-acct{display:none}
@@ -547,15 +548,15 @@ const TICKER: [string, number][] = [
 const TK = TICKER.map(([n, l]) => `<span class="tk-i">${lvl(l)}${n}</span>`).join('')
 
 const DETECTORS = [
-  { name: 'Revenge sizing', lv: 2, icon: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>', desc: 'La taille de position grimpe juste après une perte. Caldra compare chaque entrée aux précédentes.' },
-  { name: 'Re-entrée immédiate', lv: 1, icon: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.4"/>', desc: "Reprendre un trade quelques secondes après la sortie. L'impulsion, pas l'analyse." },
-  { name: 'Série de pertes', lv: 2, icon: '<line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="7.8" y2="7.8"/><line x1="16.2" y1="16.2" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>', desc: "Pertes consécutives au-delà de ton seuil, le point où l'émotion prend la main." },
-  { name: 'Alerte drawdown', lv: 3, icon: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>', desc: 'Perte du jour qui approche ou dépasse ta limite. Préventive à 80&nbsp;%, stop à 100&nbsp;%.' },
-  { name: 'Hors session', lv: 1, icon: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>', desc: 'Entrée en dehors de tes horaires. Fatigue, ennui ou opportunisme.' },
-  { name: 'Suractivité', lv: 2, icon: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>', desc: 'Nombre de trades qui dépasse ta limite de session. Plus tu forces, plus ça dérape.' },
-  { name: 'Trade pendant news', lv: 2, icon: '<path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>', desc: "Entrée à ±10 min d'un événement macro à fort impact. Caldra croise le calendrier éco." },
-  { name: 'Stop non respecté', lv: 2, icon: '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>', desc: "Perte réalisée au-delà de ton risque par trade. Le stop n'a pas tenu." },
-  { name: 'Acharnement directionnel', lv: 3, icon: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', desc: 'Reprendre le même actif, même sens, après deux pertes d’affilée sur ce setup.' },
+  { name: 'Revenge sizing', lv: 2, icon: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>', desc: "Ta taille dépasse 1,5 fois la précédente juste après une perte, quel que soit l'actif." },
+  { name: 'Re-entrée immédiate', lv: 1, icon: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.4"/>', desc: "Tu reprends une position avant la fin du délai que tu t'es fixé entre deux entrées." },
+  { name: 'Pertes consécutives', lv: 2, icon: '<line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="7.8" y2="7.8"/><line x1="16.2" y1="16.2" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>', desc: "Tu atteins le nombre de pertes consécutives que tu t'autorises sur une session." },
+  { name: 'Drawdown', lv: 3, icon: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>', desc: 'Ta perte du jour atteint 80&nbsp;% de ta limite, puis la limite elle-même.' },
+  { name: 'Hors horaires', lv: 1, icon: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>', desc: "Tu ouvres un trade en dehors des horaires de session que tu t'es fixés." },
+  { name: 'Overtrading', lv: 2, icon: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>', desc: 'Tu approches puis dépasses le nombre maximum de trades fixé pour ta session.' },
+  { name: 'Trade pendant news', lv: 2, icon: '<path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>', desc: "Tu entres à moins de 10 minutes d'une annonce économique à fort impact." },
+  { name: 'Stop non respecté', lv: 2, icon: '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>', desc: "Ta perte sur un trade dépasse le risque maximum que tu t'autorises par position." },
+  { name: 'Acharnement directionnel', lv: 3, icon: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', desc: 'Tu reprends le même actif dans le même sens alors que tes deux derniers trades dessus ont perdu.' },
 ]
 const DET_HTML = DETECTORS.map(d => `
       <article class="det" data-spot>
@@ -574,9 +575,9 @@ const TL_HOURS = [9, 11, 13, 15, 17, 19, 21].map(h => `<span style="left:${pct((
 const TL_TICKS = ([[10, 54], [11, 21], [11, 37], [11, 38], [13, 42], [13, 58], [14, 5]] as const)
   .map(([h, m]) => `<i class="tl-tick" style="left:${pct(at(h, m))}" data-at="${at(h, m).toFixed(4)}"></i>`).join('')
 const TL_EVENTS = [
-  { lane: 'c', x: at(11, 38), time: '11:38', title: 'Revenge sizing', text: 'Alerte en direct. Tu reprends ta taille.', right: true },
-  { lane: 'c', x: at(14, 5), time: '14:05', title: 'Drawdown à 80&nbsp;%', text: 'Alerte préventive. Tu coupes la session.' },
-  { lane: 'j', x: at(20, 30), time: '20:30', title: 'Relecture du soir', text: "Tu découvres l'erreur. Le mal est fait.", right: true },
+  { lane: 'c', x: at(11, 38), time: '11:38', title: 'Revenge sizing', text: 'Alerte immédiate, tu reviens à ta taille habituelle.', right: true },
+  { lane: 'c', x: at(14, 5), time: '14:05', title: 'Drawdown à 80&nbsp;%', text: "Tu reçois l'alerte et tu arrêtes la session." },
+  { lane: 'j', x: at(20, 30), time: '20:30', title: 'Relecture du soir', text: "Tu découvres l'erreur, la perte est déjà encaissée.", right: true },
 ]
 const evHTML = (lane: string) => TL_EVENTS.filter(e => e.lane === lane).map(e => `
           <div class="ev${e.right ? ' r' : ''}" style="left:${pct(e.x)}" data-at="${(e.x - 0.002).toFixed(4)}">
@@ -585,10 +586,10 @@ const evHTML = (lane: string) => TL_EVENTS.filter(e => e.lane === lane).map(e =>
 const TL_LIST = TL_EVENTS.map(e => `<li data-at="${(e.x - 0.002).toFixed(4)}"><b>${e.time}</b><span>${e.lane === 'c' ? 'Caldra' : 'Journal'}&nbsp;: ${e.title}. ${e.text}</span></li>`).join('')
 
 const FAQ = [
-  ['Quels brokers sont pris en charge&nbsp;?', 'cTrader, MetaTrader 5, Interactive Brokers et Tradovate. La connexion se fait directement depuis ton compte, sans extension ni logiciel à installer.'],
-  ['Caldra peut-il passer des ordres sur mon compte&nbsp;?', 'Non. La connexion est en lecture seule. Caldra lit tes trades pour les analyser, il ne place, ne modifie et ne ferme jamais une position.'],
-  ['Mes identifiants sont-ils en sécurité&nbsp;?', 'Pour MetaTrader 5, tu renseignes ton mot de passe investisseur (lecture seule), chiffré en AES-256-GCM avant stockage. Pour cTrader et Interactive Brokers, la connexion passe par leur autorisation officielle&nbsp;: ton mot de passe principal ne transite jamais par Caldra.'],
-  ["Qu'est-ce que Caldra fait qu'un journal ne fait pas&nbsp;?", "Il t'alerte pendant la session, au moment où le comportement dérape, pas le soir une fois la perte encaissée. C'est la seule différence qui change une décision."],
+  ['Avec quelles plateformes ça marche&nbsp;?', 'cTrader, MetaTrader 5, Interactive Brokers et Tradovate. Tu te connectes depuis ton compte, sans extension ni logiciel à installer.'],
+  ['Caldra peut-il passer des ordres sur mon compte&nbsp;?', 'Non. La connexion est en lecture seule&nbsp;: Caldra lit tes trades pour les analyser, il ne peut ni ouvrir, ni modifier, ni fermer une position.'],
+  ['Mes identifiants sont-ils en sécurité&nbsp;?', 'Pour MetaTrader 5, tu donnes ton mot de passe investisseur, qui ne permet que la lecture, chiffré en AES-256-GCM avant stockage. Pour cTrader et Interactive Brokers, tu passes par leur autorisation officielle&nbsp;: ton mot de passe principal ne transite jamais par Caldra.'],
+  ["Qu'est-ce que Caldra fait qu'un journal ne fait pas&nbsp;?", "Un journal t'aide à comprendre une session passée. Caldra intervient pendant la session, quand l'écart vient d'arriver et que tu peux encore agir. Et il tient aussi ton journal, avec toutes ses statistiques."],
 ]
 const FAQ_HTML = FAQ.map(([q, a]) => `
         <div class="qa">
@@ -625,15 +626,15 @@ const HTML = `
   <div class="wrap hero-in">
     <a class="pill ent" style="--d:.02s" href="/signup"><span class="live-dot" aria-hidden="true"></span><span><b>Phase de test</b>&nbsp;: accès gratuit, sans carte bancaire</span>${HA}</a>
     <h1 class="display">${words("Caldra t'arrête pendant le trade, *pas le lendemain.*")}</h1>
-    <p class="hero-sub ent" style="--d:.55s">Caldra analyse ton comportement en direct et t'alerte au moment où tu dérailles&nbsp;: revenge sizing, re-entrée impulsive, overtrading, drawdown.</p>
+    <p class="hero-sub ent" style="--d:.55s">Taille qui grimpe après une perte, re-entrée trop rapide, limite du jour qui approche&nbsp;: Caldra le repère en direct sur ton compte et te prévient aussitôt.</p>
     <div class="cta-row ent" style="--d:.7s">
       <a href="/signup" class="btn btn-p lg" data-magnetic>Tester gratuitement</a>
       <a href="/login" class="btn btn-t lg">J'ai déjà un compte ${HA}</a>
     </div>
     <ul class="checks ent" style="--d:.85s">
-      <li style="--i:0">${CHK}Accès testeur gratuit</li>
-      <li style="--i:1">${CHK}Sans carte bancaire</li>
-      <li style="--i:2">${CHK}Connexion en lecture seule</li>
+      <li style="--i:0">${CHK}Lecture seule, aucun ordre passé</li>
+      <li style="--i:1">${CHK}Alertes sur téléphone et ordinateur</li>
+      <li style="--i:2">${CHK}cTrader, MT5 et IBKR</li>
     </ul>
   </div>
 
@@ -700,7 +701,7 @@ const HTML = `
 
 <section class="wrap">
   <div class="integ" data-reveal>
-    <span class="integ-l">Connexion directe, en lecture seule</span>
+    <span class="integ-l">Se branche directement sur ta plateforme</span>
     <div class="integ-list">
       <span class="ig">cTrader</span><span class="ig">MetaTrader 5</span><span class="ig">Interactive Brokers</span><span class="ig soon">+ d'autres à venir</span>
     </div>
@@ -716,12 +717,12 @@ const HTML = `
     ${HERO.pings.map(p => `<g class="mpg" style="--at:${(p.x / 1440).toFixed(3)}"><circle class="ping-ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4"/><circle class="ping-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4"/></g>`).join('')}
   </svg>
   <div class="wrap">
-    <p class="mf" data-scrub>${scrubWords("Un journal te montre tes erreurs une fois la session finie, quand le mal est fait. Caldra lit chaque trade à la seconde où il passe et t'alerte *pendant que la position est encore ouverte,* au moment où tu peux encore corriger.")}</p>
+    <p class="mf" data-scrub>${scrubWords("Le soir, ton journal te montre l'erreur de 11&nbsp;h&nbsp;38, quand elle t'a déjà coûté. Caldra lit chaque trade à la seconde où il passe et te prévient *pendant que la position est encore ouverte,* quand tu peux encore la couper.")}</p>
     <div class="stats" data-reveal="kids">
-      <div class="stat"><div class="stat-l">Détecteurs comportementaux</div><div class="stat-n"><span data-count="23">23</span></div></div>
+      <div class="stat"><div class="stat-l">Détecteurs de comportement</div><div class="stat-n"><span data-count="23">23</span></div></div>
       <div class="stat"><div class="stat-l">Entre ton trade et l'alerte</div><div class="stat-n">&lt;&thinsp;1&thinsp;s</div></div>
-      <div class="stat"><div class="stat-l">D'historique, sur les deux plans</div><div class="stat-n">∞</div></div>
-      <div class="stat"><div class="stat-l">Lecture seule, aucun ordre passé</div><div class="stat-n"><span data-count="100">100</span>&thinsp;%</div></div>
+      <div class="stat"><div class="stat-l">Historique conservé, quel que soit le plan</div><div class="stat-n">∞</div></div>
+      <div class="stat"><div class="stat-l">Ordre passé par Caldra sur ton compte</div><div class="stat-n">0</div></div>
     </div>
   </div>
 </section>
@@ -737,16 +738,16 @@ const HTML = `
         <ol class="steps-list">
           <li class="steps-track" aria-hidden="true"><i class="steps-fill"></i></li>
           <li class="step on" data-i="0">
-            <div class="step-n">01</div><h3>Connecte ta plateforme</h3>
-            <div class="step-p"><div><p>Connexion directe en lecture seule. Tes trades remontent automatiquement, rien à saisir à la main.</p></div></div>
+            <div class="step-n">01</div><h3>Connecte ton compte</h3>
+            <div class="step-p"><div><p>cTrader, MetaTrader 5 ou Interactive Brokers, en lecture seule. Tes trades arrivent tout seuls, sans export ni copier-coller.</p></div></div>
           </li>
           <li class="step" data-i="1">
-            <div class="step-n">02</div><h3>Fixe tes règles</h3>
-            <div class="step-p"><div><p>Horaires de session, risque par trade, drawdown max. Tes standards, pas des valeurs génériques.</p></div></div>
+            <div class="step-n">02</div><h3>Pose tes limites</h3>
+            <div class="step-p"><div><p>Perte max du jour, risque par trade, horaires, nombre de trades. Caldra se règle sur tes chiffres, pas sur une moyenne.</p></div></div>
           </li>
           <li class="step" data-i="2">
-            <div class="step-n">03</div><h3>Trade, Caldra veille</h3>
-            <div class="step-p"><div><p>Dès qu'un pattern dangereux apparaît, tu reçois une alerte push + desktop en moins d'une seconde.</p></div></div>
+            <div class="step-n">03</div><h3>Trade comme d'habitude</h3>
+            <div class="step-p"><div><p>Dès que tu sors de tes limites, l'alerte arrive sur ton téléphone et ton écran en moins d'une seconde.</p></div></div>
           </li>
         </ol>
       </div>
@@ -804,8 +805,8 @@ const HTML = `
     <div class="feat-txt">
       <div class="shead" data-reveal="words">
         <span class="chip">En pleine session</span>
-        <h2 class="h2">${words("L'alerte arrive *pendant que la position est ouverte.*")}</h2>
-        <p class="lead">Au moment où tu augmentes ta taille après une perte, la notification tombe sur ton téléphone et sur ton écran. Tu peux encore corriger, c'est là que ça compte.</p>
+        <h2 class="h2">${words("Ton téléphone vibre *au moment où tu dérapes.*")}</h2>
+        <p class="lead">11&nbsp;h&nbsp;37, tu perds 42&nbsp;€ sur BTCUSD. Une minute plus tard, tu reprends le même trade avec une taille presque doublée. Caldra te le signale dans la seconde, position encore ouverte.</p>
       </div>
       <a href="/signup" class="tlink" data-reveal style="--d:.4s">Tester gratuitement ${HA}</a>
     </div>
@@ -832,12 +833,12 @@ const HTML = `
   <div class="wrap">
     <div class="shead c" data-reveal="words">
       <span class="chip">Ce qu'on détecte</span>
-      <h2 class="h2">${words('Ce sont tes règles *qui sont surveillées.*')}</h2>
-      <p class="lead">Horaires, risque par trade, pertes consécutives, drawdown. Tu fixes tes seuils, Caldra veille dessus et les durcit automatiquement en mode prop firm. Voici les détecteurs les plus parlants.</p>
+      <h2 class="h2">${words('Tes propres limites, *surveillées trade par trade.*')}</h2>
+      <p class="lead">Les seuils viennent de tes règles&nbsp;: perte max du jour, risque par trade, horaires, pertes d'affilée. En mode prop firm, Caldra les resserre autour des limites de ton challenge. En voici neuf sur 23.</p>
     </div>
     <div class="det-grid" data-reveal="kids">${DET_HTML}
     </div>
-    <p class="det-more" data-reveal>+ 14 autres&nbsp;: sizing d'euphorie, désespoir de fin de session, cadence qui s'emballe, sur-exposition, objectif du jour dépassé, tu coupes tes gains et laisses courir tes pertes… <strong>Vingt-trois détecteurs comportementaux en tout.</strong></p>
+    <p class="det-more" data-reveal>Et 14 autres, comme la taille qui gonfle après un gain, les entrées qui s'accélèrent quand la session tourne mal ou les gains que tu rends au marché. <strong>23 détecteurs en tout.</strong></p>
   </div>
 </section>
 </div>
@@ -848,12 +849,12 @@ const HTML = `
       <div class="shead" data-reveal="words">
         <span class="chip">Journal automatique</span>
         <h2 class="h2">${words('Le journal se remplit *tout seul.*')}</h2>
-        <p class="lead">Tes trades remontent directement de ta plateforme. Win rate, profit factor, courbe de capital, performance par actif&nbsp;: les statistiques d'un journal complet, sans jamais tenir de tableur.</p>
+        <p class="lead">Chaque trade arrive de ta plateforme avec son heure, sa taille et son résultat. Tu as les statistiques d'un journal complet sans ouvrir un tableur.</p>
       </div>
       <ul class="flist" data-reveal>
-        <li style="--i:0">${CHK}Win rate, profit factor, expectancy, R moyen</li>
-        <li style="--i:1">${CHK}Courbe de capital, perf par symbole, jour et heure</li>
-        <li style="--i:2">${CHK}Débriefs IA&nbsp;: jour, semaine, mois</li>
+        <li style="--i:0">${CHK}Win rate, profit factor, expectancy et R moyen</li>
+        <li style="--i:1">${CHK}Courbe de capital, résultats par actif, par jour et par heure</li>
+        <li style="--i:2">${CHK}Débrief IA de ta journée, de ta semaine et de ton mois</li>
       </ul>
     </div>
     <div class="feat-vis" data-reveal="scale">
@@ -891,8 +892,8 @@ const HTML = `
   <div class="wrap">
     <div class="shead c" data-reveal="words">
       <span class="chip">Journal classique ou Caldra</span>
-      <h2 class="h2">${words('Le journal regarde en arrière, *Caldra veille pendant.*')}</h2>
-      <p class="lead">Fais défiler la journée&nbsp;: l'un t'arrête à 11:38, l'autre te montre l'erreur le soir.</p>
+      <h2 class="h2">${words('Ton journal te le dit le soir, *Caldra sur le moment.*')}</h2>
+      <p class="lead">Fais défiler la journée&nbsp;: Caldra te prévient à 11&nbsp;h&nbsp;38, le journal te montre l'erreur à 20&nbsp;h&nbsp;30.</p>
     </div>
 
     <div class="tl" data-timeline aria-hidden="true">
@@ -917,18 +918,18 @@ const HTML = `
         <div class="cmp-l">Journal classique</div>
         <ul>
           <li><i class="dash"></i>Tu relis ta session le soir</li>
-          <li><i class="dash"></i>Tu repères l'erreur une fois le mal fait</li>
-          <li><i class="dash"></i>Aucun garde-fou pendant le trade</li>
-          <li><i class="dash"></i>Le constat tombe trop tard</li>
+          <li><i class="dash"></i>Tu repères l'erreur une fois la perte encaissée</li>
+          <li><i class="dash"></i>Rien ne t'arrête pendant le trade</li>
+          <li><i class="dash"></i>La leçon ne sert qu'à la session suivante</li>
         </ul>
       </div>
       <div class="cmp-col new" data-spot>
         <div class="cmp-l">Caldra</div>
         <ul>
-          <li>${CHK}L'analyse tourne pendant la session</li>
-          <li>${CHK}Tu es prévenu au moment où ça dérape</li>
-          <li>${CHK}Un signal t'arrête avant les dégâts</li>
-          <li>${CHK}Tu corriges à chaud, pas le lendemain</li>
+          <li>${CHK}Chaque trade est lu au moment où il passe</li>
+          <li>${CHK}Tu es prévenu dès le premier écart</li>
+          <li>${CHK}Tu peux couper avant que la perte grossisse</li>
+          <li>${CHK}Tu corriges pendant la session, pas le lendemain</li>
         </ul>
       </div>
     </div>
@@ -942,13 +943,13 @@ const HTML = `
     <div class="shead c" data-reveal="words">
       <span class="chip">Tarifs</span>
       <h2 class="h2">${words('Gratuit pendant la *phase de test.*')}</h2>
-      <p class="lead">L'accès est libre et sans carte bancaire pendant toute la phase de test. Ces tarifs s'appliqueront au lancement.</p>
+      <p class="lead">Pendant la phase de test, tu as tout le plan Max sans payer et sans carte bancaire. Ces tarifs s'appliqueront au lancement.</p>
     </div>
     <div class="plans" data-reveal="kids" style="margin-top:56px">
       <div class="plan" data-spot>
         <div class="plan-name">Pro</div>
         <div class="plan-price"><span data-count="19">19</span>€<small>/mois</small></div>
-        <p class="plan-desc">Surveillance comportementale complète. Alertes immédiates dès qu'un pattern dangereux est détecté.</p>
+        <p class="plan-desc">Les 14 détecteurs essentiels, revenge sizing compris, avec une alerte dès le premier écart.</p>
         <ul class="plan-f">${feats(PRO)}</ul>
         <a href="/signup?plan=pro" class="btn btn-o">Tester gratuitement</a>
       </div>
@@ -957,12 +958,12 @@ const HTML = `
         <span class="plan-pop">Recommandé</span>
         <div class="plan-name">Max</div>
         <div class="plan-price"><span data-count="29">29</span>€<small>/mois</small></div>
-        <p class="plan-desc">Tout le plan Pro, avec la détection comportementale la plus poussée et un suivi hebdomadaire.</p>
+        <p class="plan-desc">Les 23 détecteurs, le mode prop firm, les débriefs IA et un rapport chaque semaine.</p>
         <ul class="plan-f"><li class="dim" style="--i:0">${CHK}<span>Tout le plan Pro, plus&nbsp;:</span></li>${feats(MAX, 1)}</ul>
         <a href="/signup?plan=max" class="btn btn-p" data-magnetic>Tester gratuitement</a>
       </div>
     </div>
-    <p class="price-note" data-reveal>Gratuit pendant la phase de test, sans carte bancaire. <a href="/pricing">Comparer les plans en détail</a></p>
+    <p class="price-note" data-reveal>Envie du détail&nbsp;? <a href="/pricing">Compare les deux plans ligne par ligne</a></p>
   </div>
 </section>
 
@@ -972,7 +973,7 @@ const HTML = `
   <div class="wrap faq">
     <div class="shead c" data-reveal="words">
       <span class="chip">FAQ</span>
-      <h2 class="h2">${words('Questions *fréquentes*')}</h2>
+      <h2 class="h2">${words('Avant de connecter *ton compte.*')}</h2>
     </div>
     <div class="faq-list" data-reveal="kids">${FAQ_HTML}
     </div>
@@ -988,7 +989,7 @@ const HTML = `
       <svg class="cta-line" viewBox="0 0 1440 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="${HERO.line}" pathLength="1"/></svg>
       <div>
         <h2>${words('Trade ta prochaine session *sous surveillance.*')}</h2>
-        <p>Branche ton compte en lecture seule et reçois tes alertes dès la première session.</p>
+        <p>Connecte ton compte en lecture seule, les alertes tournent dès ton premier trade.</p>
         <div class="cta-row">
           <a href="/signup" class="btn btn-p lg" data-magnetic>Tester gratuitement</a>
           <a href="/login" class="btn btn-t lg">Déjà un compte&nbsp;? Connexion ${HA}</a>
@@ -1003,7 +1004,7 @@ const HTML = `
     <div class="foot-grid">
       <div>
         <a href="#top" class="logo"><span class="logo-m">${MARK}</span>Caldra</a>
-        <p class="foot-tag">Monitoring comportemental pour traders. Caldra t'alerte pendant la session, pas le lendemain.</p>
+        <p class="foot-tag">Caldra surveille ta discipline de trader en direct, sur cTrader, MetaTrader 5 et Interactive Brokers.</p>
       </div>
       <div>
         <h4>Produit</h4>

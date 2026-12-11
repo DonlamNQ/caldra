@@ -33,8 +33,8 @@ export default function ResetPasswordPage() {
   return (
     <AuthShell
       aside={{
-        title: <>La discipline ne se force pas. <em>Elle se protège.</em></>,
-        text: 'Choisis un nouveau mot de passe, puis retrouve ton tableau de bord.',
+        title: <>Encore une étape <em>et tu retrouves ton tableau de bord.</em></>,
+        text: 'Tes règles, tes alertes et ton historique sont toujours là.',
       }}
       top={<a href="/login" className="tlink"><Arrow back />Retour à la connexion</a>}
     >

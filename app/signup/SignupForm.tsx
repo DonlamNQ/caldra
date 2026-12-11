@@ -66,7 +66,7 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
   }
 
   const aside = {
-    title: <>Caldra t&apos;arrête <em>pendant</em> le trade, pas le lendemain.</>,
+    title: <>Caldra t&apos;arrête pendant le trade, <em>pas le lendemain.</em></>,
     points: [
       'Connexion en lecture seule, aucun ordre passé',
       "Jusqu'à 23 détecteurs comportementaux",

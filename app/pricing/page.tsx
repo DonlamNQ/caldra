@@ -55,7 +55,7 @@ export default function PricingPage() {
         <div className="wrap phead-in stag">
           <span className="chip"><span className="live-dot" aria-hidden="true" />Phase de test ouverte</span>
           <h1 className="h1">Gratuit pendant la <em>phase de test.</em></h1>
-          <p className="lead">L&apos;accès est libre et sans carte bancaire pendant toute la phase de test. Ces tarifs s&apos;appliqueront au lancement.</p>
+          <p className="lead">Pendant la phase de test, tu as tout le plan Max sans payer et sans carte bancaire. Ces tarifs s&apos;appliqueront au lancement.</p>
         </div>
       </header>
 
@@ -65,7 +65,7 @@ export default function PricingPage() {
             <div className="plan" data-spot style={vi(0)}>
               <div className="plan-name">Pro</div>
               <div className="plan-price">19€<small>/mois</small></div>
-              <p className="plan-desc">Surveillance comportementale complète. Alertes immédiates dès qu&apos;un pattern dangereux est détecté.</p>
+              <p className="plan-desc">Les 14 détecteurs essentiels, revenge sizing compris, avec une alerte dès le premier écart.</p>
               <ul className="plan-f">
                 {PRO.map((f, i) => <li key={f} style={vi(i)}><Check /><span>{f}</span></li>)}
               </ul>
@@ -77,7 +77,7 @@ export default function PricingPage() {
               <span className="plan-pop">Recommandé</span>
               <div className="plan-name">Max</div>
               <div className="plan-price">29€<small>/mois</small></div>
-              <p className="plan-desc">Tout le plan Pro, avec la détection comportementale la plus poussée et un suivi hebdomadaire.</p>
+              <p className="plan-desc">Les 23 détecteurs, le mode prop firm, les débriefs IA et un rapport chaque semaine.</p>
               <ul className="plan-f">
                 <li className="dim" style={vi(0)}><Check /><span>Tout le plan Pro, plus&nbsp;:</span></li>
                 {MAX.map((f, i) => <li key={f} style={vi(i + 1)}><Check /><span>{f}</span></li>)}
@@ -87,7 +87,7 @@ export default function PricingPage() {
           </div>
 
           <p className="price-note" data-reveal>
-            Gratuit pendant la phase de test, aucune carte bancaire requise. Une question&nbsp;? <a href="mailto:contact@getcaldra.com">contact@getcaldra.com</a>
+            Une question sur les plans&nbsp;? Écris-nous à <a href="mailto:contact@getcaldra.com">contact@getcaldra.com</a>
           </p>
         </div>
       </section>
