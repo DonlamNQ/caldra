@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -15,28 +15,30 @@ import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, type PropFirmPhase }
 import { rulesTz, tzOffsetMin, detectTz, TZ_GROUPS, tzLabel } from '@/lib/tz'
 // ── Palette ────────────────────────────────────────────────────────────────────
 const C_DARK = {
-  red: '#7c3aed', rd: 'rgba(124,58,237,.14)', rb: 'rgba(124,58,237,.32)', rg: 'rgba(124,58,237,.07)',
-  bg: '#070708', sf: '#0e0e11', sf2: '#15151a',
-  b: 'rgba(255,255,255,.06)', b2: 'rgba(255,255,255,.11)', b3: 'rgba(255,255,255,.17)',
-  tx: '#f1f2f6', tm: 'rgba(241,242,246,.86)', td: 'rgba(241,242,246,.56)', te: 'rgba(241,242,246,.38)',
-  g: '#49c57e', o: '#f5a623',
-  pnl: '#e6e7ee',
+  red: '#9984d8', rd: 'rgba(153,132,216,.14)', rb: 'rgba(153,132,216,.32)', rg: 'rgba(153,132,216,.07)',
+  bg: '#000000', sf: '#050607', sf2: '#0b0c0f',
+  b: 'rgba(255,255,255,.08)', b2: 'rgba(255,255,255,.13)', b3: 'rgba(255,255,255,.24)',
+  tx: '#ffffff', tm: 'rgba(255,255,255,.86)', td: 'rgba(255,255,255,.58)', te: 'rgba(255,255,255,.40)',
+  g: '#3fcb7f', o: '#f5a623',
+  pnl: '#e8eaee',
+  btn: '#ffffff', btnTx: '#000000',
 }
 const C_LIGHT = {
-  red: '#7c3aed', rd: 'rgba(124,58,237,.08)', rb: 'rgba(124,58,237,.20)', rg: 'rgba(124,58,237,.05)',
-  bg: '#e7eaf1', sf: '#fbfcfe', sf2: '#f1f3f8',
-  b: 'rgba(15,23,42,.14)', b2: 'rgba(15,23,42,.22)', b3: 'rgba(15,23,42,.34)',
-  tx: '#141a28', tm: 'rgba(20,26,40,.90)', td: 'rgba(20,26,40,.66)', te: 'rgba(20,26,40,.52)',
+  red: '#6f5bc4', rd: 'rgba(111,91,196,.08)', rb: 'rgba(111,91,196,.20)', rg: 'rgba(111,91,196,.05)',
+  bg: '#eef0f4', sf: '#ffffff', sf2: '#f4f5f8',
+  b: 'rgba(15,23,42,.10)', b2: 'rgba(15,23,42,.17)', b3: 'rgba(15,23,42,.30)',
+  tx: '#0b0c0f', tm: 'rgba(11,12,15,.88)', td: 'rgba(11,12,15,.62)', te: 'rgba(11,12,15,.48)',
   g: '#0a7d4f', o: '#b4530a',
   pnl: '#1f2536',
+  btn: '#0b0c0f', btnTx: '#ffffff',
 }
 type Palette = typeof C_DARK
 const ThemeCtx = createContext<Palette>(C_DARK)
-// Corps = Inter. Display = Space Grotesk (titres, logo, gros labels, patte
-// technique façon trading). Chiffres = GeistMono tabulaire (Lucid).
-const SANS = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif"
-const DISPLAY = "'Michroma', 'Urbanist', system-ui, sans-serif"
-const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', monospace"
+// Geist partout, comme le site public (titres, interface, chiffres).
+// Aucune police monospace : les chiffres s'alignent via tabular-nums.
+const SANS = "var(--font-geist-sans), 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif"
+const DISPLAY = SANS
+const MONO = SANS
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 interface TradingRules {
@@ -264,9 +266,9 @@ function BehavioralRadar({ sizing, risk, reentry, drawdown, discipline }: {
 const DAILY_RISK = 300
 
 function llColor(score: number): string {
-  if (score >= 70) return '#3cc87a'
+  if (score >= 70) return '#3fcb7f'
   if (score >= 40) return '#f5a623'
-  return '#dc503c'
+  return '#ef6f5e'
 }
 
 const LL_STATES: { pts: number[][]; idle?: boolean }[] = [
@@ -427,7 +429,7 @@ function PnlChart({ trades, drawdownAmt, baseline, multiDay }: { trades: TradeRo
   const minV = rawMin - grace, maxV = rawMax + grace
   const range = maxV - minV
   const n = pts.length
-  const GREEN = '#3cc87a', RED = '#dc503c'
+  const GREEN = '#3fcb7f', RED = '#ef6f5e'
   const colorForV = (v: number) => (v >= base ? GREEN : RED)
 
   const xOf = (i: number) => PXL + (i / Math.max(n - 1, 1)) * DW
@@ -603,7 +605,7 @@ function Sidebar({ score, alerts, stats, financialPnl, rules }: {
             haut (16, = carte sidebar) : le clipping d'un enfant absolu par le border-radius
             du parent bugge sur mobile (iOS/Safari) → arrondis explicites = suit les coins partout. */}
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 96, background: `linear-gradient(180deg, ${scoreCol}24 0%, transparent 100%)`, borderTopLeftRadius: 16, borderTopRightRadius: 16, pointerEvents: 'none', transition: 'background .5s' }} />
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${propFirmOn ? 'rgba(124,58,237,.9)' : C.b3} 40%, transparent)`, transition: 'background .5s' }} />
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${propFirmOn ? 'rgba(153,132,216,.9)' : C.b3} 40%, transparent)`, transition: 'background .5s' }} />
         {propFirmOn && <div style={{ marginBottom: 8 }}><PropFirmChip start={propFirmStart} /></div>}
         <span style={{ fontSize: 10, letterSpacing: 2, color: C.td, display: 'block', marginBottom: 12, textTransform: 'uppercase' as const, fontFamily: SANS }}>Profil comportemental</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -613,10 +615,10 @@ function Sidebar({ score, alerts, stats, financialPnl, rules }: {
               display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 8,
               padding: '5px 12px', borderRadius: 99, fontSize: 10, letterSpacing: .7,
               fontFamily: SANS,
-              background: statusCls === 'ok' ? 'rgba(0,209,122,.1)' : statusCls === 'warn' ? 'rgba(255,171,0,.1)' : 'rgba(124,58,237,.12)',
-              border: `.5px solid ${statusCls === 'ok' ? 'rgba(0,209,122,.28)' : statusCls === 'warn' ? 'rgba(255,171,0,.3)' : C.rb}`,
+              background: statusCls === 'ok' ? 'rgba(63,203,127,.1)' : statusCls === 'warn' ? 'rgba(255,171,0,.1)' : 'rgba(153,132,216,.12)',
+              border: `.5px solid ${statusCls === 'ok' ? 'rgba(63,203,127,.28)' : statusCls === 'warn' ? 'rgba(255,171,0,.3)' : C.rb}`,
               color: statusCls === 'ok' ? C.g : statusCls === 'warn' ? C.o : C.red,
-              boxShadow: `0 0 0 2px ${statusCls === 'ok' ? 'rgba(0,209,122,.06)' : statusCls === 'warn' ? 'rgba(255,171,0,.06)' : 'rgba(124,58,237,.08)'}`,
+              boxShadow: `0 0 0 2px ${statusCls === 'ok' ? 'rgba(63,203,127,.06)' : statusCls === 'warn' ? 'rgba(255,171,0,.06)' : 'rgba(153,132,216,.08)'}`,
             }}>
               <div style={{ width: 5, height: 5, borderRadius: '50%', background: 'currentColor', animation: statusCls !== 'ok' ? 'pulse 1.5s infinite' : 'none' }} />
               {statusLabel}
@@ -686,7 +688,7 @@ function Sidebar({ score, alerts, stats, financialPnl, rules }: {
             <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 4, flex: 1, overflowY: 'auto', minHeight: 0 }}>
               {grouped.map(a => {
                 const lvl = a.level ?? 1
-                const aCol = lvl >= 3 ? '#dc3218' : lvl >= 2 ? C.red : C.o
+                const aCol = lvl >= 3 ? '#ef6f5e' : lvl >= 2 ? C.red : C.o
                 return (
                   <div key={a.type} style={{ padding: '8px 10px', borderRadius: 6, background: `${aCol}1a`, borderLeft: `3px solid ${aCol}`, flexShrink: 0, transition: 'all .3s' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
@@ -752,7 +754,7 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
   const dailyUsedPct = dailyLimit > 0 ? Math.min(100, Math.round(todayLoss / dailyLimit * 100)) : 0
   const totalUsedPct = totalLimit > 0 ? Math.min(100, Math.round(totalLoss / totalLimit * 100)) : 0
   const fmt = (v: number) => `€${Math.round(v).toLocaleString('fr-FR')}`
-  const RED = '#dc503c', ORANGE = '#ffab00'
+  const RED = '#ef6f5e', ORANGE = '#ffab00'
   // Neutre tant que la marge est confortable ; orange/rouge seulement si ça devient
   // critique (anti-biais : pas de vert sur l'écran Session live).
   const dangerCol = (used: number) => used >= 80 ? RED : used >= 55 ? ORANGE : C.tx
@@ -789,9 +791,9 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
   return (
     <>
       <button ref={btnRef} onClick={toggle} style={{
-        background: open ? 'rgba(124,58,237,.14)' : 'transparent', border: `.5px solid ${open ? 'rgba(124,58,237,.5)' : 'rgba(124,58,237,.28)'}`,
+        background: open ? 'rgba(153,132,216,.14)' : 'transparent', border: `.5px solid ${open ? 'rgba(153,132,216,.5)' : 'rgba(153,132,216,.28)'}`,
         borderRadius: 6, padding: '2px 8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5,
-        fontFamily: SANS, fontSize: 9.5, fontWeight: 600, color: '#a78bfa', letterSpacing: .3,
+        fontFamily: SANS, fontSize: 9.5, fontWeight: 600, color: '#c3b6f2', letterSpacing: .3,
         whiteSpace: 'nowrap', outline: 'none', transition: 'all .15s', WebkitTapHighlightColor: 'transparent',
       }}>
         {preset.name} · {phaseLabel}
@@ -802,14 +804,14 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
           <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 99998 }} />
           <div style={{
             position: 'fixed', top: pos.top, left: pos.left, width: 290, background: C.sf,
-            border: `.5px solid ${C.b2}`, borderRadius: 12, overflow: 'hidden',
+            border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden',
             boxShadow: '0 16px 44px rgba(0,0,0,.55)', zIndex: 99999, animation: 'fadeUp .18s ease', fontFamily: SANS,
           }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(124,58,237,.9) 40%, transparent)' }} />
+            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(153,132,216,.9) 40%, transparent)' }} />
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '11px 14px', borderBottom: `.5px solid ${C.b}` }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 600, color: C.tx }}>{preset.name}</span>
-                <span style={{ fontSize: 10.5, color: '#a78bfa', fontWeight: 600 }}>{phaseLabel}</span>
+                <span style={{ fontSize: 10.5, color: '#c3b6f2', fontWeight: 600 }}>{phaseLabel}</span>
               </div>
               <button onClick={() => setOpen(false)} style={{ background: 'none', border: 'none', color: C.te, cursor: 'pointer', fontSize: 15, lineHeight: 1, padding: 2 }}>✕</button>
             </div>
@@ -865,7 +867,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
   const accountSize = rules?.account_size || 10000
   // Ambiance prop firm : pas de contour coloré, seulement le filet lumineux du haut.
   const ambBd = C.b
-  const ambLn = propFirm ? 'rgba(124,58,237,.9)' : C.b3
+  const ambLn = propFirm ? 'rgba(153,132,216,.9)' : C.b3
 
   // En mode prop firm, la courbe « Solde du compte » suit TOUT le challenge (depuis son
   // démarrage), pas seulement le jour : le solde se reporte d'un jour à l'autre au lieu
@@ -885,7 +887,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
       <div className="kpi-hero" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr 1fr 1fr', gap: 10, flexShrink: 0 }}>
 
         {/* P&L — carte vedette */}
-        <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '15px 18px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '15px 18px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
           <div style={{ fontSize: 9, letterSpacing: 2, color: C.te, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 7 }}>P&L {propFirm ? 'du compte' : 'de session'}</div>
           <div style={{ fontSize: 30, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, color: C.tx, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(financialPnl)}</div>
@@ -905,7 +907,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
           { k: 'Drawdown', v: `${drawdownPct}%`, warn: drawdownPct > 80 },
           { k: 'Consécutives', v: String(streak), warn: streak >= 2 },
         ] as { k: string; v: string; sub?: string; warn?: boolean }[]).map(({ k, v, sub, warn }) => (
-          <div key={k} style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '15px 16px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <div key={k} style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '15px 16px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
             <div style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 12 }}>{k}</div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
@@ -917,7 +919,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
       </div>
 
       {/* Carte graphique — pleine largeur */}
-      <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '16px 18px', display: 'flex', flexDirection: 'column', minWidth: 0, position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
+      <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '16px 18px', display: 'flex', flexDirection: 'column', minWidth: 0, position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
           <div data-tour="sessionline">
             <div style={{ fontSize: 9, color: C.te, letterSpacing: 2, marginBottom: 5, textTransform: 'uppercase' as const, fontFamily: SANS }}>Ligne de session</div>
@@ -936,7 +938,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
         </div>
 
       {/* Session tape — timeline */}
-      <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '16px 20px', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
+      <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '16px 20px', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, marginBottom: 12 }}>
           <span style={{ fontSize: 9, letterSpacing: 2, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Session tape</span>
@@ -961,7 +963,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
                 const LVL_STYLE: Record<number, { bg: string; border: string; dot: string }> = {
                   1: { bg: 'rgba(245,166,35,.05)', border: 'rgba(245,166,35,.3)', dot: '#f5a623' },
                   2: { bg: C.rd, border: `${C.red}70`, dot: C.red },
-                  3: { bg: 'rgba(220,50,24,.08)', border: 'rgba(220,50,24,.45)', dot: '#dc3218' },
+                  3: { bg: 'rgba(239,111,94,.08)', border: 'rgba(239,111,94,.45)', dot: '#ef6f5e' },
                 }
                 const ls = lvl > 0 ? LVL_STYLE[lvl] : null
                 const dotColor = ls ? ls.dot : 'rgba(255,255,255,.16)'
@@ -1053,7 +1055,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
                         {tradeAlerts.slice(0, 2).map((a, ai) => (
                           <div key={ai}>
                             <div style={{ fontSize: 9.5, color: C.te, fontFamily: SANS, marginBottom: 1 }}>Alerte</div>
-                            <div style={{ fontSize: 10.5, fontFamily: SANS, color: (a.level ?? 1) >= 3 ? '#dc3218' : (a.level ?? 1) >= 2 ? C.red : C.o }}>
+                            <div style={{ fontSize: 10.5, fontFamily: SANS, color: (a.level ?? 1) >= 3 ? '#ef6f5e' : (a.level ?? 1) >= 2 ? C.red : C.o }}>
                               L{a.level ?? 1} — {alertLabel(a.type)}
                             </div>
                           </div>
@@ -1072,7 +1074,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
       {showNote && (
         <div style={{
           position: 'fixed', bottom: 20, right: 20, zIndex: 300, maxWidth: 320,
-          background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 12,
+          background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 16,
           padding: '14px 16px', boxShadow: '0 12px 40px rgba(0,0,0,.45)',
           animation: 'fadeUp .35s ease',
         }}>
@@ -1100,7 +1102,7 @@ function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yes
 function PropFirmChip({ start }: { start?: string | null }) {
   if (!start) return null
   return (
-    <span style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: 1.1, color: '#a78bfa', background: 'rgba(124,58,237,.12)', border: '.5px solid rgba(124,58,237,.4)', borderRadius: 5, padding: '2px 7px', textTransform: 'uppercase' as const, fontFamily: SANS, whiteSpace: 'nowrap' as const }}>
+    <span style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: 1.1, color: '#c3b6f2', background: 'rgba(153,132,216,.12)', border: '.5px solid rgba(153,132,216,.4)', borderRadius: 5, padding: '2px 7px', textTransform: 'uppercase' as const, fontFamily: SANS, whiteSpace: 'nowrap' as const }}>
       Prop firm
     </span>
   )
@@ -1111,7 +1113,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
   const C = useContext(ThemeCtx)
   const inProp = !!propFirmStart
   // Filet lumineux des cartes : violet en mode prop firm, argenté (C.b3) sinon.
-  const fluxLn = inProp ? 'rgba(124,58,237,.9)' : C.b3
+  const fluxLn = inProp ? 'rgba(153,132,216,.9)' : C.b3
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [calOffset, setCalOffset] = useState(0)
 
@@ -1160,7 +1162,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
           <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Calendrier des sessions</div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          {[['rgba(0,209,122,.7)', '≥ 70'], ['rgba(255,171,0,.7)', '40–69'], ['rgba(255,90,61,.7)', '< 40']].map(([bg, lbl]) => (
+          {[['rgba(63,203,127,.7)', '≥ 70'], ['rgba(255,171,0,.7)', '40–69'], ['rgba(255,90,61,.7)', '< 40']].map(([bg, lbl]) => (
             <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: C.td }}>
               <div style={{ width: 7, height: 7, borderRadius: 2, background: bg }} />{lbl}
             </div>
@@ -1206,22 +1208,22 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
               )
             }
             const col = scoreColor(s.score, C)
-            const cellBg = s.score >= 70 ? 'rgba(0,209,122,.13)' : s.score >= 40 ? 'rgba(255,171,0,.12)' : 'rgba(255,90,61,.12)'
+            const cellBg = s.score >= 70 ? 'rgba(63,203,127,.13)' : s.score >= 40 ? 'rgba(255,171,0,.12)' : 'rgba(255,90,61,.12)'
             const cellBorder = isSelected
-              ? 'rgba(124,58,237,.6)'
-              : s.score >= 70 ? 'rgba(0,209,122,.35)' : s.score >= 40 ? 'rgba(255,171,0,.35)' : 'rgba(255,90,61,.35)'
+              ? 'rgba(153,132,216,.6)'
+              : s.score >= 70 ? 'rgba(63,203,127,.35)' : s.score >= 40 ? 'rgba(255,171,0,.35)' : 'rgba(255,90,61,.35)'
 
             return (
               <div key={d} onClick={() => setSelectedDate(isSelected ? null : dateStr)} style={{
                 minHeight: 74, borderRadius: 9, border: `.5px solid ${cellBorder}`,
-                background: isSelected ? 'rgba(124,58,237,.12)' : cellBg,
+                background: isSelected ? 'rgba(153,132,216,.12)' : cellBg,
                 cursor: 'pointer', display: 'flex', flexDirection: 'column', padding: 9,
                 position: 'relative', transition: 'all .18s',
-                outline: isSelected ? '1.5px solid rgba(124,58,237,.5)' : 'none', outlineOffset: 1,
+                outline: isSelected ? '1.5px solid rgba(153,132,216,.5)' : 'none', outlineOffset: 1,
               }}>
                 {s.alertCount > 0 && <div style={{ position: 'absolute', top: 7, right: 7, width: 5, height: 5, borderRadius: '50%', background: C.red }} />}
                 {inProp && dateStr >= propFirmStart!.slice(0, 10) && (
-                  <span style={{ position: 'absolute', bottom: 6, right: 6, fontSize: 7, fontWeight: 700, letterSpacing: .5, color: '#a78bfa', background: 'rgba(124,58,237,.16)', border: '.5px solid rgba(124,58,237,.45)', borderRadius: 4, padding: '1px 3px', fontFamily: SANS, lineHeight: 1.2 }}>PF</span>
+                  <span style={{ position: 'absolute', bottom: 6, right: 6, fontSize: 7, fontWeight: 700, letterSpacing: .5, color: '#c3b6f2', background: 'rgba(153,132,216,.16)', border: '.5px solid rgba(153,132,216,.45)', borderRadius: 4, padding: '1px 3px', fontFamily: SANS, lineHeight: 1.2 }}>PF</span>
                 )}
                 <div style={{ fontSize: 11, color: C.te, fontFamily: MONO, marginBottom: 4 }}>{d}</div>
                 <div style={{ fontSize: 19, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, marginBottom: 2, color: col, fontVariantNumeric: 'tabular-nums' }}>{s.score}</div>
@@ -1239,8 +1241,8 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
         <div>
           <span style={{ fontSize: 11, letterSpacing: .3, color: C.td, display: 'block', marginBottom: 10 }}>Détail du jour</span>
           {selectedSession ? (
-            <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: 16, position: 'relative', overflow: 'hidden' }}>
-              <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: 'linear-gradient(90deg,transparent,rgba(124,58,237,.3),transparent)' }} />
+            <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 16, position: 'relative', overflow: 'hidden' }}>
+              <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: 'linear-gradient(90deg,transparent,rgba(153,132,216,.3),transparent)' }} />
               <div style={{ fontSize: 11, color: C.td, fontFamily: MONO, letterSpacing: .3, marginBottom: 10 }}>{selectedDate}</div>
               <div style={{ fontSize: 38, fontFamily: MONO, fontWeight: 600, letterSpacing: -1.5, lineHeight: 1, color: scoreColor(selectedSession.score, C), fontVariantNumeric: 'tabular-nums' }}>{selectedSession.score}</div>
               <div style={{ fontSize: 13.5, color: C.tm, fontFamily: MONO, marginBottom: 12, marginTop: 5, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(selectedSession.pnl)}</div>
@@ -1255,14 +1257,14 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
                 </div>
               ))}
               {selectedSession.alerts.slice(0, 2).map((a, i) => (
-                <div key={i} style={{ padding: '8px 10px', borderRadius: 7, marginTop: 8, border: `.5px solid ${a.level >= 3 ? 'rgba(220,50,24,.25)' : a.level >= 2 ? C.rb : 'rgba(255,171,0,.18)'}`, background: a.level >= 3 ? 'rgba(220,50,24,.08)' : a.level >= 2 ? C.rd : 'rgba(255,171,0,.06)' }}>
-                  <div style={{ fontSize: 10, fontFamily: SANS, marginBottom: 3, color: a.level >= 3 ? '#dc3218' : a.level >= 2 ? C.red : C.o }}>L{a.level} · {a.type}</div>
+                <div key={i} style={{ padding: '8px 10px', borderRadius: 7, marginTop: 8, border: `.5px solid ${a.level >= 3 ? 'rgba(239,111,94,.25)' : a.level >= 2 ? C.rb : 'rgba(255,171,0,.18)'}`, background: a.level >= 3 ? 'rgba(239,111,94,.08)' : a.level >= 2 ? C.rd : 'rgba(255,171,0,.06)' }}>
+                  <div style={{ fontSize: 10, fontFamily: SANS, marginBottom: 3, color: a.level >= 3 ? '#ef6f5e' : a.level >= 2 ? C.red : C.o }}>L{a.level} · {a.type}</div>
                   <div style={{ fontSize: 11.5, color: C.tm, lineHeight: 1.4, fontWeight: 300 }}>{a.message}</div>
                 </div>
               ))}
             </div>
           ) : (
-            <div style={{ fontSize: 12, color: C.te, fontStyle: 'italic', background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: 16 }}>
+            <div style={{ fontSize: 12, color: C.te, fontStyle: 'italic', background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 16 }}>
               Clique sur un jour du calendrier pour voir le détail.
             </div>
           )}
@@ -1293,7 +1295,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
                       const ds = sessionByDate[cellDate(d)]
                       if (!ds) return <div key={d} style={{ width: 40, height: 40, borderRadius: 8, background: C.sf2, border: `.5px solid ${C.b2}`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, opacity: .4 }}><span style={{ fontSize: 8.5, color: C.td, fontFamily: SANS }}>{d}</span></div>
                       const dc = scoreColor(ds.score, C)
-                      const dbg = ds.score >= 70 ? 'rgba(0,209,122,' : ds.score >= 40 ? 'rgba(255,171,0,' : 'rgba(255,90,61,'
+                      const dbg = ds.score >= 70 ? 'rgba(63,203,127,' : ds.score >= 40 ? 'rgba(255,171,0,' : 'rgba(255,90,61,'
                       return (
                         <div key={d} onClick={() => setSelectedDate(cellDate(d))} style={{ width: 40, height: 40, borderRadius: 8, background: `${dbg}.14)`, border: `.5px solid ${dbg}.35)`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, cursor: 'pointer', transition: 'filter .15s' }}>
                           <span style={{ fontSize: 13, fontFamily: MONO, fontWeight: 500, color: dc }}>{ds.score}</span>
@@ -1338,7 +1340,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
 function EquityCurve({ trades }: { trades: JournalTrade[] }) {
   const C = useContext(ThemeCtx)
   const [hover, setHover] = useState<number | null>(null)
-  const GREEN = '#3cc87a', RED = '#dc503c'
+  const GREEN = '#3fcb7f', RED = '#ef6f5e'
 
   const sorted = [...trades]
     .filter(t => t.pnl != null)
@@ -1499,7 +1501,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
   // Ambiance prop firm : pas de contour coloré, seulement le filet lumineux du haut
   // (appliqué à TOUTES les cartes via la classe .ana-prop + .cflux, cf. <style> global).
   const ambBd = C.b
-  const ambLn = inProp ? 'rgba(124,58,237,.9)' : C.b3
+  const ambLn = inProp ? 'rgba(153,132,216,.9)' : C.b3
 
   const totalPnl = sessions.reduce((s, d) => s + d.pnl, 0)
   const avgScore = sessions.length > 0 ? Math.round(sessions.reduce((s, d) => s + d.score, 0) / sessions.length) : 0
@@ -1578,7 +1580,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
   // Vert/rouge CIBLÉ : réservé aux valeurs P&L chiffrées et à la courbe d'equity.
   // Tout le reste (barres, donut, jauges) reste neutre/accent — anti-saturation.
   // La direction/magnitude d'une barre porte déjà le signe, pas besoin de la colorer.
-  const GREEN = C.g, RED = '#e0503c'
+  const GREEN = C.g, RED = '#ef6f5e'
   const pnlCol = (v: number) => v > 0 ? GREEN : v < 0 ? RED : C.tm
   const BAR = C.b3            // barres neutres
   const symMaxAbs = Math.max(1, ...bySymbol.map(([, d]) => Math.abs(d.pnl)))
@@ -1615,7 +1617,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
           { type: 'val', val: jWins.length > 0 ? fmtEur(avgWin) : '—', lbl: 'Gain moyen', hint: `${jWins.length} gagnants`, col: C.tx, arrow: jWins.length > 0 ? 'up' : null },
           { type: 'val', val: jLosses.length > 0 ? fmtEur(-avgLoss) : '—', lbl: 'Perte moyenne', hint: `${jLosses.length} perdants`, col: C.tx, arrow: jLosses.length > 0 ? 'down' : null },
         ] as any[]).map((it, i) => (
-          <div key={i} style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 12, padding: '15px 17px', position: 'relative', overflow: 'hidden', display: it.type === 'donut' ? 'flex' : 'block', alignItems: 'center', gap: 12 }}>
+          <div key={i} style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '15px 17px', position: 'relative', overflow: 'hidden', display: it.type === 'donut' ? 'flex' : 'block', alignItems: 'center', gap: 12 }}>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${ambLn} 40%,transparent)` }} />
             {it.type === 'donut' ? (
               <>
@@ -1651,7 +1653,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
       </div>
 
       {/* Grande courbe d'evolution du capital (trade par trade) */}
-      <div data-tour="equity" style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: '18px 20px', position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
+      <div data-tour="equity" style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
         <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
           <div style={{ fontSize: 11, color: C.td, letterSpacing: .3 }}>Évolution du capital</div>
@@ -1663,7 +1665,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
       <div className="resp-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, flexShrink: 0 }}>
 
         {/* Par instrument */}
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
           <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
             <div style={{ fontSize: 11, color: C.td, letterSpacing: .3 }}>Par instrument</div>
@@ -1695,7 +1697,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
         </div>
 
         {/* Comportement */}
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
           <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
             <div style={{ fontSize: 11, color: C.td, letterSpacing: .3 }}>Comportement</div>
@@ -1707,7 +1709,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
               const ds = byDow[i] ?? []
               const avg = ds.length > 0 ? Math.round(ds.reduce((s, d) => s + d.score, 0) / ds.length) : null
               const col = avg !== null ? scoreColor(avg, C) : C.te
-              const dbg = avg !== null ? (avg >= 70 ? 'rgba(0,209,122,' : avg >= 40 ? 'rgba(255,171,0,' : 'rgba(255,90,61,') : 'rgba(255,255,255,'
+              const dbg = avg !== null ? (avg >= 70 ? 'rgba(63,203,127,' : avg >= 40 ? 'rgba(255,171,0,' : 'rgba(255,90,61,') : 'rgba(255,255,255,'
               return (
                 <div key={name} style={{ borderRadius: 7, height: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, background: `${dbg}.09)`, border: `.5px solid ${dbg}.22)` }}>
                   <span style={{ fontSize: 13, fontFamily: MONO, fontWeight: 500, color: col }}>{avg ?? '—'}</span>
@@ -1746,7 +1748,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
 
       {/* Long vs Short | PnL par jour de semaine */}
       <div className="resp-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, flexShrink: 0 }}>
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
           <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
           <div style={{ fontSize: 11, color: C.td, letterSpacing: .3, marginBottom: 16 }}>Long vs Short</div>
           {(() => {
@@ -1768,7 +1770,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
             ))
           })()}
         </div>
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
           <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
           <div style={{ fontSize: 11, color: C.td, letterSpacing: .3, marginBottom: 16 }}>PnL par jour de semaine</div>
           {(() => {
@@ -1852,7 +1854,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
   function ReportRow({ icon, title, sub, k, query, filename }: { icon: string; title: string; sub: string; k: string; query: string; filename: string }) {
     const isLoading = loading === k
     return (
-      <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: 20, display: 'flex', alignItems: 'center', gap: 16, position: 'relative', overflow: 'hidden' }}>
+      <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 20, display: 'flex', alignItems: 'center', gap: 16, position: 'relative', overflow: 'hidden' }}>
         <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
         <div style={{ width: 42, height: 42, borderRadius: 10, background: C.rd, border: `.5px solid ${C.rb}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flexShrink: 0 }}>{icon}</div>
         <div style={{ flex: 1 }}>
@@ -1861,7 +1863,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
         </div>
         <button onClick={() => download(k, query, filename)} disabled={isLoading} style={{
           fontSize: 11, padding: '7px 16px', borderRadius: 8, fontFamily: SANS, whiteSpace: 'nowrap',
-          cursor: isLoading ? 'default' : 'pointer', background: isLoading ? 'rgba(124,58,237,.05)' : C.rd,
+          cursor: isLoading ? 'default' : 'pointer', background: isLoading ? 'rgba(153,132,216,.05)' : C.rd,
           border: `.5px solid ${C.rb}`, color: isLoading ? C.td : C.red, transition: 'all .18s', opacity: isLoading ? .6 : 1,
         }}>
           {isLoading ? 'Génération…' : 'Télécharger PDF'}
@@ -1904,11 +1906,11 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
           />
         ))
       ) : (
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: 18, display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 18, display: 'flex', alignItems: 'center', gap: 14 }}>
           <div style={{ fontSize: 12.5, color: C.td, flex: 1 }}>
             Les rapports <span style={{ color: C.tx }}>hebdomadaires</span> sont inclus dans le plan <span style={{ color: C.tx }}>Max</span> — un suivi plus rapproché, semaine après semaine.
           </div>
-          <button onClick={onUpgrade} style={{ fontSize: 12, padding: '8px 16px', borderRadius: 8, fontFamily: SANS, fontWeight: 500, cursor: 'pointer', background: C.red, border: 'none', color: '#fff', whiteSpace: 'nowrap' as const, flexShrink: 0 }}>
+          <button onClick={onUpgrade} style={{ fontSize: 12, padding: '8px 16px', borderRadius: 8, fontFamily: SANS, fontWeight: 500, cursor: 'pointer', background: C.btn, border: 'none', color: C.btnTx, whiteSpace: 'nowrap' as const, flexShrink: 0 }}>
             Passer à Max
           </button>
         </div>
@@ -2166,7 +2168,7 @@ namespace CaldraBot
   }
 
   const IntCard = ({ children, style, tour }: { children: React.ReactNode; style?: React.CSSProperties; tour?: string }) => (
-    <div data-tour={tour} style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: 22, position: 'relative', overflow: 'hidden', transition: 'border-color .2s', ...style }}>
+    <div data-tour={tour} style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 22, position: 'relative', overflow: 'hidden', transition: 'border-color .2s', ...style }}>
       {children}
     </div>
   )
@@ -2414,7 +2416,7 @@ namespace CaldraBot
           ) : (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <span style={{ fontSize: 12.5, color: C.te }}>Aucune clé active</span>
-              <button onClick={genKey} disabled={keyLoading} style={{ padding: '7px 16px', background: C.red, border: 'none', borderRadius: 7, color: '#fff', fontSize: 11, fontFamily: SANS, cursor: 'pointer', letterSpacing: .5 }}>{keyLoading ? 'Génération…' : 'Générer une clé'}</button>
+              <button onClick={genKey} disabled={keyLoading} style={{ padding: '7px 16px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx, fontSize: 11, fontFamily: SANS, cursor: 'pointer', letterSpacing: .5 }}>{keyLoading ? 'Génération…' : 'Générer une clé'}</button>
             </div>
           )}
 
@@ -2477,7 +2479,7 @@ namespace CaldraBot
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
-          <button onClick={saveWebhook} disabled={webhookSave === 'saving'} style={{ padding: '9px 20px', background: C.red, border: 'none', borderRadius: 7, color: '#fff', fontSize: 11, fontFamily: SANS, cursor: webhookSave === 'saving' ? 'not-allowed' : 'pointer', opacity: webhookSave === 'saving' ? .6 : 1 }}>
+          <button onClick={saveWebhook} disabled={webhookSave === 'saving'} style={{ padding: '9px 20px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx, fontSize: 11, fontFamily: SANS, cursor: webhookSave === 'saving' ? 'not-allowed' : 'pointer', opacity: webhookSave === 'saving' ? .6 : 1 }}>
             {webhookSave === 'saving' ? 'Enregistrement…' : 'Enregistrer les canaux'}
           </button>
           {webhookSave === 'saved' && <span style={{ fontSize: 11, color: C.g }}>✓ Enregistré</span>}
@@ -2497,7 +2499,7 @@ namespace CaldraBot
 function RuleGroup({ title, desc, children, tour }: { title: string; desc?: string; children: React.ReactNode; tour?: string }) {
   const C = useContext(ThemeCtx)
   return (
-    <div data-tour={tour} style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: 22, position: 'relative', overflow: 'hidden' }}>
+    <div data-tour={tour} style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 22, position: 'relative', overflow: 'hidden' }}>
       <div style={{ fontSize: 14, fontWeight: 500, color: C.tx, marginBottom: desc ? 3 : 18 }}>{title}</div>
       {desc && <div style={{ fontSize: 11, color: C.td, marginBottom: 18 }}>{desc}</div>}
       {children}
@@ -2687,14 +2689,14 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
       {/* Modale de confirmation Caldra (changement de firme / recommencer) */}
       {confirmBox && createPortal(
         <div onClick={() => setConfirmBox(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100000, padding: 20 }}>
-          <div onClick={e => e.stopPropagation()} style={{ width: 'min(420px, 100%)', background: C.sf, border: `.5px solid ${C.b2}`, borderRadius: 14, overflow: 'hidden', boxShadow: '0 24px 64px rgba(0,0,0,.6)', fontFamily: SANS, position: 'relative' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(124,58,237,.9) 40%, transparent)' }} />
+          <div onClick={e => e.stopPropagation()} style={{ width: 'min(420px, 100%)', background: C.sf, border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden', boxShadow: '0 24px 64px rgba(0,0,0,.6)', fontFamily: SANS, position: 'relative' }}>
+            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(153,132,216,.9) 40%, transparent)' }} />
             <div style={{ padding: '20px 22px' }}>
               <div style={{ fontSize: 15, fontWeight: 600, color: C.tx, marginBottom: 9 }}>{confirmBox.title}</div>
               <div style={{ fontSize: 12.5, color: C.td, lineHeight: 1.6, whiteSpace: 'pre-line' as const }}>{confirmBox.body}</div>
               <div style={{ display: 'flex', gap: 10, marginTop: 22, justifyContent: 'flex-end' }}>
                 <button type="button" onClick={() => setConfirmBox(null)} style={{ padding: '8px 16px', borderRadius: 8, cursor: 'pointer', fontSize: 12.5, fontFamily: SANS, background: 'transparent', color: C.td, border: `.5px solid ${C.b2}` }}>Annuler</button>
-                <button type="button" onClick={() => { const fn = confirmBox.onConfirm; setConfirmBox(null); fn() }} style={{ padding: '8px 16px', borderRadius: 8, cursor: 'pointer', fontSize: 12.5, fontWeight: 600, fontFamily: SANS, background: '#7c3aed', color: '#fff', border: 'none' }}>{confirmBox.confirmLabel}</button>
+                <button type="button" onClick={() => { const fn = confirmBox.onConfirm; setConfirmBox(null); fn() }} style={{ padding: '8px 16px', borderRadius: 8, cursor: 'pointer', fontSize: 12.5, fontWeight: 600, fontFamily: SANS, background: C.btn, color: C.btnTx, border: 'none' }}>{confirmBox.confirmLabel}</button>
               </div>
             </div>
           </div>
@@ -2725,7 +2727,7 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
               {propActive && (
               <div style={{ marginTop: 14 }}>
               <div style={{ fontSize: 11.5, color: C.te, marginBottom: 10, lineHeight: 1.5 }}>Choisis ta firme : tes garde-fous s’alignent dessus, et la Session/Analytique se scopent depuis l’activation.</div>
-              <div style={{ fontSize: 11, color: '#a78bfa', background: 'rgba(124,58,237,.08)', border: '.5px solid rgba(124,58,237,.25)', borderRadius: 7, padding: '9px 11px', marginBottom: 12, lineHeight: 1.5 }}>
+              <div style={{ fontSize: 11, color: '#c3b6f2', background: 'rgba(153,132,216,.08)', border: '.5px solid rgba(153,132,216,.25)', borderRadius: 7, padding: '9px 11px', marginBottom: 12, lineHeight: 1.5 }}>
                 ℹ️ En mode prop firm, tes <strong style={{ fontWeight: 600 }}>chiffres</strong> (P&amp;L, drawdown, win rate) ne comptent qu’à partir de l’activation du challenge — ils repartent de zéro. Ton <strong style={{ fontWeight: 600 }}>historique comportemental</strong> (tes patterns, tes habitudes), lui, reste conservé sur toute ta durée.
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -2773,9 +2775,9 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
               {propFirm && propFirmStart && (
                 <button type="button" onClick={restartChallenge} style={{
                   marginTop: 14, padding: '8px 14px', borderRadius: 7, cursor: 'pointer', fontSize: 12, fontFamily: SANS,
-                  background: 'transparent', color: '#a78bfa', border: '.5px solid rgba(124,58,237,.4)', transition: 'all .15s',
+                  background: 'transparent', color: '#c3b6f2', border: '.5px solid rgba(153,132,216,.4)', transition: 'all .15s',
                 }}
-                  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124,58,237,.1)' }}
+                  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(153,132,216,.1)' }}
                   onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}>
                   ↻ Recommencer le challenge
                 </button>
@@ -2841,7 +2843,7 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
               >
                 {(() => {
                   const detected = detectTz()
-                  const optStyle = { background: '#12121c', color: '#eae8f5' }
+                  const optStyle = { background: '#0b0c0f', color: '#e8eaee' }
                   return (
                     <>
                       <optgroup label="Détecté" style={optStyle}>
@@ -2917,7 +2919,7 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <button type="submit" disabled={save === 'saving'} style={{
-            padding: '12px 28px', background: C.red, border: 'none', borderRadius: 7, color: '#fff',
+            padding: '12px 28px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx,
             fontSize: 13, fontFamily: SANS, cursor: save === 'saving' ? 'not-allowed' : 'pointer',
             fontWeight: 500, transition: 'opacity .2s', opacity: save === 'saving' ? .6 : 1,
           }}>
@@ -2938,7 +2940,7 @@ interface ToastItem { id: string; alert: AlertRow; exiting: boolean }
 const LVL_TOAST: Record<number, { label: string; color: string; bg: string; border: string; dot: string }> = {
   1: { label: 'L1', color: 'rgba(245,166,35,.85)', bg: 'rgba(245,166,35,.07)', border: 'rgba(245,166,35,.22)', dot: '#f5a623' },
   2: { label: 'L2', color: 'rgba(220,130,0,.9)',   bg: 'rgba(220,130,0,.08)',  border: 'rgba(220,130,0,.28)',  dot: '#dc8200' },
-  3: { label: 'L3', color: 'rgba(220,50,24,.95)',  bg: 'rgba(220,50,24,.1)',   border: 'rgba(220,50,24,.4)',   dot: '#dc3218' },
+  3: { label: 'L3', color: 'rgba(239,111,94,.95)',  bg: 'rgba(239,111,94,.1)',   border: 'rgba(239,111,94,.4)',   dot: '#ef6f5e' },
 }
 
 function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: string) => void }) {
@@ -3092,7 +3094,7 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
         <div style={{
           position: 'fixed', top: 54, right: 16, width: 'min(380px, calc(100vw - 24px))',
           maxHeight: '72vh', display: 'flex', flexDirection: 'column', background: C.sf,
-          border: `.5px solid ${C.b2}`, borderRadius: 12, overflow: 'hidden',
+          border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden',
           boxShadow: '0 16px 44px rgba(0,0,0,.55)', zIndex: 100000, animation: 'fadeUp .18s ease', fontFamily: SANS,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
@@ -3174,12 +3176,12 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
   const plans = [
     {
       id: 'pro', name: 'Pro', price: '19€',
-      accent: C.g, accentAlpha: 'rgba(0,209,122,',
+      accent: C.g, accentAlpha: 'rgba(63,203,127,',
       features: ['14 détecteurs comportementaux', 'Dashboard temps réel', '4 patterns récurrents', 'Alertes Discord', 'Personnalisation des règles', 'Rapport mensuel', 'Historique illimité'],
     },
     {
       id: 'max', name: 'Max', price: '29€',
-      accent: C.red, accentAlpha: `rgba(124,58,237,`,
+      accent: C.red, accentAlpha: `rgba(153,132,216,`,
       features: ['Tout le plan Pro inclus', '23 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm (FTMO, FundedNext…)', 'Débriefs IA (jour/semaine/mois)', 'Patterns récurrents complets', 'Alertes Telegram', 'Rapport hebdomadaire'],
     },
   ]
@@ -3206,7 +3208,7 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
         {plans.map(p => {
           const isCurrent = plan === p.id
           return (
-            <div key={p.id} style={{ background: C.sf, border: `.5px solid ${isCurrent ? p.accent : C.b}`, borderRadius: 12, padding: 24, position: 'relative', overflow: 'hidden' }}>
+            <div key={p.id} style={{ background: C.sf, border: `.5px solid ${isCurrent ? p.accent : C.b}`, borderRadius: 16, padding: 24, position: 'relative', overflow: 'hidden' }}>
               <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${isCurrent ? p.accent : C.b3},transparent)` }} />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
                 <div>
@@ -3326,7 +3328,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
 
   const fieldLbl: React.CSSProperties = { fontSize: 9, letterSpacing: 2, color: C.te, marginBottom: 5 }
   const Card = ({ title, accent, children }: { title: string; accent?: string; children: React.ReactNode }) => (
-    <div style={{ background: C.sf, border: `.5px solid ${accent ?? C.b}`, ...(accent ? { borderLeft: `3px solid ${accent}` } : {}), borderRadius: 12, padding: 22, position: 'relative', overflow: 'hidden' }}>
+    <div style={{ background: C.sf, border: `.5px solid ${accent ?? C.b}`, ...(accent ? { borderLeft: `3px solid ${accent}` } : {}), borderRadius: 16, padding: 22, position: 'relative', overflow: 'hidden' }}>
       <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
       <div style={{ fontSize: 9, letterSpacing: 2, textTransform: 'uppercase' as const, color: accent ?? C.te, marginBottom: 16, fontFamily: SANS }}>{title}</div>
       {children}
@@ -3349,7 +3351,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
     <div style={{ padding: 26, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 600 }}>
 
       {/* Résumé du compte */}
-      <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: '16px 22px', display: 'flex', alignItems: 'center', gap: 16, position: 'relative', overflow: 'hidden' }}>
+      <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '16px 22px', display: 'flex', alignItems: 'center', gap: 16, position: 'relative', overflow: 'hidden' }}>
         <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
         <div style={{ width: 52, height: 52, borderRadius: '50%', flexShrink: 0, background: C.sf2, border: `.5px solid ${C.b2}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 500, color: C.tx, letterSpacing: .5 }}>{initials}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -3383,7 +3385,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
               <input style={inp} value={phone} onChange={e => setPhone(e.target.value)} placeholder="+33 6 00 00 00 00" />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 2 }}>
-              <button onClick={saveProfile} disabled={save === 'saving'} style={{ padding: '9px 20px', background: C.red, border: 'none', borderRadius: 7, color: '#fff', fontSize: 11, fontFamily: SANS, cursor: 'pointer', letterSpacing: .5, opacity: save === 'saving' ? .6 : 1 }}>
+              <button onClick={saveProfile} disabled={save === 'saving'} style={{ padding: '9px 20px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx, fontSize: 11, fontFamily: SANS, cursor: 'pointer', letterSpacing: .5, opacity: save === 'saving' ? .6 : 1 }}>
                 {save === 'saving' ? 'Enregistrement…' : 'Sauvegarder'}
               </button>
               {save === 'saved' && <span style={{ fontSize: 11, color: C.g, fontFamily: SANS }}>✓ Sauvegardé</span>}
@@ -3474,7 +3476,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
 
   const fieldLbl: React.CSSProperties = { fontSize: 9, letterSpacing: 2, color: C.te, marginBottom: 5 }
   const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: 22, position: 'relative', overflow: 'hidden' }}>
+    <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 22, position: 'relative', overflow: 'hidden' }}>
       <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
       <div style={{ fontSize: 9, letterSpacing: 2, textTransform: 'uppercase' as const, color: C.te, marginBottom: 16, fontFamily: SANS }}>{title}</div>
       {children}
@@ -3528,7 +3530,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
           <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Une question, un bug, une suggestion : on répond sous 24h.</div>
         </div>
         {onReplayGuide && (
-          <button onClick={onReplayGuide} style={{ flexShrink: 0, padding: '8px 14px', borderRadius: 8, background: 'transparent', color: '#a78bfa', border: '.5px solid rgba(124,58,237,.4)', fontSize: 12, fontFamily: SANS, cursor: 'pointer', whiteSpace: 'nowrap' as const }}>
+          <button onClick={onReplayGuide} style={{ flexShrink: 0, padding: '8px 14px', borderRadius: 8, background: 'transparent', color: '#c3b6f2', border: '.5px solid rgba(153,132,216,.4)', fontSize: 12, fontFamily: SANS, cursor: 'pointer', whiteSpace: 'nowrap' as const }}>
             ↻ Revoir le guide
           </button>
         )}
@@ -3561,7 +3563,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
                 <button
                   onClick={send}
                   disabled={status === 'sending' || !message.trim()}
-                  style={{ padding: '9px 22px', background: C.red, border: 'none', borderRadius: 7, color: '#fff', fontSize: 11, fontFamily: SANS, cursor: status === 'sending' || !message.trim() ? 'not-allowed' : 'pointer', letterSpacing: .5, opacity: status === 'sending' || !message.trim() ? .5 : 1 }}
+                  style={{ padding: '9px 22px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx, fontSize: 11, fontFamily: SANS, cursor: status === 'sending' || !message.trim() ? 'not-allowed' : 'pointer', letterSpacing: .5, opacity: status === 'sending' || !message.trim() ? .5 : 1 }}
                 >
                   {status === 'sending' ? 'Envoi…' : 'Envoyer'}
                 </button>
@@ -3608,7 +3610,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
             </div>
           </div>
 
-          <div style={{ marginTop: 18, padding: '11px 14px', background: 'rgba(220,80,60,.06)', border: `.5px solid ${C.red}33`, borderRadius: 8, fontSize: 12, color: C.tm, lineHeight: 1.55 }}>
+          <div style={{ marginTop: 18, padding: '11px 14px', background: 'rgba(239,111,94,.06)', border: `.5px solid ${C.red}33`, borderRadius: 8, fontSize: 12, color: C.tm, lineHeight: 1.55 }}>
             Ton broker n&apos;apparaît pas, ou tu vois le statut « broker bientôt disponible » ?{' '}
             <a href="mailto:contact@getcaldra.com?subject=Broker%20non%20disponible" style={{ color: C.red, textDecoration: 'none', fontFamily: SANS }}>Écris-nous</a>{' '}
             avec le nom de ton broker : on l&apos;active en général sous 24 à 48 h.
@@ -3634,7 +3636,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
         </Card>
 
         {/* Contact direct */}
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 12, padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' as const }}>
+        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' as const }}>
           <span style={{ fontSize: 18 }}>✉️</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 12.5, color: C.tm }}>Tu préfères l'email direct ?</div>
@@ -3742,28 +3744,28 @@ function FirstConnectionGuide({ setActiveTab, onClose }: { setActiveTab: (t: Tab
     <>
       {cur.highlight && rect ? (
         // Surbrillance d'un élément précis (réservée aux 3 phares de Session).
-        <div style={{ position: 'fixed', top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12, borderRadius: 12, boxShadow: '0 0 0 9999px rgba(0,0,0,.55)', border: '1.5px solid #7c3aed', pointerEvents: 'none', zIndex: 100000, transition: 'all .2s ease' }} />
+        <div style={{ position: 'fixed', top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12, borderRadius: 16, boxShadow: '0 0 0 9999px rgba(0,0,0,.55)', border: '1.5px solid #9984d8', pointerEvents: 'none', zIndex: 100000, transition: 'all .2s ease' }} />
       ) : (
         // Onglets / bienvenue : fond uniforme, pas de highlight. La carte se positionne
         // juste à des endroits variés (via l'élément cible quand il y en a un).
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 100000, pointerEvents: 'none' }} />
       )}
       {cardReady && <div style={{ ...card, background: C.sf, border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden', boxShadow: '0 24px 64px rgba(0,0,0,.6)', fontFamily: SANS, zIndex: 100001, animation: 'fadeUp .18s ease' }}>
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(124,58,237,.9) 40%, transparent)' }} />
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(153,132,216,.9) 40%, transparent)' }} />
         <div style={{ padding: '20px 22px 16px' }}>
           <div style={{ fontSize: 24, marginBottom: 9 }}>{cur.icon}</div>
           <div style={{ fontSize: 15.5, fontWeight: 600, color: C.tx, marginBottom: 7 }}>{cur.title}</div>
           <div style={{ fontSize: 12.5, color: C.td, lineHeight: 1.6 }}>{cur.body}</div>
           <div style={{ display: 'flex', gap: 5, marginTop: 16 }}>
             {GUIDE_STEPS.map((_, i) => (
-              <div key={i} style={{ width: i === step ? 16 : 6, height: 6, borderRadius: 3, background: i === step ? '#7c3aed' : C.b3, transition: 'all .2s' }} />
+              <div key={i} style={{ width: i === step ? 16 : 6, height: 6, borderRadius: 3, background: i === step ? '#9984d8' : C.b3, transition: 'all .2s' }} />
             ))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 }}>
             <button onClick={onClose} style={{ background: 'none', border: 'none', color: C.te, fontSize: 12, fontFamily: SANS, cursor: 'pointer' }}>Passer</button>
             <div style={{ display: 'flex', gap: 8 }}>
               {step > 0 && <button onClick={() => setStep(s => Math.max(0, s - 1))} style={{ padding: '8px 14px', borderRadius: 8, background: 'transparent', color: C.td, border: `.5px solid ${C.b2}`, fontSize: 12.5, fontFamily: SANS, cursor: 'pointer' }}>Précédent</button>}
-              <button onClick={() => last ? onClose() : setStep(s => s + 1)} style={{ padding: '8px 16px', borderRadius: 8, background: '#7c3aed', color: '#fff', border: 'none', fontSize: 12.5, fontWeight: 600, fontFamily: SANS, cursor: 'pointer' }}>{last ? 'Terminer' : 'Suivant'}</button>
+              <button onClick={() => last ? onClose() : setStep(s => s + 1)} style={{ padding: '8px 16px', borderRadius: 8, background: C.btn, color: C.btnTx, border: 'none', fontSize: 12.5, fontWeight: 600, fontFamily: SANS, cursor: 'pointer' }}>{last ? 'Terminer' : 'Suivant'}</button>
             </div>
           </div>
         </div>
@@ -4233,7 +4235,7 @@ export default function DashboardClient({
         @keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
         @keyframes fadeIn{from{opacity:0}to{opacity:1}}
         @keyframes snRing{0%{transform:scale(.5);opacity:.65}70%{opacity:.1}100%{transform:scale(1.55);opacity:0}}
-        @keyframes snGlow{0%,100%{box-shadow:0 0 26px 3px rgba(124,58,237,.4),inset 0 0 16px rgba(124,58,237,.45)}50%{box-shadow:0 0 44px 9px rgba(124,58,237,.62),inset 0 0 22px rgba(124,58,237,.68)}}
+        @keyframes snGlow{0%,100%{box-shadow:0 0 26px 3px rgba(153,132,216,.4),inset 0 0 16px rgba(153,132,216,.45)}50%{box-shadow:0 0 44px 9px rgba(153,132,216,.62),inset 0 0 22px rgba(153,132,216,.68)}}
         @keyframes snScan{0%{transform:translateY(-120%)}100%{transform:translateY(120%)}}
         @keyframes snStream{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
         @keyframes snDot{0%,20%{opacity:.18}50%{opacity:1}80%,100%{opacity:.18}}
@@ -4241,14 +4243,14 @@ export default function DashboardClient({
         .tab-nav{display:flex;align-items:center;background:rgba(0,0,0,.28);border:.5px solid ${C.b};border-radius:11px;padding:3px;gap:2px}
         .tab-btn{display:flex;align-items:center;gap:6px;padding:7px 18px;border-radius:8px;font-size:12px;letter-spacing:.2px;color:${C.td};cursor:pointer;border:none;background:none;white-space:nowrap;font-weight:450;font-family:${SANS};transition:color .15s,background .15s,box-shadow .15s}
         .tab-btn:hover{color:${C.tm};background:rgba(255,255,255,.04)}
-        .tab-btn.active{color:${C.tx};background:${C.sf2};font-weight:550;box-shadow:0 1px 4px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.045)}
+        .tab-btn.active{color:${C.tx};background:${C.sf2};font-weight:500;box-shadow:inset 0 0 0 .5px ${C.b2}}
         textarea,input{box-sizing:border-box}
         input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
         input[type=number]{-moz-appearance:textfield}
         input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.3)}
-        .ana-prop .cflux{background:linear-gradient(90deg,transparent,rgba(124,58,237,.9) 40%,transparent)!important}
+        .ana-prop .cflux{background:linear-gradient(90deg,transparent,rgba(153,132,216,.9) 40%,transparent)!important}
         .c-card{transition:border-color .18s,box-shadow .18s}
-        .c-card:hover{border-color:${C.b3}!important;box-shadow:0 2px 18px rgba(0,0,0,.18)}
+        .c-card:hover{border-color:${C.b3}!important}
         .c-row:hover{background:${C.b}!important}
         @media(max-width:768px){
           .app-root{height:auto!important;min-height:100dvh}
@@ -4276,48 +4278,48 @@ export default function DashboardClient({
 
 
       {milestone && (
-        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#12121c', border: '1px solid rgba(0,209,122,.45)', borderRadius: 14, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(0,209,122,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
+        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(63,203,127,.45)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(63,203,127,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
           <div style={{ fontSize: 22, flexShrink: 0 }}>🏆</div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 10, color: '#00d17a', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Jalon atteint</div>
-            <div style={{ fontSize: 13, color: '#eae8f5', lineHeight: 1.4 }}>{milestone.text}</div>
+            <div style={{ fontSize: 10, color: '#3fcb7f', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Jalon atteint</div>
+            <div style={{ fontSize: 13, color: '#e8eaee', lineHeight: 1.4 }}>{milestone.text}</div>
           </div>
-          <button onClick={dismissMilestone} style={{ background: 'none', border: 'none', color: 'rgba(234,232,245,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
+          <button onClick={dismissMilestone} style={{ background: 'none', border: 'none', color: 'rgba(232,234,238,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
         </div>
       )}
 
       {reminder && !milestone && (
-        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#12121c', border: '1px solid rgba(124,58,237,.4)', borderRadius: 14, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(0,0,0,.4)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
+        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(153,132,216,.4)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(0,0,0,.4)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 10, color: '#a78bfa', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Rappel</div>
-            <div style={{ fontSize: 13, color: '#eae8f5', lineHeight: 1.4 }}>{reminder}</div>
+            <div style={{ fontSize: 10, color: '#c3b6f2', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Rappel</div>
+            <div style={{ fontSize: 13, color: '#e8eaee', lineHeight: 1.4 }}>{reminder}</div>
           </div>
-          <button onClick={() => setReminder(null)} style={{ background: 'none', border: 'none', color: 'rgba(234,232,245,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
+          <button onClick={() => setReminder(null)} style={{ background: 'none', border: 'none', color: 'rgba(232,234,238,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
         </div>
       )}
 
       {notifHint && (
-        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#12121c', border: '1px solid rgba(124,58,237,.45)', borderRadius: 14, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(124,58,237,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
+        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(153,132,216,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
           <div style={{ fontSize: 20, flexShrink: 0 }}>🔔</div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 10, color: '#7c3aed', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Notifications</div>
-            <div style={{ fontSize: 13, color: '#eae8f5', lineHeight: 1.4 }}>{notifHint}</div>
+            <div style={{ fontSize: 10, color: '#9984d8', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Notifications</div>
+            <div style={{ fontSize: 13, color: '#e8eaee', lineHeight: 1.4 }}>{notifHint}</div>
           </div>
-          <button onClick={() => setNotifHint(null)} style={{ background: 'none', border: 'none', color: 'rgba(234,232,245,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
+          <button onClick={() => setNotifHint(null)} style={{ background: 'none', border: 'none', color: 'rgba(232,234,238,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
         </div>
       )}
 
       {connectHint && activeTab !== 'integrations' && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#12121c', border: '1px solid rgba(124,58,237,.45)', borderRadius: 14, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 16, boxShadow: '0 8px 40px rgba(124,58,237,.22)', maxWidth: 540, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 16, boxShadow: '0 8px 40px rgba(153,132,216,.22)', maxWidth: 540, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
           <div style={{ fontSize: 22, flexShrink: 0 }}>🔌</div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 10, color: '#7c3aed', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Dernière étape</div>
-            <div style={{ fontSize: 13, color: '#eae8f5', lineHeight: 1.45 }}>Connecte ta plateforme de trading pour que Caldra analyse tes trades en temps réel.</div>
+            <div style={{ fontSize: 10, color: '#9984d8', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Dernière étape</div>
+            <div style={{ fontSize: 13, color: '#e8eaee', lineHeight: 1.45 }}>Connecte ta plateforme de trading pour que Caldra analyse tes trades en temps réel.</div>
           </div>
-          <button onClick={() => { setActiveTab('integrations'); dismissConnectHint() }} style={{ background: '#7c3aed', border: 'none', borderRadius: 8, color: '#fff', fontSize: 12, fontWeight: 600, padding: '8px 14px', cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' as const }}>
+          <button onClick={() => { setActiveTab('integrations'); dismissConnectHint() }} style={{ background: C.btn, border: 'none', borderRadius: 8, color: C.btnTx, fontSize: 12, fontWeight: 600, padding: '8px 14px', cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' as const }}>
             Aller dans Intégrations
           </button>
-          <button onClick={dismissConnectHint} style={{ background: 'none', border: 'none', color: 'rgba(234,232,245,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
+          <button onClick={dismissConnectHint} style={{ background: 'none', border: 'none', color: 'rgba(232,234,238,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
         </div>
       )}
 
@@ -4334,7 +4336,7 @@ export default function DashboardClient({
           <div style={{ display: 'flex', alignItems: 'center', padding: '0 16px', flexShrink: 0 }}>
             {notifPerm === 'granted' ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#00d17a' }} />
+                <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#3fcb7f' }} />
                 <span className="date-lbl" style={{ fontSize: 10, color: C.td, fontFamily: SANS }}>Notifications actives</span>
               </div>
             ) : notifPerm === 'denied' ? (
@@ -4367,7 +4369,7 @@ export default function DashboardClient({
           {/* Right controls */}
           <div className="topbar-right" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingRight: 12, marginLeft: 'auto', flexShrink: 0, height: 46 }}>
             <span className="date-lbl" style={{ fontSize: 10, color: C.te, fontFamily: MONO, letterSpacing: .2 }}>{displayDate}</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 9px', background: connected ? 'rgba(0,209,122,.06)' : C.rg, border: `.5px solid ${connected ? 'rgba(0,209,122,.18)' : C.rb}`, borderRadius: 99 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 9px', background: connected ? 'rgba(63,203,127,.06)' : C.rg, border: `.5px solid ${connected ? 'rgba(63,203,127,.18)' : C.rb}`, borderRadius: 99 }}>
               <div style={{ width: 5, height: 5, borderRadius: '50%', background: connected ? C.g : C.red, animation: 'pulse 1.8s infinite' }} />
               <span style={{ fontSize: 9, color: connected ? C.g : C.red, letterSpacing: 1.2, textTransform: 'uppercase' as const, fontFamily: SANS }}>{connected ? 'Live' : 'Sync'}</span>
             </div>
@@ -4382,9 +4384,9 @@ export default function DashboardClient({
               <button
                 onClick={triggerInstall}
                 title="Installer Caldra comme application"
-                style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10, color: C.red, fontFamily: SANS, background: 'rgba(124,58,237,.06)', border: `.5px solid rgba(124,58,237,.2)`, padding: '4px 10px', cursor: 'pointer', transition: 'all .2s', letterSpacing: .3 }}
-                onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124,58,237,.1)' }}
-                onMouseLeave={e => { e.currentTarget.style.background = 'rgba(124,58,237,.06)' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10, color: C.red, fontFamily: SANS, background: 'rgba(153,132,216,.06)', border: `.5px solid rgba(153,132,216,.2)`, padding: '4px 10px', cursor: 'pointer', transition: 'all .2s', letterSpacing: .3 }}
+                onMouseEnter={e => { e.currentTarget.style.background = 'rgba(153,132,216,.1)' }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'rgba(153,132,216,.06)' }}
               >
                 <span style={{ fontSize: 11 }}>⬇</span> installer
               </button>
