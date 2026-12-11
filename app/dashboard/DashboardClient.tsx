@@ -185,28 +185,6 @@ function LiveClock() {
   return <span style={{ fontFamily: SANS, fontSize: 11, color: C.td }}>{time}</span>
 }
 
-// ── ScoreRingSvg ───────────────────────────────────────────────────────────────
-function ScoreRingSvg({ score }: { score: number }) {
-  const C = useContext(ThemeCtx)
-  const CIRC = 226
-  const offset = CIRC - (CIRC * score / 100)
-  const col = scoreColor(score, C)
-  return (
-    <div style={{ position: 'relative', width: 86, height: 86, flexShrink: 0 }}>
-      <svg width="86" height="86" viewBox="0 0 86 86" style={{ transform: 'rotate(-90deg)', filter: `drop-shadow(0 0 10px ${col}55)`, transition: 'filter .5s' }}>
-        <circle cx="43" cy="43" r="36" fill="none" stroke="rgba(255,255,255,.07)" strokeWidth="5.5" />
-        <circle cx="43" cy="43" r="36" fill="none" stroke={col} strokeWidth="5.5"
-          strokeDasharray="226" strokeDashoffset={offset} strokeLinecap="round"
-          style={{ transition: 'stroke-dashoffset .6s, stroke .5s' }} />
-      </svg>
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-        <span style={{ fontSize: 31, fontFamily: MONO, fontWeight: 600, letterSpacing: -1, lineHeight: 1, color: col, transition: 'color .5s', fontVariantNumeric: 'tabular-nums' }}>{score}</span>
-        <span style={{ fontSize: 8.5, color: C.te, fontFamily: MONO, letterSpacing: .5, marginTop: 3 }}>/ 100</span>
-      </div>
-    </div>
-  )
-}
-
 // ── BehavioralRadar ────────────────────────────────────────────────────────────
 function BehavioralRadar({ sizing, risk, reentry, drawdown, discipline }: {
   sizing: number; risk: number; reentry: number; drawdown: number; discipline: number
@@ -566,158 +544,6 @@ function PnlChart({ trades, drawdownAmt, baseline, multiDay }: { trades: TradeRo
   )
 }
 
-// ── Sidebar ────────────────────────────────────────────────────────────────────
-function Sidebar({ score, alerts, stats, financialPnl, rules }: {
-  score: number; alerts: AlertRow[]; stats: SessionStats; financialPnl: number; rules: TradingRules | null
-}) {
-  const C = useContext(ThemeCtx)
-  // Drawdown = couche financière (scopée au challenge) → basé sur financialPnl.
-  const drawdownPct = rules
-    ? Math.min(100, Math.round(Math.abs(Math.min(0, financialPnl)) / ((rules.max_daily_drawdown_pct / 100) * (rules.account_size || 10000)) * 100))
-    : 0
-  const tradesPct = rules ? Math.min(100, Math.round(stats.total_trades / rules.max_trades_per_session * 100)) : 0
-
-  const scoreCol = scoreColor(score, C)
-  const statusLabel = score >= 70 ? 'Contrôlé' : score >= 40 ? 'Attention' : 'STOP'
-  const statusCls = score >= 70 ? 'ok' : score >= 40 ? 'warn' : 'danger'
-  const statusNote = score >= 70
-    ? 'Session stable. Sizing cohérent sur les derniers trades.'
-    : score >= 40
-    ? 'Attention — un pattern comportemental détecté. Reste vigilant.'
-    : 'Session dégradée. Plusieurs alertes actives. Envisage une pause.'
-
-  const mSizing    = metricScore(alerts, 'revenge_sizing')
-  const mRisk      = metricScore(alerts, 'drawdown')
-  const mReentry   = metricScore(alerts, 'reentry')
-  const mDrawdown  = Math.max(0, 100 - drawdownPct)
-  const mDiscipline = metricScore(alerts, 'outside_session')
-  // Vue prop firm active uniquement si le flag est vrai (fallback legacy = firme configurée).
-  const propActiveSaved = (rules as any)?.prop_firm_active ?? !!(rules as any)?.prop_firm
-  const propFirmOn = !!(propActiveSaved && (rules as any)?.prop_firm)
-  const propFirmStart = propFirmOn ? ((rules as any)?.prop_firm_started_at as string | null) : null
-
-  return (
-    <div className="score-sidebar" style={{ borderRight: `.5px solid ${C.b}`, display: 'flex', flexDirection: 'column', background: C.sf, overflowY: 'auto', overflowX: 'hidden', textDecoration: 'none', borderRadius: 16, margin: '10px 0 10px 10px', overflow: 'hidden' }}>
-
-      {/* Score */}
-      <div data-tour="score" style={{ padding: '20px 20px', flexShrink: 0, position: 'relative', overflow: 'hidden' }}>
-        {/* Voile teinté par le score en haut du bloc. On lui donne SES propres arrondis en
-            haut (16, = carte sidebar) : le clipping d'un enfant absolu par le border-radius
-            du parent bugge sur mobile (iOS/Safari) → arrondis explicites = suit les coins partout. */}
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 96, background: `linear-gradient(180deg, ${scoreCol}24 0%, transparent 100%)`, borderTopLeftRadius: 16, borderTopRightRadius: 16, pointerEvents: 'none', transition: 'background .5s' }} />
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${propFirmOn ? 'rgba(153,132,216,.9)' : C.b3} 40%, transparent)`, transition: 'background .5s' }} />
-        {propFirmOn && <div style={{ marginBottom: 8 }}><PropFirmChip start={propFirmStart} /></div>}
-        <span style={{ fontSize: 10, letterSpacing: 2, color: C.td, display: 'block', marginBottom: 12, textTransform: 'uppercase' as const, fontFamily: SANS }}>Profil comportemental</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <ScoreRingSvg score={score} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 8,
-              padding: '5px 12px', borderRadius: 99, fontSize: 10, letterSpacing: .7,
-              fontFamily: SANS,
-              background: statusCls === 'ok' ? 'rgba(63,203,127,.1)' : statusCls === 'warn' ? 'rgba(255,171,0,.1)' : 'rgba(153,132,216,.12)',
-              border: `.5px solid ${statusCls === 'ok' ? 'rgba(63,203,127,.28)' : statusCls === 'warn' ? 'rgba(255,171,0,.3)' : C.rb}`,
-              color: statusCls === 'ok' ? C.g : statusCls === 'warn' ? C.o : C.red,
-              boxShadow: `0 0 0 2px ${statusCls === 'ok' ? 'rgba(63,203,127,.06)' : statusCls === 'warn' ? 'rgba(255,171,0,.06)' : 'rgba(153,132,216,.08)'}`,
-            }}>
-              <div style={{ width: 5, height: 5, borderRadius: '50%', background: 'currentColor', animation: statusCls !== 'ok' ? 'pulse 1.5s infinite' : 'none' }} />
-              {statusLabel}
-            </div>
-            <div style={{ fontSize: 11, color: C.td, lineHeight: 1.55, fontWeight: 300, fontStyle: 'italic' }}>{statusNote}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Radar */}
-      <div style={{ padding: '10px 20px 8px', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <BehavioralRadar sizing={mSizing} risk={mRisk} reentry={mReentry} drawdown={mDrawdown} discipline={mDiscipline} />
-      </div>
-
-      {/* Fenêtre de session */}
-      {rules && (
-        <div style={{ padding: '8px 20px 8px', flexShrink: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: 12, color: C.td }}>Fenêtre</span>
-          <span style={{ fontSize: 11, color: C.tm, fontFamily: SANS }}>{rules.session_start.slice(0,5)}–{rules.session_end.slice(0,5)}</span>
-        </div>
-      )}
-
-      {/* Séparateur fin (pas pleine largeur) avant les Alertes */}
-      <div style={{ height: '.5px', background: C.b, width: '72%', margin: '2px auto 0', flexShrink: 0 }} />
-
-      {/* Alertes — heatmap + feed (flex:1 pour remplir l'espace) */}
-      <div data-tour="alerts" style={{ padding: '14px 20px', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <span style={{ fontSize: 10, letterSpacing: 2, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Alertes</span>
-          {alerts.length > 0 && (
-            <span style={{ fontSize: 9, fontFamily: SANS, padding: '2px 9px', background: C.rd, border: `.5px solid ${C.rb}`, borderRadius: 99, color: C.red, animation: 'pulse 2s infinite' }}>
-              {alerts.length}
-            </span>
-          )}
-        </div>
-        {alerts.length > 0 && (() => {
-          // Plus de tuiles : un feed unique. Les alertes sont regroupées par type —
-          // une alerte déjà présente qui se re-déclenche ne crée pas une nouvelle
-          // ligne : l'existante remonte en haut (heure mise à jour) avec un badge
-          // ×N indiquant le nombre de répétitions.
-          const grouped = (() => {
-            const map = new Map<string, { type: string; level: number; message: string; created_at: any; count: number; detail: any }>()
-            for (const a of alerts) {
-              const type = a.type ?? ''
-              const at = (a as any).created_at ?? null
-              const existing = map.get(type)
-              if (!existing) {
-                map.set(type, { type, level: a.level ?? 1, message: a.message, created_at: at, count: 1, detail: (a as any).detail ?? null })
-              } else {
-                existing.count += 1
-                existing.level = Math.max(existing.level, a.level ?? 1)
-                if (at && (!existing.created_at || new Date(at).getTime() > new Date(existing.created_at).getTime())) {
-                  existing.created_at = at
-                  existing.message = a.message
-                  existing.detail = (a as any).detail ?? null
-                }
-              }
-            }
-            return [...map.values()].sort((x, y) => {
-              const tx = x.created_at ? new Date(x.created_at).getTime() : 0
-              const ty = y.created_at ? new Date(y.created_at).getTime() : 0
-              return ty - tx
-            })
-          })()
-
-          return (
-            <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 4, flex: 1, overflowY: 'auto', minHeight: 0 }}>
-              {grouped.map(a => {
-                const lvl = a.level ?? 1
-                const aCol = lvl >= 3 ? '#ef6f5e' : lvl >= 2 ? C.red : C.o
-                return (
-                  <div key={a.type} style={{ padding: '8px 10px', borderRadius: 6, background: `${aCol}1a`, borderLeft: `3px solid ${aCol}`, flexShrink: 0, transition: 'all .3s' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                        <span style={{ fontSize: 10, color: aCol, fontFamily: SANS, fontWeight: 600, letterSpacing: .3 }}>L{lvl} · {alertLabel(a.type)}</span>
-                        {a.count > 1 && (
-                          <span style={{ fontSize: 9, fontFamily: SANS, fontWeight: 600, color: aCol, background: `${aCol}1e`, border: `.5px solid ${aCol}55`, borderRadius: 99, padding: '1px 6px', lineHeight: 1.3, flexShrink: 0 }}>×{a.count}</span>
-                        )}
-                      </span>
-                      {a.created_at && <span style={{ fontSize: 9.5, color: C.te, fontFamily: SANS, flexShrink: 0 }}>{fmtTime(a.created_at)}</span>}
-                    </div>
-                    <div style={{ fontSize: 12.5, color: C.tm, fontWeight: 300, lineHeight: 1.35 }}>{a.message}</div>
-                    {alertTechnical(a.type, a.detail) && (
-                      <div style={{ fontSize: 11.5, color: C.td, fontWeight: 300, lineHeight: 1.4, marginTop: 5, paddingTop: 5, borderTop: `.5px solid ${aCol}22` }}>
-                        {alertTechnical(a.type, a.detail)}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )
-        })()}
-
-      </div>
-    </div>
-  )
-}
-
 // ── Données de challenge prop firm (objectif, marges, jours) ─────────────────────
 // Affichées directement sur la courbe « Solde du compte » (repères) + mini-bandeau,
 // plus de bloc déroulant dédié. Les jalons/marges partent aussi en push (engine.ts).
@@ -832,270 +658,6 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
   )
 }
 
-// ── SessionPanel ───────────────────────────────────────────────────────────────
-function SessionPanel({ trades, alerts, stats, financialPnl, yesterdayStats, yesterdayTrend, rules, connected, challenge, challengeTrades }: {
-  trades: TradeRow[]; alerts: AlertRow[]; stats: SessionStats; financialPnl: number
-  yesterdayStats: { score: number; pnl: number; alerts: number } | null
-  yesterdayTrend: number | null; rules: TradingRules | null; connected?: boolean
-  challenge?: ChallengeData | null
-  challengeTrades?: TradeRow[] | null
-}) {
-  const C = useContext(ThemeCtx)
-  const [expandedTrade, setExpandedTrade] = useState<string | null>(null)
-  const [dailyNote] = useState(() => randomNote())
-  // Message du jour = petit pop-up fermable, une fois par jour (mémorisé localement).
-  const [showNote, setShowNote] = useState(false)
-  useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    if (localStorage.getItem('caldra_note_dismissed') !== today) setShowNote(true)
-  }, [])
-  const dismissNote = () => {
-    localStorage.setItem('caldra_note_dismissed', new Date().toISOString().slice(0, 10))
-    setShowNote(false)
-  }
-  const score = computeScore(alerts)
-  const streak = consecutiveLosses(trades)
-  const sortedTrades = [...trades].sort((a, b) => new Date(b.entry_time).getTime() - new Date(a.entry_time).getTime())
-  // Drawdown = couche FINANCIÈRE (scopée au challenge), donc basé sur financialPnl.
-  const drawdownPct = rules
-    ? Math.min(100, Math.round(Math.abs(Math.min(0, financialPnl)) / ((rules.max_daily_drawdown_pct / 100) * (rules.account_size || 10000)) * 100))
-    : 0
-  // Vue prop firm active uniquement si le flag est vrai (fallback legacy = firme configurée).
-  const propActiveSaved = (rules as any)?.prop_firm_active ?? !!(rules as any)?.prop_firm
-  const propFirmId = (propActiveSaved && (rules as any)?.prop_firm) ? ((rules as any).prop_firm as string) : null
-  const propFirm = propFirmId ? PROPFIRM_PRESETS.find(p => p.id === propFirmId) : null
-  const accountSize = rules?.account_size || 10000
-  // Ambiance prop firm : pas de contour coloré, seulement le filet lumineux du haut.
-  const ambBd = C.b
-  const ambLn = propFirm ? 'rgba(153,132,216,.9)' : C.b3
-
-  // En mode prop firm, la courbe « Solde du compte » suit TOUT le challenge (depuis son
-  // démarrage), pas seulement le jour : le solde se reporte d'un jour à l'autre au lieu
-  // de repartir au capital chaque matin. Multi-jours = axe en dates dès que ≥ 2 jours.
-  // IMPORTANT : en challenge, on utilise challengeTrades MÊME VIDE (challenge fraîchement
-  // (re)démarré → courbe vide au capital), sinon on retomberait sur les trades du jour et
-  // la courbe semblerait « ne pas se réinitialiser ».
-  const curveTrades = (challenge && challengeTrades) ? challengeTrades : trades
-  const challengeMultiDay = !!(challenge && challengeTrades) && new Set(
-    challengeTrades.filter(t => t.pnl != null && t.entry_time).map(t => t.entry_time.slice(0, 10))
-  ).size > 1
-
-  return (
-    <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', height: '100%' }}>
-
-      {/* Bandeau KPI — command deck : P&L vedette + 4 métriques compactes, pleine largeur */}
-      <div className="kpi-hero" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr 1fr 1fr', gap: 10, flexShrink: 0 }}>
-
-        {/* P&L — carte vedette */}
-        <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '15px 18px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
-          <div style={{ fontSize: 9, letterSpacing: 2, color: C.te, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 7 }}>P&L {propFirm ? 'du compte' : 'de session'}</div>
-          <div style={{ fontSize: 30, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, lineHeight: 1, color: C.tx, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(financialPnl)}</div>
-          {yesterdayStats && (
-            <div style={{ marginTop: 11, display: 'flex', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' as const }}>
-              <span style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: 1, textTransform: 'uppercase' as const }}>J−1</span>
-              <span style={{ fontSize: 12, fontFamily: MONO, color: C.pnl, fontVariantNumeric: 'tabular-nums' }}>{fmtEur(yesterdayStats.pnl)}</span>
-              <span style={{ fontSize: 10.5, fontFamily: MONO, color: scoreColor(yesterdayStats.score, C) }}>{yesterdayStats.score} pts</span>
-            </div>
-          )}
-        </div>
-
-        {/* 4 métriques compactes */}
-        {([
-          { k: 'Win rate', v: stats.total_trades > 0 ? `${Math.round(stats.wins / stats.total_trades * 100)}%` : '—', sub: stats.total_trades > 0 ? `${stats.wins}W ${stats.losses}L` : '' },
-          { k: 'Trades', v: String(stats.total_trades), sub: `/ ${rules?.max_trades_per_session ?? '?'}` },
-          { k: 'Drawdown', v: `${drawdownPct}%`, warn: drawdownPct > 80 },
-          { k: 'Consécutives', v: String(streak), warn: streak >= 2 },
-        ] as { k: string; v: string; sub?: string; warn?: boolean }[]).map(({ k, v, sub, warn }) => (
-          <div key={k} style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '15px 16px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
-            <div style={{ fontSize: 8.5, color: C.te, fontFamily: SANS, letterSpacing: 1, textTransform: 'uppercase' as const, marginBottom: 12 }}>{k}</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
-              <span style={{ fontSize: 22, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, color: warn ? C.o : C.tx, fontVariantNumeric: 'tabular-nums' }}>{v}</span>
-              {sub && <span style={{ fontSize: 10, color: C.te, fontFamily: MONO }}>{sub}</span>}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Carte graphique — pleine largeur */}
-      <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '16px 18px', display: 'flex', flexDirection: 'column', minWidth: 0, position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
-          <div data-tour="sessionline">
-            <div style={{ fontSize: 9, color: C.te, letterSpacing: 2, marginBottom: 5, textTransform: 'uppercase' as const, fontFamily: SANS }}>Ligne de session</div>
-            <div style={{ border: `.5px solid ${C.b}`, borderRadius: 2, height: 44, overflow: 'hidden', flexShrink: 0 }}>
-              <SessionLine alerts={alerts} score={score} pnl={stats.total_pnl} />
-            </div>
-          </div>
-          <div style={{ borderTop: `.5px solid ${C.b}`, margin: '10px 0' }} />
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 5, minHeight: 18 }}>
-            <span style={{ fontSize: 9, color: C.te, letterSpacing: 2, textTransform: 'uppercase' as const, fontFamily: SANS }}>{propFirm ? 'Solde du compte' : 'Courbe P&L'}</span>
-            {challenge && <ChallengeBadge data={challenge} />}
-          </div>
-          <div style={{ flex: 1, minHeight: 120 }}>
-            <PnlChart trades={curveTrades} drawdownAmt={rules ? (rules.max_daily_drawdown_pct / 100) * (rules.account_size || 10000) : undefined} baseline={propFirm ? accountSize : undefined} multiDay={challengeMultiDay} />
-          </div>
-        </div>
-
-      {/* Session tape — timeline */}
-      <div style={{ background: C.sf, border: `.5px solid ${ambBd}`, borderRadius: 16, padding: '16px 20px', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${ambLn} 40%, transparent)` }} />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, marginBottom: 12 }}>
-          <span style={{ fontSize: 9, letterSpacing: 2, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Session tape</span>
-          {trades.length > 0 && <span style={{ fontSize: 9, fontFamily: SANS, color: C.te }}>{trades.length} trade{trades.length > 1 ? 's' : ''}</span>}
-        </div>
-        <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
-          {sortedTrades.length === 0 ? (
-            <div style={{ fontSize: 12, color: C.te, fontStyle: 'italic', fontWeight: 300, padding: '10px 0' }}>
-              {connected
-                ? "Aucun trade aujourd'hui pour l'instant."
-                : "Aucun trade aujourd'hui — connectez votre plateforme via l'onglet Intégrations."}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-              {sortedTrades.map((t, i) => {
-                const tradeAlerts = alerts.filter(a =>
-                  a.trade_id ? a.trade_id === t.id
-                  : a.created_at && t.entry_time && Math.abs(new Date(a.created_at).getTime() - new Date(t.entry_time).getTime()) < 90000
-                )
-                const topAlert = tradeAlerts.sort((a, b) => (b.level ?? b.severity ?? 1) - (a.level ?? a.severity ?? 1))[0]
-                const lvl = topAlert ? (topAlert.level ?? topAlert.severity ?? 1) : 0
-                const LVL_STYLE: Record<number, { bg: string; border: string; dot: string }> = {
-                  1: { bg: 'rgba(245,166,35,.05)', border: 'rgba(245,166,35,.3)', dot: '#f5a623' },
-                  2: { bg: C.rd, border: `${C.red}70`, dot: C.red },
-                  3: { bg: 'rgba(239,111,94,.08)', border: 'rgba(239,111,94,.45)', dot: '#ef6f5e' },
-                }
-                const ls = lvl > 0 ? LVL_STYLE[lvl] : null
-                const dotColor = ls ? ls.dot : 'rgba(255,255,255,.16)'
-                const isOpen = t.status === 'open' || t.exit_price == null
-                const tradeKey = String(t.id ?? i)
-                const isExpanded = expandedTrade === tradeKey
-
-                return (
-                  <div key={tradeKey}>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                      {/* Time + connector line */}
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0, width: 44 }}>
-                        <span style={{ fontSize: 11, color: C.te, fontFamily: SANS, paddingTop: 8, lineHeight: 1 }}>
-                          {fmtTime(t.entry_time)}
-                        </span>
-                        {i < sortedTrades.length - 1 && (
-                          <div style={{ width: 1, height: 18, background: `linear-gradient(to bottom, ${C.b2}, transparent)`, margin: '3px auto 0' }} />
-                        )}
-                      </div>
-                      {/* Timeline dot */}
-                      <div style={{
-                        width: 8, height: 8, borderRadius: '50%', marginTop: 8, flexShrink: 0,
-                        background: dotColor,
-                        boxShadow: 'none',
-                        border: ls ? `1px solid ${ls.border}` : '1px solid rgba(255,255,255,.1)',
-                      }} />
-                      {/* Trade content */}
-                      <div
-                        onClick={() => setExpandedTrade(isExpanded ? null : tradeKey)}
-                        style={{
-                          flex: 1, padding: '4px 8px 4px 0', cursor: 'pointer',
-                          display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center',
-                          borderRadius: 6, background: isExpanded ? 'rgba(255,255,255,.03)' : 'transparent',
-                          transition: 'background .12s',
-                        }}
-                      >
-                        {/* Left: empty spacer */}
-                        <div />
-                        {/* Center: symbol + direction + badges */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'center', flexWrap: 'nowrap' as const }}>
-                          <span style={{ fontSize: 13, color: C.tm, fontWeight: 500 }}>{t.symbol}</span>
-                          <span style={{ fontSize: 10.5, color: C.td, flexShrink: 0 }}>
-                            {t.direction === 'long' ? '▲' : '▼'} ×{t.size}
-                          </span>
-                          {isOpen && (
-                            <span style={{ fontSize: 8, padding: '1px 5px', background: 'rgba(255,171,0,.08)', border: '.5px solid rgba(255,171,0,.22)', color: C.o, borderRadius: 99, fontFamily: SANS, flexShrink: 0 }}>
-                              live
-                            </span>
-                          )}
-                          {ls && (
-                            <span style={{ fontSize: 8, padding: '1px 5px', fontFamily: SANS, background: ls.bg, border: `.5px solid ${ls.border}`, color: ls.dot, borderRadius: 99, flexShrink: 0 }}>
-                              L{lvl}
-                            </span>
-                          )}
-                        </div>
-                        {/* Right: PnL */}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                          <span style={{ fontSize: 12.5, fontFamily: MONO, color: C.tx, whiteSpace: 'nowrap' as const, fontVariantNumeric: 'tabular-nums' }}>
-                            {isOpen ? '—' : fmtEur(t.pnl ?? 0)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    {isExpanded && (
-                      <div style={{
-                        marginLeft: 60, marginBottom: 6,
-                        background: 'rgba(255,255,255,.04)', border: '.5px solid rgba(255,255,255,.07)',
-                        borderRadius: 7, padding: '8px 12px',
-                        display: 'flex', gap: 18, flexWrap: 'wrap' as const, animation: 'fadeIn .15s',
-                      }}>
-                        {(() => {
-                          const pts = t.entry_price && t.exit_price
-                            ? (t.direction === 'long' ? t.exit_price - t.entry_price : t.entry_price - t.exit_price)
-                            : null
-                          const fields: { label: string; val: string }[] = [
-                            { label: 'Entrée', val: t.entry_price != null ? String(t.entry_price) : '—' },
-                            { label: 'Sortie', val: t.exit_price != null ? String(t.exit_price) : '—' },
-                            { label: 'Durée', val: fmtDuration(t.entry_time, t.exit_time) },
-                            { label: 'Taille', val: `${t.size} lot` },
-                          ]
-                          if (pts !== null) fields.push({ label: 'Pts / pips', val: `${pts >= 0 ? '+' : ''}${pts.toFixed(2)}` })
-                          return fields
-                        })().map(({ label, val }) => (
-                          <div key={label}>
-                            <div style={{ fontSize: 9.5, color: C.te, fontFamily: SANS, marginBottom: 1 }}>{label}</div>
-                            <div style={{ fontSize: 11, color: C.tm, fontFamily: SANS }}>{val}</div>
-                          </div>
-                        ))}
-                        {tradeAlerts.slice(0, 2).map((a, ai) => (
-                          <div key={ai}>
-                            <div style={{ fontSize: 9.5, color: C.te, fontFamily: SANS, marginBottom: 1 }}>Alerte</div>
-                            <div style={{ fontSize: 10.5, fontFamily: SANS, color: (a.level ?? 1) >= 3 ? '#ef6f5e' : (a.level ?? 1) >= 2 ? C.red : C.o }}>
-                              L{a.level ?? 1} — {alertLabel(a.type)}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Message du jour — pop-up discret, fermable (× ou clic ailleurs disparaît au prochain jour) */}
-      {showNote && (
-        <div style={{
-          position: 'fixed', bottom: 20, right: 20, zIndex: 300, maxWidth: 320,
-          background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 16,
-          padding: '14px 16px', boxShadow: '0 12px 40px rgba(0,0,0,.45)',
-          animation: 'fadeUp .35s ease',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 9, letterSpacing: 2, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>Message du jour</span>
-            <button onClick={dismissNote} aria-label="Fermer" style={{
-              background: 'transparent', border: 'none', color: C.te, cursor: 'pointer',
-              fontSize: 16, lineHeight: 1, padding: 0, marginLeft: 12, fontFamily: SANS,
-            }}
-              onMouseEnter={e => { e.currentTarget.style.color = C.tm }}
-              onMouseLeave={e => { e.currentTarget.style.color = C.te }}
-            >×</button>
-          </div>
-          <div style={{ fontSize: 13, color: C.tm, fontWeight: 300, fontStyle: 'italic', lineHeight: 1.5 }}>{dailyNote}</div>
-        </div>
-      )}
-
-    </div>
-  )
-}
-
 // ── PropFirmChip — pastille « Compte prop firm · depuis <date> » (mode actif) ────
 // `start` (prop_firm_started_at) n'est renseigné QUE quand le mode est actif → sa
 // présence suffit à savoir qu'on est en mode prop firm.
@@ -1159,7 +721,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           {inProp && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-          <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Calendrier des sessions</div>
+          <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Calendrier des sessions</div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           {[['rgba(63,203,127,.7)', '≥ 70'], ['rgba(255,171,0,.7)', '40–69'], ['rgba(255,90,61,.7)', '< 40']].map(([bg, lbl]) => (
@@ -1598,7 +1160,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
       {/* Header */}
       <div style={{ padding: '18px 24px 16px', borderBottom: `.5px solid ${ambBd}`, flexShrink: 0 }}>
         {inProp && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Analytics</div>
+        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Analytics</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>{sessions.length > 0 ? `${inProp ? 'Compte prop firm — ' : ''}Données sur les ${sessions.length} dernières sessions` : inProp ? 'Compte prop firm tout juste démarré — les métriques repartent de zéro' : 'Aucune session encore — tes métriques se rempliront au fil de tes trades'}</div>
       </div>
 
@@ -1876,7 +1438,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Rapports PDF</div>
+        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Rapports PDF</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Score, PnL, alertes comportementales, journal des trades — généré à la demande.</div>
       </div>
     <div style={{ padding: 26, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', flex: 1 }}>
@@ -2190,7 +1752,7 @@ namespace CaldraBot
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
         {propFirmStart && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Intégrations</div>
+        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Intégrations</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Connectez vos plateformes de trading — les trades seront analysés automatiquement.</div>
       </div>
     <div style={{ padding: 26, overflowY: 'auto', flex: 1 }}>
@@ -2705,7 +2267,7 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
       )}
       {/* Header */}
       <div style={{ padding: '18px 28px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Règles de session</div>
+        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Règles de session</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Ces seuils définissent quand Caldra déclenche une alerte. Modifiables à tout moment.</div>
       </div>
     <div style={{ padding: '22px 28px', overflowY: 'auto', flex: 1 }}>
@@ -3191,7 +2753,7 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
-            <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Billing</div>
+            <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Billing</div>
           <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Plan actuel : <span style={{ color: C.tm, fontWeight: 500, textTransform: 'capitalize' }}>{plan}</span></div>
         </div>
         {isPaid && (
@@ -3345,7 +2907,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Profil</div>
+        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Profil</div>
         <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Gère tes informations, ta sécurité et ton compte.</div>
       </div>
     <div style={{ padding: 26, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 600 }}>
@@ -3526,7 +3088,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
       {/* Header */}
       <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div>
-          <div style={{ fontSize: 19, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.3, color: C.tx }}>Aide &amp; support</div>
+          <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Aide &amp; support</div>
           <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Une question, un bug, une suggestion : on répond sous 24h.</div>
         </div>
         {onReplayGuide && (
@@ -3650,6 +3212,449 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
   )
 }
 
+// ── Refonte 2026-12 : icônes, styles du shell et écran Session live ─────────────
+// Shell façon site public : barre latérale fine, en-tête discret, contenu aéré.
+// Les styles vivent dans des classes (survol, responsive) générées depuis la palette.
+const ICON_PATHS: Record<string, string> = {
+  session: 'M3 12h4l3-7 4 14 3-7h4',
+  calendrier: 'M4 6.5h16V20H4zM4 10.5h16M8.5 3.5v5M15.5 3.5v5',
+  analytics: 'M4 19.5h16M7 16v-5M12 16V6.5M17 16v-8',
+  rapports: 'M6.5 3.5h8l4 4v13h-12zM14 3.5v4.5h4.5M9.5 12.5h6M9.5 16h4',
+  integrations: 'M9 3.5v4M15 3.5v4M6.5 7.5h11v4a5.5 5.5 0 0 1-11 0zM12 17v3.5',
+  regles: 'M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 5v4M9 10v4M17 15v4',
+  billing: 'M3.5 6h17v12h-17zM3.5 10h17M7 14.5h4',
+  profil: 'M12 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5zM4.5 20a7.5 7.5 0 0 1 15 0',
+  aide: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM9.6 9.4a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.9.8-.9 1.4v.6M12 16.6v.1',
+  logout: 'M14.5 4h4.5v16h-4.5M10 8l-4 4 4 4M6.5 12H16',
+  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+  bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
+  download: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+}
+function Ico({ name, size = 16 }: { name: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICON_PATHS[name] ?? ''} />
+    </svg>
+  )
+}
+
+const DANGER = '#ef6f5e'
+
+function shellCss(C: Palette) {
+  return `
+  .cd-app{display:grid;grid-template-columns:240px minmax(0,1fr);height:100vh;background:${C.bg};color:${C.tx};font-family:${SANS};letter-spacing:-.011em;-webkit-font-smoothing:antialiased}
+  .cd-rail{display:flex;flex-direction:column;border-right:1px solid ${C.b};padding:20px 14px 14px;min-height:0;overflow-y:auto}
+  .cd-logo{display:flex;align-items:baseline;gap:9px;padding:2px 10px 22px}
+  .cd-logo b{font-size:13px;letter-spacing:8px;font-weight:600;color:${C.tx}}
+  .cd-logo span{font-size:7px;letter-spacing:3px;color:${C.red};font-weight:600}
+  .cd-status{display:flex;align-items:center;gap:10px;margin:0 2px 8px;padding:11px 12px;border:1px solid ${C.b};border-radius:12px;background:${C.sf};font-size:12.5px;color:${C.tm}}
+  .cd-status small{display:block;font-size:11px;color:${C.te};margin-top:1px}
+  .cd-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+  .cd-dot.live{background:${C.g};box-shadow:0 0 0 3px ${C.g}22;animation:pulse 2.4s infinite}
+  .cd-grp{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:${C.te};padding:18px 10px 7px}
+  .cd-nav{display:flex;align-items:center;gap:11px;width:100%;padding:8px 10px;border-radius:9px;font-size:13.5px;color:${C.td};background:none;border:0;cursor:pointer;text-align:left;font-family:inherit;letter-spacing:inherit;position:relative;transition:color .15s,background .15s}
+  .cd-nav:hover{color:${C.tx};background:${C.b}}
+  .cd-nav.on{color:${C.tx};background:${C.sf2};box-shadow:inset 0 0 0 1px ${C.b}}
+  .cd-nav.on::before{content:'';position:absolute;left:-14px;top:9px;bottom:9px;width:2px;border-radius:0 2px 2px 0;background:${C.red}}
+  .cd-nav .cd-badge{margin-left:auto;font-size:10.5px;padding:1px 7px;border-radius:99px;background:${C.rd};color:${C.red};border:1px solid ${C.rb}}
+  .cd-foot{margin-top:auto;padding-top:16px;display:flex;flex-direction:column;gap:6px}
+  .cd-tool{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border-radius:9px;font-size:12.5px;color:${C.td};background:none;border:0;cursor:pointer;font-family:inherit;text-align:left}
+  .cd-tool:hover{color:${C.tx};background:${C.b}}
+  .cd-tool.hot{color:${C.red}}
+  .cd-user{display:flex;align-items:center;gap:10px;padding:10px;margin-top:6px;border:1px solid ${C.b};border-radius:12px;background:${C.sf}}
+  .cd-av{width:32px;height:32px;border-radius:50%;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex-shrink:0;color:${C.tx}}
+  .cd-user-t{min-width:0;flex:1}
+  .cd-user-t div{font-size:12.5px;color:${C.tx};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cd-user-t small{font-size:11px;color:${C.te}}
+  .cd-icbtn{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:${C.td};background:none;border:0;cursor:pointer;flex-shrink:0}
+  .cd-icbtn:hover{color:${C.tx};background:${C.b}}
+  .cd-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .cd-head{height:56px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 28px;border-bottom:1px solid ${C.b}}
+  .cd-crumb{font-size:13px;color:${C.te};display:flex;align-items:center;gap:8px}
+  .cd-crumb b{color:${C.tx};font-weight:500}
+  .cd-head-r{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .cd-pill{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:12px;border:1px solid ${C.b2};color:${C.td};white-space:nowrap}
+  .cd-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+  .cd-mtop,.cd-mnav{display:none}
+  @media(max-width:900px){
+    .cd-app{grid-template-columns:1fr;height:auto;min-height:100dvh}
+    .cd-rail,.cd-head{display:none}
+    .cd-mtop{display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;position:sticky;top:0;z-index:60;background:${C.bg};border-bottom:1px solid ${C.b}}
+    .cd-mnav{display:flex;gap:4px;overflow-x:auto;padding:8px 12px;position:sticky;top:52px;z-index:59;background:${C.bg};border-bottom:1px solid ${C.b};-webkit-overflow-scrolling:touch}
+    .cd-mnav .cd-nav{width:auto;white-space:nowrap;padding:7px 12px;font-size:13px}
+    .cd-mnav .cd-nav.on::before{display:none}
+    .cd-body{overflow:visible}
+  }
+
+  /* ── Session live ── */
+  .sl{width:100%;max-width:1440px;margin:0 auto;padding:28px 28px 40px;display:flex;flex-direction:column;gap:14px}
+  .sl-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+  .sl-top h1{font-size:26px;font-weight:500;letter-spacing:-.025em;line-height:1.15;color:${C.tx}}
+  .sl-top p{font-size:14px;color:${C.td};margin-top:6px;max-width:640px;line-height:1.5}
+  .sl-top-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .sl-card{background:${C.sf};border:1px solid ${C.b};border-radius:16px;padding:20px;min-width:0;position:relative}
+  .sl-ct{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;min-height:22px}
+  .sl-ct h2{font-size:13.5px;font-weight:500;color:${C.tx};letter-spacing:-.01em}
+  .sl-ct span{font-size:12px;color:${C.te}}
+  .sl-hero{display:grid;grid-template-columns:minmax(280px,1.05fr) minmax(240px,1fr) minmax(300px,1.25fr);gap:14px}
+  .sl-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr);gap:14px;align-items:stretch}
+  .sl-score{display:flex;align-items:center;gap:22px}
+  .sl-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:500;border:1px solid}
+  .sl-chip i{width:6px;height:6px;border-radius:50%;background:currentColor}
+  .sl-note{font-size:13px;color:${C.td};line-height:1.55;margin-top:10px}
+  .sl-k{font-size:12px;color:${C.te};margin-bottom:8px}
+  .sl-big{font-size:44px;font-weight:500;letter-spacing:-.035em;line-height:1;font-variant-numeric:tabular-nums;color:${C.pnl}}
+  .sl-sub{display:flex;gap:18px;margin-top:18px;padding-top:16px;border-top:1px solid ${C.b};flex-wrap:wrap}
+  .sl-sub div{min-width:62px}
+  .sl-sub b{display:block;font-size:17px;font-weight:500;font-variant-numeric:tabular-nums;color:${C.tx};letter-spacing:-.02em}
+  .sl-sub small{font-size:11.5px;color:${C.te}}
+  .sl-guard{margin-bottom:15px}
+  .sl-guard:last-child{margin-bottom:0}
+  .sl-guard-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:7px;font-size:12.5px}
+  .sl-guard-h span{color:${C.td}}
+  .sl-guard-h b{font-weight:500;font-variant-numeric:tabular-nums}
+  .sl-track{height:6px;border-radius:99px;background:${C.b};overflow:hidden}
+  .sl-fill{height:100%;border-radius:99px;transition:width .5s cubic-bezier(.2,.8,.2,1),background .3s}
+  .sl-strip{height:44px;border-radius:10px;overflow:hidden;border:1px solid ${C.b};margin-bottom:16px}
+  .sl-chart{height:180px}
+  .sl-feed{display:flex;flex-direction:column;gap:8px;max-height:392px;overflow-y:auto;margin:0 -4px;padding:0 4px}
+  .sl-al{padding:12px 14px;border-radius:12px;border:1px solid ${C.b};background:${C.bg};animation:fadeUp .25s ease}
+  .sl-al-h{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+  .sl-al-h b{font-size:12.5px;font-weight:500}
+  .sl-al-h time{margin-left:auto;font-size:11.5px;color:${C.te};font-variant-numeric:tabular-nums}
+  .sl-al p{font-size:13px;color:${C.tm};line-height:1.45}
+  .sl-al em{display:block;font-style:normal;font-size:12px;color:${C.td};line-height:1.45;margin-top:7px;padding-top:7px;border-top:1px solid ${C.b}}
+  .sl-lvl{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:5px;border:1px solid}
+  .sl-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:36px 16px;color:${C.td};font-size:13px;line-height:1.5}
+  .sl-empty .ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid ${C.b2};color:${C.tm}}
+  .sl-tr{display:grid;grid-template-columns:52px minmax(90px,1.2fr) 70px 70px minmax(70px,.8fr) 44px;align-items:center;gap:10px;padding:11px 8px;border-radius:10px;cursor:pointer;font-size:13px;font-variant-numeric:tabular-nums}
+  .sl-tr:hover{background:${C.b}}
+  .sl-tr.hd{cursor:default;font-size:11.5px;color:${C.te};padding-top:0;padding-bottom:8px;border-bottom:1px solid ${C.b};border-radius:0;margin-bottom:4px}
+  .sl-tr.hd:hover{background:none}
+  .sl-tr .r{text-align:right}
+  .sl-tr .m{color:${C.td}}
+  .sl-dir{font-size:11px;padding:2px 7px;border-radius:5px;border:1px solid ${C.b2};color:${C.td};margin-left:7px}
+  .sl-det{display:flex;gap:22px;flex-wrap:wrap;margin:2px 8px 8px 62px;padding:12px 14px;border-radius:10px;background:${C.bg};border:1px solid ${C.b};animation:fadeIn .15s}
+  .sl-det small{display:block;font-size:11px;color:${C.te};margin-bottom:2px}
+  .sl-det span{font-size:12.5px;color:${C.tm};font-variant-numeric:tabular-nums}
+  .sl-radar{display:flex;flex-direction:column;align-items:center}
+  .sl-mini{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;margin-top:10px}
+  .sl-mini div{text-align:center;padding:8px 4px;border-radius:10px;background:${C.bg};border:1px solid ${C.b}}
+  .sl-mini b{display:block;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+  .sl-mini small{font-size:10.5px;color:${C.te}}
+  .sl-toast{position:fixed;bottom:22px;right:22px;z-index:300;max-width:340px;background:${C.sf2};border:1px solid ${C.b2};border-radius:16px;padding:16px 18px;animation:fadeUp .35s ease}
+  @media(max-width:1180px){.sl-hero{grid-template-columns:1fr 1fr}.sl-hero>:last-child{grid-column:1/-1}}
+  @media(max-width:900px){
+    .sl{padding:18px 14px 32px}
+    .sl-toast{left:14px;right:14px;bottom:14px;max-width:none}
+    .sl-hero,.sl-grid{grid-template-columns:1fr}
+    .sl-big{font-size:38px}
+    .sl-tr{grid-template-columns:44px minmax(80px,1fr) 64px minmax(60px,.8fr) 36px}
+    .sl-tr .hide-m{display:none}
+    .sl-det{margin-left:8px}
+  }
+  `
+}
+
+// ── ScoreDial — score comportemental, grand anneau gradué ────────────────────────
+function scoreTone(score: number, C: Palette) { return score >= 70 ? C.g : score >= 40 ? C.o : DANGER }
+function ScoreDial({ score, size = 148 }: { score: number; size?: number }) {
+  const C = useContext(ThemeCtx)
+  const col = scoreTone(score, C)
+  const r = size / 2 - 10
+  const circ = 2 * Math.PI * r
+  const ticks = Array.from({ length: 40 }, (_, i) => i)
+  return (
+    <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Score comportemental ${score} sur 100`}>
+        {ticks.map(i => {
+          const a = (i / 40) * 2 * Math.PI - Math.PI / 2
+          const r1 = size / 2 - 1, r2 = size / 2 - 4
+          const on = i / 40 < score / 100
+          const f = (v: number) => Math.round(v * 100) / 100
+          return <line key={i} x1={f(size / 2 + r1 * Math.cos(a))} y1={f(size / 2 + r1 * Math.sin(a))} x2={f(size / 2 + r2 * Math.cos(a))} y2={f(size / 2 + r2 * Math.sin(a))}
+            stroke={on ? col : C.b2} strokeWidth={1.2} strokeLinecap="round" style={{ transition: 'stroke .5s' }} />
+        })}
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={C.b} strokeWidth={7} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={col} strokeWidth={7} strokeLinecap="round"
+          strokeDasharray={circ} strokeDashoffset={circ * (1 - score / 100)}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .5s' }} />
+      </svg>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+        <span style={{ fontSize: size * 0.3, fontWeight: 500, letterSpacing: '-.04em', lineHeight: 1, color: C.tx, fontVariantNumeric: 'tabular-nums' }}>{score}</span>
+        <span style={{ fontSize: 11.5, color: C.te, marginTop: 5 }}>sur 100</span>
+      </div>
+    </div>
+  )
+}
+
+// Regroupe les alertes par type : une alerte qui se re-déclenche remonte en haut avec ×N.
+function groupAlerts(alerts: AlertRow[]) {
+  const map = new Map<string, { type: string; level: number; message: string; created_at: any; count: number; detail: any }>()
+  for (const a of alerts) {
+    const type = a.type ?? ''
+    const at = (a as any).created_at ?? null
+    const ex = map.get(type)
+    if (!ex) {
+      map.set(type, { type, level: a.level ?? 1, message: a.message, created_at: at, count: 1, detail: (a as any).detail ?? null })
+    } else {
+      ex.count += 1
+      ex.level = Math.max(ex.level, a.level ?? 1)
+      if (at && (!ex.created_at || new Date(at).getTime() > new Date(ex.created_at).getTime())) {
+        ex.created_at = at; ex.message = a.message; ex.detail = (a as any).detail ?? null
+      }
+    }
+  }
+  return [...map.values()].sort((x, y) => (y.created_at ? new Date(y.created_at).getTime() : 0) - (x.created_at ? new Date(x.created_at).getTime() : 0))
+}
+
+function levelColor(lvl: number, C: Palette) { return lvl >= 3 ? DANGER : lvl >= 2 ? C.red : C.o }
+
+// ── SessionLive — écran principal ─────────────────────────────────────────────────
+function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rules, connected, challenge, challengeTrades }: {
+  trades: TradeRow[]; alerts: AlertRow[]; stats: SessionStats; financialPnl: number
+  yesterdayStats: { score: number; pnl: number; alerts: number } | null
+  rules: TradingRules | null; connected?: boolean
+  challenge?: ChallengeData | null
+  challengeTrades?: TradeRow[] | null
+}) {
+  const C = useContext(ThemeCtx)
+  const [expandedTrade, setExpandedTrade] = useState<string | null>(null)
+  const [dailyNote] = useState(() => randomNote())
+  const [showNote, setShowNote] = useState(false)
+  useEffect(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    if (localStorage.getItem('caldra_note_dismissed') !== today) setShowNote(true)
+  }, [])
+  const dismissNote = () => {
+    localStorage.setItem('caldra_note_dismissed', new Date().toISOString().slice(0, 10))
+    setShowNote(false)
+  }
+
+  const score = computeScore(alerts)
+  const streak = consecutiveLosses(trades)
+  const sortedTrades = [...trades].sort((a, b) => new Date(b.entry_time).getTime() - new Date(a.entry_time).getTime())
+  const accountSize = rules?.account_size || 10000
+  // Drawdown = couche FINANCIÈRE (scopée au challenge), donc basé sur financialPnl.
+  const ddLimit = rules ? (rules.max_daily_drawdown_pct / 100) * accountSize : 0
+  const ddLoss = Math.abs(Math.min(0, financialPnl))
+  const ddPct = ddLimit > 0 ? Math.min(100, Math.round(ddLoss / ddLimit * 100)) : 0
+  const maxTrades = rules?.max_trades_per_session ?? 0
+  const maxCL = rules?.max_consecutive_losses ?? 0
+
+  // Vue prop firm active uniquement si le flag est vrai (fallback legacy = firme configurée).
+  const propActiveSaved = (rules as any)?.prop_firm_active ?? !!(rules as any)?.prop_firm
+  const propFirmId = (propActiveSaved && (rules as any)?.prop_firm) ? ((rules as any).prop_firm as string) : null
+  const propFirm = propFirmId ? PROPFIRM_PRESETS.find(p => p.id === propFirmId) : null
+  const propFirmStart = propFirm ? ((rules as any)?.prop_firm_started_at as string | null) : null
+  // En challenge, la courbe suit tout le challenge (challengeTrades même vide).
+  const curveTrades = (challenge && challengeTrades) ? challengeTrades : trades
+  const challengeMultiDay = !!(challenge && challengeTrades) && new Set(
+    challengeTrades.filter(t => t.pnl != null && t.entry_time).map(t => t.entry_time.slice(0, 10))
+  ).size > 1
+
+  const tone = scoreTone(score, C)
+  const status = score >= 70 ? 'Sous contrôle' : score >= 40 ? 'Vigilance' : 'Pause conseillée'
+  const verdict = trades.length === 0 && alerts.length === 0
+    ? (connected ? 'Aucun trade pour l’instant. Caldra surveille chaque entrée dès qu’elle arrive.' : 'Connecte ta plateforme dans Intégrations pour que Caldra suive ta session en direct.')
+    : score >= 70
+    ? `Session propre : ${stats.total_trades} trade${stats.total_trades > 1 ? 's' : ''}, ${alerts.length === 0 ? 'aucune alerte' : `${alerts.length} alerte${alerts.length > 1 ? 's' : ''} mineure${alerts.length > 1 ? 's' : ''}`}. Continue sur ce rythme.`
+    : score >= 40
+    ? `${alerts.length} alerte${alerts.length > 1 ? 's' : ''} sur ${stats.total_trades} trade${stats.total_trades > 1 ? 's' : ''}. Un schéma se dessine : ralentis avant la prochaine entrée.`
+    : `${alerts.length} alertes, dont des alertes graves. Ta session se dégrade : une pause vaut mieux qu’un trade de plus.`
+  const note = score >= 70
+    ? 'Sizing et timing cohérents sur les derniers trades.'
+    : score >= 40
+    ? 'Un comportement à risque a été détecté. Reste attentif.'
+    : 'Plusieurs alertes actives. Relis tes règles avant de continuer.'
+
+  const mSizing = metricScore(alerts, 'revenge_sizing')
+  const mRisk = metricScore(alerts, 'drawdown')
+  const mReentry = metricScore(alerts, 'reentry')
+  const mDrawdown = Math.max(0, 100 - ddPct)
+  const mDiscipline = metricScore(alerts, 'outside_session')
+
+  const guardCol = (pct: number) => pct >= 100 ? DANGER : pct >= 80 ? C.o : C.tm
+  const fmtMoney = (v: number) => `€${Math.round(v).toLocaleString('fr-FR')}`
+  const guards = [
+    { label: 'Perte du jour', value: ddLimit > 0 ? `${fmtMoney(ddLoss)} / ${fmtMoney(ddLimit)}` : '—', pct: ddPct },
+    { label: 'Trades', value: maxTrades > 0 ? `${stats.total_trades} / ${maxTrades}` : String(stats.total_trades), pct: maxTrades > 0 ? Math.min(100, Math.round(stats.total_trades / maxTrades * 100)) : 0 },
+    { label: 'Pertes d’affilée', value: maxCL > 0 ? `${streak} / ${maxCL}` : String(streak), pct: maxCL > 0 ? Math.min(100, Math.round(streak / maxCL * 100)) : 0 },
+  ]
+  const grouped = groupAlerts(alerts)
+  const winRate = stats.total_trades > 0 ? Math.round(stats.wins / stats.total_trades * 100) : null
+
+  return (
+    <div className="sl">
+      <div className="sl-top">
+        <div>
+          <h1>Session du jour</h1>
+          <p>{verdict}</p>
+        </div>
+        <div className="sl-top-r">
+          {propFirmStart && <PropFirmChip start={propFirmStart} />}
+          {rules && <span className="cd-pill">Fenêtre {rules.session_start.slice(0, 5)}–{rules.session_end.slice(0, 5)}</span>}
+        </div>
+      </div>
+
+      <section className="sl-hero">
+        <div className="sl-card sl-score" data-tour="score">
+          <ScoreDial score={score} />
+          <div style={{ minWidth: 0 }}>
+            <div className="sl-k">Score comportemental</div>
+            <span className="sl-chip" style={{ color: tone, borderColor: `${tone}55`, background: `${tone}14` }}><i />{status}</span>
+            <div className="sl-note">{note}</div>
+          </div>
+        </div>
+
+        <div className="sl-card">
+          <div className="sl-k">P&amp;L {propFirm ? 'du compte' : 'de session'}</div>
+          <div className="sl-big">{fmtEur(financialPnl)}</div>
+          <div className="sl-sub">
+            <div><b>{stats.total_trades}</b><small>trades</small></div>
+            <div><b>{winRate == null ? '—' : `${winRate}%`}</b><small>réussite</small></div>
+            <div><b>{stats.wins}·{stats.losses}</b><small>gains·pertes</small></div>
+            {yesterdayStats && <div><b style={{ color: C.td }}>{fmtEur(yesterdayStats.pnl)}</b><small>hier · {yesterdayStats.score} pts</small></div>}
+          </div>
+        </div>
+
+        <div className="sl-card">
+          <div className="sl-ct"><h2>Garde-fous</h2><span>tes limites du jour</span></div>
+          {guards.map(g => (
+            <div key={g.label} className="sl-guard">
+              <div className="sl-guard-h"><span>{g.label}</span><b style={{ color: g.pct >= 80 ? guardCol(g.pct) : C.tx }}>{g.value}</b></div>
+              <div className="sl-track"><div className="sl-fill" style={{ width: `${Math.max(g.pct, g.pct > 0 ? 3 : 0)}%`, background: guardCol(g.pct) }} /></div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="sl-grid">
+        <div className="sl-card">
+          <div className="sl-ct">
+            <h2>{propFirm ? 'Solde du compte' : 'Courbe de session'}</h2>
+            {challenge ? <ChallengeBadge data={challenge} /> : <span>P&amp;L cumulé, trade après trade</span>}
+          </div>
+          <div className="sl-strip" data-tour="sessionline">
+            <SessionLine alerts={alerts} score={score} pnl={stats.total_pnl} />
+          </div>
+          <div className="sl-chart">
+            <PnlChart trades={curveTrades} drawdownAmt={rules ? ddLimit : undefined} baseline={propFirm ? accountSize : undefined} multiDay={challengeMultiDay} />
+          </div>
+        </div>
+
+        <div className="sl-card" data-tour="alerts">
+          <div className="sl-ct"><h2>Alertes</h2><span>{alerts.length > 0 ? `${alerts.length} aujourd’hui` : 'en direct'}</span></div>
+          {grouped.length === 0 ? (
+            <div className="sl-empty">
+              <div className="ic"><Ico name="check" size={18} /></div>
+              <div><b style={{ color: C.tx, fontWeight: 500 }}>Aucune alerte</b><br />Tes règles sont respectées jusqu’ici.</div>
+            </div>
+          ) : (
+            <div className="sl-feed">
+              {grouped.map(a => {
+                const col = levelColor(a.level, C)
+                const tech = alertTechnical(a.type, a.detail)
+                return (
+                  <div key={a.type} className="sl-al" style={{ borderColor: `${col}40` }}>
+                    <div className="sl-al-h">
+                      <span className="sl-lvl" style={{ color: col, borderColor: `${col}55`, background: `${col}14` }}>N{a.level}</span>
+                      <b>{alertLabel(a.type)}</b>
+                      {a.count > 1 && <span style={{ fontSize: 11.5, color: C.td }}>×{a.count}</span>}
+                      {a.created_at && <time>{fmtTime(a.created_at)}</time>}
+                    </div>
+                    <p>{a.message}</p>
+                    {tech && <em>{tech}</em>}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="sl-grid">
+        <div className="sl-card">
+          <div className="sl-ct"><h2>Trades du jour</h2><span>{trades.length > 0 ? `${trades.length} trade${trades.length > 1 ? 's' : ''}` : ''}</span></div>
+          {sortedTrades.length === 0 ? (
+            <div className="sl-empty">
+              <div className="ic"><Ico name="session" size={18} /></div>
+              <div>{connected ? 'Aucun trade aujourd’hui pour l’instant.' : 'Aucun trade aujourd’hui. Connecte ta plateforme dans l’onglet Intégrations.'}</div>
+            </div>
+          ) : (
+            <div>
+              <div className="sl-tr hd">
+                <span>Heure</span><span>Actif</span><span className="r">Taille</span><span className="r hide-m">Durée</span><span className="r">P&amp;L</span><span />
+              </div>
+              {sortedTrades.map((t, i) => {
+                const tradeAlerts = alerts.filter(a =>
+                  a.trade_id ? a.trade_id === t.id
+                  : a.created_at && t.entry_time && Math.abs(new Date(a.created_at).getTime() - new Date(t.entry_time).getTime()) < 90000
+                )
+                const top = [...tradeAlerts].sort((a, b) => (b.level ?? b.severity ?? 1) - (a.level ?? a.severity ?? 1))[0]
+                const lvl = top ? (top.level ?? top.severity ?? 1) : 0
+                const lcol = lvl > 0 ? levelColor(lvl, C) : null
+                const isOpen = t.status === 'open' || t.exit_price == null
+                const key = String(t.id ?? i)
+                const open = expandedTrade === key
+                const pts = t.entry_price && t.exit_price
+                  ? (t.direction === 'long' ? t.exit_price - t.entry_price : t.entry_price - t.exit_price)
+                  : null
+                return (
+                  <div key={key}>
+                    <div className="sl-tr" onClick={() => setExpandedTrade(open ? null : key)} style={open ? { background: C.b } : undefined}>
+                      <span className="m">{fmtTime(t.entry_time)}</span>
+                      <span style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                        <span style={{ color: C.tx, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.symbol}</span>
+                        <span className="sl-dir">{t.direction === 'long' ? 'Long' : 'Short'}</span>
+                      </span>
+                      <span className="r m">{t.size}</span>
+                      <span className="r m hide-m">{isOpen ? 'en cours' : fmtDuration(t.entry_time, t.exit_time)}</span>
+                      <span className="r" style={{ color: isOpen ? C.o : C.pnl }}>{isOpen ? 'ouvert' : fmtEur(t.pnl ?? 0)}</span>
+                      <span className="r">{lcol && <span className="sl-lvl" style={{ color: lcol, borderColor: `${lcol}55`, background: `${lcol}14` }}>N{lvl}</span>}</span>
+                    </div>
+                    {open && (
+                      <div className="sl-det">
+                        <div><small>Entrée</small><span>{t.entry_price ?? '—'}</span></div>
+                        <div><small>Sortie</small><span>{t.exit_price ?? '—'}</span></div>
+                        <div><small>Durée</small><span>{fmtDuration(t.entry_time, t.exit_time)}</span></div>
+                        <div><small>Taille</small><span>{t.size} lot</span></div>
+                        {pts !== null && <div><small>Points / pips</small><span>{`${pts >= 0 ? '+' : ''}${pts.toFixed(2)}`}</span></div>}
+                        {tradeAlerts.slice(0, 3).map((a, ai) => (
+                          <div key={ai}><small>Alerte</small><span style={{ color: levelColor(a.level ?? 1, C) }}>N{a.level ?? 1} · {alertLabel(a.type)}</span></div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="sl-card sl-radar">
+          <div className="sl-ct" style={{ width: '100%' }}><h2>Profil comportemental</h2><span>5 axes</span></div>
+          <BehavioralRadar sizing={mSizing} risk={mRisk} reentry={mReentry} drawdown={mDrawdown} discipline={mDiscipline} />
+        </div>
+      </section>
+
+      {showNote && (
+        <div className="sl-toast">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <span style={{ fontSize: 12, color: C.te }}>Message du jour</span>
+            <button onClick={dismissNote} aria-label="Fermer" className="cd-icbtn" style={{ width: 24, height: 24, fontSize: 16 }}>×</button>
+          </div>
+          <div style={{ fontSize: 14, color: C.tm, lineHeight: 1.5 }}>{dailyNote}</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+
 // ── Main component ─────────────────────────────────────────────────────────────
 const TABS: Array<{ id: string; label: string }> = [
   { id: 'session',     label: 'Session live' },
@@ -3666,6 +3671,22 @@ const SETTINGS_ITEMS = [
 ]
 
 type TabId = 'session' | 'calendrier' | 'analytics' | 'rapports' | 'integrations' | 'regles' | 'billing' | 'profil' | 'aide'
+
+const NAV_GROUPS: { label: string; items: { id: TabId; label: string }[] }[] = [
+  { label: 'Trading', items: [
+    { id: 'session', label: 'Session live' },
+    { id: 'calendrier', label: 'Calendrier' },
+    { id: 'analytics', label: 'Analytics' },
+    { id: 'rapports', label: 'Rapports' },
+  ] },
+  { label: 'Configuration', items: [
+    { id: 'integrations', label: 'Intégrations' },
+    { id: 'regles', label: 'Règles' },
+    { id: 'billing', label: 'Abonnement' },
+    { id: 'profil', label: 'Profil' },
+    { id: 'aide', label: 'Aide' },
+  ] },
+]
 
 // ── FirstConnectionGuide — tour guidé « spotlight » de première connexion ────────
 // Bascule sur l'onglet de l'étape ET met en surbrillance l'élément ciblé (data-tour) :
@@ -3860,6 +3881,10 @@ export default function DashboardClient({
   const channelRef = useRef<any>(null)
   const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
 
+  const signOut = async () => {
+    await createClient().auth.signOut()
+    window.location.href = '/login'
+  }
   const initials = userMeta.first_name
     ? `${userMeta.first_name[0]}${userMeta.last_name?.[0] ?? ''}`.toUpperCase()
     : userEmail.slice(0, 2).toUpperCase()
@@ -4323,160 +4348,91 @@ export default function DashboardClient({
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: C.bg, fontFamily: SANS, color: C.tx }}>
+      <style dangerouslySetInnerHTML={{ __html: shellCss(C) }} />
+      <div className="cd-app">
 
-        {/* ── Top bar ── */}
-        <div ref={topbarRef} className="topbar" style={{ display: 'flex', alignItems: 'center', height: 46, borderBottom: `.5px solid ${C.b}`, background: C.sf, flexShrink: 0, position: 'relative' }}>
-          {/* Logo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 18px 0 20px', borderRight: `.5px solid ${C.b}`, alignSelf: 'stretch', flexShrink: 0, height: 46, minHeight: 46 }}>
-            <div style={{ width: 2, height: 17, background: C.red, borderRadius: 1 }} />
-            <span style={{ fontSize: 12.5, fontFamily: DISPLAY, fontWeight: 700, letterSpacing: 5, textTransform: 'uppercase' as const, color: C.tx }}>Cald<span style={{ color: C.red }}>ra</span></span>
+        {/* ── Barre latérale ── */}
+        <aside className="cd-rail">
+          <div className="cd-logo"><b>CALDRA</b><span>SESSION</span></div>
+
+          <div className="cd-status">
+            <span className={`cd-dot${connected ? ' live' : ''}`} style={connected ? undefined : { background: C.o }} />
+            <div style={{ minWidth: 0 }}>
+              {connected ? 'Surveillance active' : 'Synchronisation…'}
+              <small>{platformConnected || ctraderConn ? 'Plateforme connectée' : 'Aucune plateforme connectée'}</small>
+            </div>
           </div>
-          {/* Statut notifications — déplacé ici (haut à gauche) */}
-          <div style={{ display: 'flex', alignItems: 'center', padding: '0 16px', flexShrink: 0 }}>
-            {notifPerm === 'granted' ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#3fcb7f' }} />
-                <span className="date-lbl" style={{ fontSize: 10, color: C.td, fontFamily: SANS }}>Notifications actives</span>
-              </div>
-            ) : notifPerm === 'denied' ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#475569' }} />
-                <span className="date-lbl" style={{ fontSize: 10, color: C.te, fontFamily: SANS }}>Notifications désactivées</span>
-              </div>
-            ) : (
-              <button onClick={requestNotifPermission}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: C.rd, border: `.5px solid ${C.rb}`, borderRadius: 99, color: C.red, fontSize: 10, fontFamily: SANS, cursor: 'pointer', animation: 'pulse 2s infinite' }}>
-                🔔 <span className="date-lbl">Activer les notifications</span>
-              </button>
-            )}
-          </div>
-          {/* Tabs — pill nav, centered absolutely */}
-          <div className="nav-wrap" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center' }}>
-            <div className="tab-nav">
-              {TABS.map(tab => (
-                <button
-                  key={tab.id}
-                  className={`tab-btn${activeTab === tab.id ? ' active' : ''}`}
-                  onClick={() => { setActiveTab(tab.id as TabId); setSettingsOpen(false) }}
-                >
-                  {tab.label}
+
+          {NAV_GROUPS.map(g => (
+            <div key={g.label}>
+              <div className="cd-grp">{g.label}</div>
+              {g.items.map(it => (
+                <button key={it.id} className={`cd-nav${activeTab === it.id ? ' on' : ''}`} onClick={() => setActiveTab(it.id)}>
+                  <Ico name={it.id} />
+                  {it.label}
+                  {it.id === 'session' && alerts.length > 0 && <span className="cd-badge">{alerts.length}</span>}
                 </button>
               ))}
             </div>
-            {isMaxPlan(plan) && <DebriefMenu tradesToday={stats.total_trades} sessionEnd={liveRules?.session_end ?? null} />}
-          </div>
-          {/* Right controls */}
-          <div className="topbar-right" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingRight: 12, marginLeft: 'auto', flexShrink: 0, height: 46 }}>
-            <span className="date-lbl" style={{ fontSize: 10, color: C.te, fontFamily: MONO, letterSpacing: .2 }}>{displayDate}</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 9px', background: connected ? 'rgba(63,203,127,.06)' : C.rg, border: `.5px solid ${connected ? 'rgba(63,203,127,.18)' : C.rb}`, borderRadius: 99 }}>
-              <div style={{ width: 5, height: 5, borderRadius: '50%', background: connected ? C.g : C.red, animation: 'pulse 1.8s infinite' }} />
-              <span style={{ fontSize: 9, color: connected ? C.g : C.red, letterSpacing: 1.2, textTransform: 'uppercase' as const, fontFamily: SANS }}>{connected ? 'Live' : 'Sync'}</span>
-            </div>
-            <button
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              style={{ fontSize: 13, color: C.td, background: 'none', border: 'none', cursor: 'pointer', transition: 'color .2s', lineHeight: 1 }}
-              onMouseEnter={e => (e.currentTarget.style.color = C.tm)}
-              onMouseLeave={e => (e.currentTarget.style.color = C.td)}
-            >{theme === 'dark' ? '☀' : '◐'}</button>
+          ))}
+
+          <div className="cd-foot">
+            {notifPerm !== 'granted' && notifPerm !== 'denied' && (
+              <button className="cd-tool hot" onClick={requestNotifPermission}><Ico name="bell" />Activer les notifications</button>
+            )}
             {installPrompt && (
-              <button
-                onClick={triggerInstall}
-                title="Installer Caldra comme application"
-                style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10, color: C.red, fontFamily: SANS, background: 'rgba(153,132,216,.06)', border: `.5px solid rgba(153,132,216,.2)`, padding: '4px 10px', cursor: 'pointer', transition: 'all .2s', letterSpacing: .3 }}
-                onMouseEnter={e => { e.currentTarget.style.background = 'rgba(153,132,216,.1)' }}
-                onMouseLeave={e => { e.currentTarget.style.background = 'rgba(153,132,216,.06)' }}
-              >
-                <span style={{ fontSize: 11 }}>⬇</span> installer
-              </button>
+              <button className="cd-tool" onClick={triggerInstall}><Ico name="download" />Installer l’application</button>
             )}
-          </div>
-          {/* Avatar / settings */}
-          <div ref={settingsRef} style={{ position: 'relative', flexShrink: 0, paddingRight: 14 }}>
-            <button
-              onClick={() => setSettingsOpen(o => !o)}
-              style={{
-                width: 30, height: 30, borderRadius: '50%',
-                background: settingsOpen || SETTINGS_ITEMS.some(s => s.id === activeTab) || activeTab === 'aide' ? C.rd : C.sf2,
-                border: `.5px solid ${settingsOpen || SETTINGS_ITEMS.some(s => s.id === activeTab) || activeTab === 'aide' ? C.rb : C.b}`,
-                color: settingsOpen || SETTINGS_ITEMS.some(s => s.id === activeTab) || activeTab === 'aide' ? C.red : C.tm,
-                fontSize: 10, fontWeight: 700, cursor: 'pointer', fontFamily: SANS,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', letterSpacing: 0,
-                transition: 'all .15s',
-              }}
-            >
-              {initials}
-            </button>
-            {settingsOpen && (
-              <div style={{
-                position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 200,
-                background: C.sf, border: `.5px solid ${C.b2}`, borderRadius: 10,
-                padding: 5, minWidth: 160,
-                boxShadow: '0 8px 32px rgba(0,0,0,.35)',
-              }}>
-                <div style={{ padding: '6px 10px 5px', fontSize: 9, letterSpacing: 2, textTransform: 'uppercase', color: C.te }}>Paramètres</div>
-                {SETTINGS_ITEMS.map(item => (
-                  <button
-                    key={item.id}
-                    onClick={() => { setActiveTab(item.id as TabId); setSettingsOpen(false) }}
-                    style={{
-                      display: 'block', width: '100%', padding: '8px 12px', textAlign: 'left',
-                      background: activeTab === item.id ? C.rd : 'transparent',
-                      border: 'none', borderRadius: 7,
-                      color: activeTab === item.id ? C.red : C.tm,
-                      fontSize: 12.5, fontFamily: SANS, cursor: 'pointer',
-                      transition: 'background .12s',
-                    }}
-                    onMouseEnter={e => { if (activeTab !== item.id) e.currentTarget.style.background = C.b }}
-                    onMouseLeave={e => { if (activeTab !== item.id) e.currentTarget.style.background = 'transparent' }}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-                <div style={{ margin: '5px 10px', borderTop: `.5px solid ${C.b}` }} />
-                <button
-                  onClick={() => { setActiveTab('aide'); setSettingsOpen(false) }}
-                  style={{
-                    display: 'block', width: '100%', padding: '8px 12px', textAlign: 'left',
-                    background: activeTab === 'aide' ? C.rd : 'transparent', border: 'none', borderRadius: 7,
-                    color: activeTab === 'aide' ? C.red : C.tm, fontSize: 12.5, fontFamily: SANS, cursor: 'pointer',
-                    boxSizing: 'border-box', transition: 'background .12s',
-                  }}
-                  onMouseEnter={e => { if (activeTab !== 'aide') e.currentTarget.style.background = C.b }}
-                  onMouseLeave={e => { if (activeTab !== 'aide') e.currentTarget.style.background = 'transparent' }}
-                >
-                  Aide &amp; support
-                </button>
-                <div style={{ margin: '5px 10px', borderTop: `.5px solid ${C.b}` }} />
-                <button
-                  onClick={async () => {
-                    const { createClient } = await import('@/lib/supabase/client')
-                    await createClient().auth.signOut()
-                    window.location.href = '/login'
-                  }}
-                  style={{
-                    display: 'block', width: '100%', padding: '8px 12px', textAlign: 'left',
-                    background: 'transparent', border: 'none', borderRadius: 7,
-                    color: 'rgba(244,63,94,.6)', fontSize: 12.5, fontFamily: SANS, cursor: 'pointer',
-                  }}
-                  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(244,63,94,.06)' }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
-                >
-                  Déconnexion
-                </button>
+            <button className="cd-tool" onClick={toggleTheme}><Ico name={theme === 'dark' ? 'sun' : 'moon'} />{theme === 'dark' ? 'Mode clair' : 'Mode sombre'}</button>
+            <div className="cd-user">
+              <div className="cd-av">{initials}</div>
+              <div className="cd-user-t">
+                <div>{userMeta.first_name ? `${userMeta.first_name} ${userMeta.last_name ?? ''}`.trim() : userEmail}</div>
+                <small>Plan {isMaxPlan(plan) ? 'Max' : 'Pro'}</small>
               </div>
-            )}
+              <button className="cd-icbtn" title="Déconnexion" aria-label="Déconnexion" onClick={signOut}><Ico name="logout" /></button>
+            </div>
           </div>
-        </div>
+        </aside>
 
-        {/* ── Main layout ── */}
-        <div className="main-layout" style={{ display: 'grid', gridTemplateColumns: activeTab === 'session' ? '20% 1fr' : '1fr', gridTemplateRows: 'minmax(0, 1fr)', flex: 1, overflow: 'hidden', minHeight: 0, height: 0, marginTop: topbarH }}>
-          {activeTab === 'session' && <Sidebar score={score} alerts={alerts} stats={stats} financialPnl={financialPnl} rules={liveRules} />}
+        {/* ── Zone principale ── */}
+        <div className="cd-main">
+          <header className="cd-head">
+            <div className="cd-crumb">
+              {NAV_GROUPS.find(g => g.items.some(i => i.id === activeTab))?.label ?? 'Caldra'}
+              <span style={{ opacity: .5 }}>/</span>
+              <b>{NAV_GROUPS.flatMap(g => g.items).find(i => i.id === activeTab)?.label ?? ''}</b>
+            </div>
+            <div className="cd-head-r">
+              {isMaxPlan(plan) && <DebriefMenu tradesToday={stats.total_trades} sessionEnd={liveRules?.session_end ?? null} />}
+              <span className="cd-pill" style={{ textTransform: 'capitalize' as const }}>{displayDate}</span>
+              <span className="cd-pill" style={{ color: connected ? C.g : C.o, borderColor: connected ? `${C.g}40` : `${C.o}40` }}>
+                <span className="cd-dot" style={{ background: 'currentColor', width: 6, height: 6 }} />{connected ? 'En direct' : 'Synchro'}
+              </span>
+            </div>
+          </header>
 
-          <div className="panel-container" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+          {/* Mobile : barre du haut + navigation défilante */}
+          <div ref={topbarRef} className="cd-mtop">
+            <div className="cd-logo" style={{ padding: 0 }}><b>CALDRA</b><span>SESSION</span></div>
+            <span className="cd-dot" style={{ background: connected ? C.g : C.o, marginLeft: 4 }} />
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 2 }}>
+              {notifPerm !== 'granted' && notifPerm !== 'denied' && (
+                <button className="cd-icbtn" style={{ color: C.red }} aria-label="Activer les notifications" onClick={requestNotifPermission}><Ico name="bell" /></button>
+              )}
+              <button className="cd-icbtn" aria-label="Changer de thème" onClick={toggleTheme}><Ico name={theme === 'dark' ? 'sun' : 'moon'} /></button>
+              <button className="cd-icbtn" aria-label="Déconnexion" onClick={signOut}><Ico name="logout" /></button>
+            </div>
+          </div>
+          <nav className="cd-mnav">
+            {NAV_GROUPS.flatMap(g => g.items).map(it => (
+              <button key={it.id} className={`cd-nav${activeTab === it.id ? ' on' : ''}`} onClick={() => setActiveTab(it.id)}>{it.label}</button>
+            ))}
+          </nav>
+
+          <div className="cd-body panel-container">
             {activeTab === 'session' && (
-              <SessionPanel trades={trades} alerts={alerts} stats={stats} financialPnl={financialPnl} yesterdayStats={yesterdayStats} yesterdayTrend={yesterdayTrend} rules={liveRules} connected={!!platformConnected || ctraderConn} challenge={challengeData} challengeTrades={challengeTrades} />
+              <SessionLive trades={trades} alerts={alerts} stats={stats} financialPnl={financialPnl} yesterdayStats={yesterdayStats} rules={liveRules} connected={!!platformConnected || ctraderConn} challenge={challengeData} challengeTrades={challengeTrades} />
             )}
             {activeTab === 'calendrier' && (
               <CalendrierPanel sessions={historicalSessions} propFirmStart={activePropStart} />

@@ -35,7 +35,8 @@ caldra/
 │   │   └── OnboardingWizard.tsx      # Wizard 3 étapes (Client Component)
 │   ├── dashboard/
 │   │   ├── page.tsx                  # Server Component — charge alertes/trades du jour
-│   │   └── DashboardClient.tsx       # Realtime Supabase, ScoreRing, AlertFeed, TradeLog,
+│   │   └── DashboardClient.tsx       # Shell (barre latérale NAV_GROUPS + shellCss), écran SessionLive
+│   │                                 #   (ScoreDial, garde-fous, courbe, alertes, trades), Realtime Supabase,
 │   │                                 #   SessionLine (rAF), PnlChart, grille 9 détecteurs
 │   │                                 #   ⚠️ alertes + analytics sont intégrés ICI (plus de
 │   │                                 #   pages /alerts ni /analytics séparées)
