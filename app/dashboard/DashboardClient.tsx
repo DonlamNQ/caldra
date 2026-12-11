@@ -9,7 +9,7 @@ import type { DaySession } from './page'
 import { alertLabel } from '@/lib/alertLabels'
 import { alertTechnical } from '@/lib/alertTechnical'
 import { randomNote } from '@/lib/coachNotes'
-import { isMaxPlan, isPaidPlan } from '@/lib/plans'
+import { isMaxPlan, isPaidPlan, MAX_ONLY_DETECTORS } from '@/lib/plans'
 import { DETECTOR_DEFS } from '@/lib/detectors'
 import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, type PropFirmPhase } from '@/lib/propfirms'
 import { rulesTz, tzOffsetMin, detectTz, TZ_GROUPS, tzLabel } from '@/lib/tz'
@@ -1283,8 +1283,8 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
 
 // ── RapportsPanel ──────────────────────────────────────────────────────────────
 function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => void }) {
-  const C = useContext(ThemeCtx)
   const [loading, setLoading] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
   const isMax = isMaxPlan(plan)
 
   const toISODate = (d: Date) => d.toISOString().split('T')[0]
@@ -1302,7 +1302,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
     const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6)
     const fmtStart = monday.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
     const fmtEnd = sunday.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
-    return `${fmtStart} – ${fmtEnd}`
+    return `Du ${fmtStart} au ${fmtEnd}`
   }
   const getMonthStart = (offsetMonths = 0) => {
     const now = new Date()
@@ -1312,7 +1312,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
   const frMonthLabel = (d: Date) => d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
 
   async function download(key: string, query: string, filename: string) {
-    setLoading(key)
+    setLoading(key); setFailed(null)
     try {
       const res = await fetch(`/api/report/weekly?${query}`)
       if (!res.ok) throw new Error('Erreur génération PDF')
@@ -1323,7 +1323,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
       document.body.appendChild(a); a.click(); document.body.removeChild(a)
       URL.revokeObjectURL(url)
     } catch {
-      // silent — user can retry
+      setFailed(key)
     } finally {
       setLoading(null)
     }
@@ -1332,79 +1332,89 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
   const months = [getMonthStart(-1), getMonthStart(-2), getMonthStart(-3)]
   const weeks = [getWeekMonday(-1), getWeekMonday(-2), getWeekMonday(-3), getWeekMonday(-4)]
 
-  const sectionTitle: React.CSSProperties = { fontSize: 10, letterSpacing: 1, color: C.td, textTransform: 'uppercase', fontFamily: SANS, marginBottom: 2 }
-
-  function ReportRow({ icon, title, sub, k, query, filename }: { icon: string; title: string; sub: string; k: string; query: string; filename: string }) {
-    const isLoading = loading === k
-    return (
-      <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 20, display: 'flex', alignItems: 'center', gap: 16, position: 'relative', overflow: 'hidden' }}>
-        <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
-        <div style={{ width: 42, height: 42, borderRadius: 10, background: C.rd, border: `.5px solid ${C.rb}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flexShrink: 0 }}>{icon}</div>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 13.5, fontWeight: 400, color: C.tx, marginBottom: 3 }}>{title}</div>
-          <div style={{ fontSize: 11, color: C.td }}>{sub}</div>
-        </div>
-        <button onClick={() => download(k, query, filename)} disabled={isLoading} style={{
-          fontSize: 11, padding: '7px 16px', borderRadius: 8, fontFamily: SANS, whiteSpace: 'nowrap',
-          cursor: isLoading ? 'default' : 'pointer', background: isLoading ? 'rgba(153,132,216,.05)' : C.rd,
-          border: `.5px solid ${C.rb}`, color: isLoading ? C.td : C.red, transition: 'all .18s', opacity: isLoading ? .6 : 1,
-        }}>
-          {isLoading ? 'Génération…' : 'Télécharger PDF'}
-        </button>
+  // Appelée comme une fonction (pas comme un composant) : pas de remontage à chaque rendu.
+  const row = (title: string, sub: string, k: string, query: string, filename: string) => (
+    <div key={k} className="rp-row">
+      <div className="rp-ic"><Ico name="rapports" /></div>
+      <div>
+        <b>{title}</b>
+        <small style={failed === k ? { color: DANGER } : undefined}>{failed === k ? 'La génération a échoué. Réessaie dans un instant.' : sub}</small>
       </div>
-    )
-  }
+      <button className="btn btn-s btn-sm" onClick={() => download(k, query, filename)} disabled={loading === k}>
+        <Ico name="download" size={14} />{loading === k ? 'Génération…' : 'PDF'}
+      </button>
+    </div>
+  )
+
+  const contents = [
+    { ic: 'session', t: 'Synthèse', d: 'Un résumé de la période, puis score moyen, P&L total, taux de réussite et nombre d’alertes.' },
+    { ic: 'analytics', t: 'Comparaison', d: 'Chaque métrique mise face à la période précédente, pour voir ce qui progresse.' },
+    { ic: 'calendrier', t: 'Performance', d: 'Score par jour, P&L cumulé, résultats par symbole et répartition long ou short.' },
+    { ic: 'regles', t: 'Comportement', d: 'Alertes par type et par niveau, puis des recommandations concrètes pour la suite.' },
+  ]
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
-      {/* Header */}
-      <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Rapports PDF</div>
-        <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Score, PnL, alertes comportementales, journal des trades — généré à la demande.</div>
-      </div>
-    <div style={{ padding: 26, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', flex: 1 }}>
-
-      {/* Rapports mensuels — inclus dès le plan Pro */}
-      <div data-tour="reports" style={sectionTitle}>Mensuels</div>
-      {months.map((d, i) => (
-        <ReportRow key={`m${i}`} icon="📅"
-          title={frMonthLabel(d)}
-          sub={i === 0 ? 'Mois précédent' : `Il y a ${i + 1} mois`}
-          k={`month-${toISOMonth(d)}`}
-          query={`period=month&month=${toISOMonth(d)}`}
-          filename={`caldra-rapport-mensuel-${toISOMonth(d)}.pdf`}
-        />
-      ))}
-
-      {/* Rapports hebdomadaires — plan Max */}
-      <div style={{ ...sectionTitle, marginTop: 10 }}>Hebdomadaires</div>
-      {isMax ? (
-        weeks.map((monday, i) => (
-          <ReportRow key={`w${i}`} icon="📋"
-            title={frWeekLabel(monday)}
-            sub={i === 0 ? 'Semaine précédente' : `Il y a ${i + 1} semaines`}
-            k={`week-${toISODate(monday)}`}
-            query={`period=week&week_start=${toISODate(monday)}`}
-            filename={`caldra-rapport-hebdo-${toISODate(monday)}.pdf`}
-          />
-        ))
-      ) : (
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 18, display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{ fontSize: 12.5, color: C.td, flex: 1 }}>
-            Les rapports <span style={{ color: C.tx }}>hebdomadaires</span> sont inclus dans le plan <span style={{ color: C.tx }}>Max</span> — un suivi plus rapproché, semaine après semaine.
-          </div>
-          <button onClick={onUpgrade} style={{ fontSize: 12, padding: '8px 16px', borderRadius: 8, fontFamily: SANS, fontWeight: 500, cursor: 'pointer', background: C.btn, border: 'none', color: C.btnTx, whiteSpace: 'nowrap' as const, flexShrink: 0 }}>
-            Passer à Max
-          </button>
+    <div className="sl sl-narrow">
+      <div className="sl-top">
+        <div>
+          <h1>Rapports</h1>
+          <p>Un PDF par période, généré à la demande : tes sessions, ton P&amp;L, tes alertes et le journal complet de tes trades.</p>
         </div>
-      )}
-    </div>
+      </div>
+
+      <section className="an-two">
+        <div className="sl-card" data-tour="reports">
+          <div className="sl-ct"><h2>Rapports mensuels</h2><span>inclus dans Pro et Max</span></div>
+          <div className="rp-list">
+            {months.map((d, i) => row(
+              frMonthLabel(d),
+              i === 0 ? 'Mois précédent' : `Il y a ${i + 1} mois`,
+              `month-${toISOMonth(d)}`,
+              `period=month&month=${toISOMonth(d)}`,
+              `caldra-rapport-mensuel-${toISOMonth(d)}.pdf`,
+            ))}
+          </div>
+        </div>
+
+        <div className="sl-card">
+          <div className="sl-ct"><h2>Rapports hebdomadaires</h2>{isMax ? <span>4 dernières semaines</span> : <span className="tag max">MAX</span>}</div>
+          {isMax ? (
+            <div className="rp-list">
+              {weeks.map((monday, i) => row(
+                frWeekLabel(monday),
+                i === 0 ? 'Semaine précédente' : `Il y a ${i + 1} semaines`,
+                `week-${toISODate(monday)}`,
+                `period=week&week_start=${toISODate(monday)}`,
+                `caldra-rapport-hebdo-${toISODate(monday)}.pdf`,
+              ))}
+            </div>
+          ) : (
+            <div className="upsell">
+              <p>Le rapport <b>hebdomadaire</b> fait le point chaque semaine au lieu de chaque mois, pour corriger un écart avant qu’il ne s’installe. Il est inclus dans le plan <b>Max</b>.</p>
+              <button className="btn btn-p btn-sm" onClick={onUpgrade}>Voir le plan Max</button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="sl-card">
+        <div className="sl-ct"><h2>Dans chaque rapport</h2><span>même structure, mensuel ou hebdo</span></div>
+        <div className="rp-what">
+          {contents.map(c => (
+            <div key={c.t}>
+              <div className="rp-ic"><Ico name={c.ic} size={15} /></div>
+              <b>{c.t}</b>
+              <p>{c.d}</p>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
 
 // ── IntegrationsPanel ──────────────────────────────────────────────────────────
-function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtraderConn, ctraderConflict, ctraderPending, userId, lastTradeAt, plan, initialTgToken, initialTgChat, propFirmStart }: { apiKeyPrefix: string | null; initialWebhook: string | null; ctraderConn: boolean; setCtraderConn: (v: boolean) => void; ctraderConflict?: boolean; ctraderPending?: boolean; userId: string; lastTradeAt: string | null; plan?: string; initialTgToken?: string | null; initialTgChat?: string | null; propFirmStart?: string | null }) {
+function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtraderConn, ctraderConflict, ctraderPending, userId, lastTradeAt, plan, initialTgToken, initialTgChat, propFirmStart, onUpgrade }: { onUpgrade?: () => void; apiKeyPrefix: string | null; initialWebhook: string | null; ctraderConn: boolean; setCtraderConn: (v: boolean) => void; ctraderConflict?: boolean; ctraderPending?: boolean; userId: string; lastTradeAt: string | null; plan?: string; initialTgToken?: string | null; initialTgChat?: string | null; propFirmStart?: string | null }) {
   const C = useContext(ThemeCtx)
 
   // Indicateur de santé : « est-ce que Caldra reçoit bien tes trades ? »
@@ -1471,36 +1481,15 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
     setCtDisconnecting(false)
   }
 
-  // ── Tradovate (futures) — statut live auto-contenu (même logique que cTrader) ──
-  const [tvLive, setTvLive] = useState<{ connected: boolean; pending: boolean }>({ connected: false, pending: false })
-  const [tvDisconnecting, setTvDisconnecting] = useState(false)
-  useEffect(() => {
-    if (tvLive.connected) return
-    const supabase = createClient()
-    let alive = true
-    const poll = async () => {
-      const { data } = await supabase.from('tradovate_accounts').select('tradovate_account_id').eq('user_id', userId)
-      if (!alive || !data) return
-      const resolved = data.some((r: any) => r.tradovate_account_id != null)
-      setTvLive({ connected: resolved, pending: data.length > 0 && !resolved })
-    }
-    poll()
-    const id = setInterval(poll, 5000)
-    return () => { alive = false; clearInterval(id) }
-  }, [tvLive.connected, userId])
-
-  async function disconnectTradovate() {
-    setTvDisconnecting(true)
-    await fetch('/api/tradovate/disconnect', { method: 'POST' })
-    setTvLive({ connected: false, pending: false })
-    setTvDisconnecting(false)
-  }
+  // Tradovate : carte « Prochainement » seulement. Pas de lecture de tradovate_accounts tant que
+  // la table n'existe pas en base (la lecture renvoyait une 404 toutes les 5 s).
 
   // ── MT5 par identifiants (worker Python) ──────────────────────────────────
   const [mt5Status, setMt5Status] = useState<string | null>(null)   // null | pending | connected | auth_failed | error | broker_unavailable
   const [mt5Has, setMt5Has] = useState(false)                        // une connexion existe en base
   const [mt5Info, setMt5Info] = useState<{ login: string; server: string } | null>(null)
   const [mt5Saving, setMt5Saving] = useState(false)
+  const [mt5Checked, setMt5Checked] = useState(false)   // 1re lecture faite (évite d'afficher « Non connecté » au chargement)
   useEffect(() => {
     const supabase = createClient()
     let alive = true
@@ -1510,6 +1499,7 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
       setMt5Has(data.length > 0)
       setMt5Status(data.length > 0 ? (data[0] as any).status ?? 'pending' : null)
       setMt5Info(data.length > 0 ? { login: (data[0] as any).mt5_login, server: (data[0] as any).mt5_server } : null)
+      setMt5Checked(true)
     }
     poll()
     const id = setInterval(poll, 5000)
@@ -1527,6 +1517,7 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
   const [ibkrStatus, setIbkrStatus] = useState<string | null>(null)   // null | pending | connected | auth_failed | error
   const [ibkrHas, setIbkrHas] = useState(false)
   const [ibkrSaving, setIbkrSaving] = useState(false)
+  const [ibkrChecked, setIbkrChecked] = useState(false)
   useEffect(() => {
     const supabase = createClient()
     let alive = true
@@ -1535,6 +1526,7 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
       if (!alive || !data) return
       setIbkrHas(data.length > 0)
       setIbkrStatus(data.length > 0 ? (data[0] as any).status ?? 'pending' : null)
+      setIbkrChecked(true)
     }
     poll()
     const id = setInterval(poll, 5000)
@@ -1650,327 +1642,238 @@ namespace CaldraBot
     }
   }
 
-  const IntCard = ({ children, style, tour }: { children: React.ReactNode; style?: React.CSSProperties; tour?: string }) => (
-    <div data-tour={tour} style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 22, position: 'relative', overflow: 'hidden', transition: 'border-color .2s', ...style }}>
-      {children}
-    </div>
+  // ── Rendu ─────────────────────────────────────────────────────────────────────
+  // Statuts : ok (vert), wait (orange, pulsé si en cours), err (rouge), off (neutre).
+  type Tone = 'ok' | 'wait' | 'err' | 'off'
+  const toneCol = (t: Tone) => t === 'ok' ? C.g : t === 'wait' ? C.o : t === 'err' ? DANGER : C.te
+  const badge = (label: string, tone: Tone, pulse = false) => (
+    <span className={`st${pulse ? ' pulse' : ''}`} style={{ color: toneCol(tone), borderColor: `${toneCol(tone)}40`, background: tone === 'off' ? 'transparent' : `${toneCol(tone)}10` }}><i />{label}</span>
   )
 
-  const IntBtn = ({ primary, children, onClick, href }: { primary?: boolean; children: React.ReactNode; onClick?: () => void; href?: string }) => {
-    const st: React.CSSProperties = {
-      flex: 1, padding: 9, borderRadius: 7, fontSize: 11, fontFamily: SANS, cursor: 'pointer',
-      textAlign: 'center' as const, textDecoration: 'none', display: 'block', transition: 'all .2s',
-      background: primary ? C.rd : 'transparent',
-      border: `.5px solid ${primary ? C.rb : C.b}`,
-      color: primary ? C.red : C.td,
-    }
-    if (href) return <a href={href} style={st}>{children}</a>
-    return <button onClick={onClick} style={st}>{children}</button>
-  }
+  const mt5Badge = !mt5Checked ? badge('Vérification…', 'off', true)
+    : !mt5Has ? badge('Non connecté', 'off')
+    : mt5Status === 'connected' ? badge('Connecté', 'ok')
+    : mt5Status === 'auth_failed' ? badge('Identifiants refusés', 'err')
+    : mt5Status === 'error' ? badge('Erreur', 'err')
+    : mt5Status === 'broker_unavailable' ? badge('Broker bientôt disponible', 'wait')
+    : badge('En attente', 'wait', true)
+  const ctBadge = ctLive.conflict ? badge('Conflit', 'err')
+    : ctLive.connected ? badge('Connecté', 'ok')
+    : ctLive.pending ? badge('Connexion en cours', 'wait', true)
+    : badge('Non connecté', 'off')
+  const ibBadge = !ibkrChecked ? badge('Vérification…', 'off', true)
+    : !ibkrHas ? badge('Non connecté', 'off')
+    : ibkrStatus === 'connected' ? badge('Connecté', 'ok')
+    : ibkrStatus === 'auth_failed' ? badge('Token refusé', 'err')
+    : ibkrStatus === 'error' ? badge('Erreur', 'err')
+    : badge('En attente', 'wait', true)
+
+  const connectedCount = (mt5Status === 'connected' ? 1 : 0) + (ctLive.connected ? 1 : 0) + (ibkrStatus === 'connected' ? 1 : 0)
+  const healthTone: Tone = !lastTradeAt ? 'off' : (Date.now() - new Date(lastTradeAt).getTime() < 86_400_000) ? 'ok' : 'wait'
+  const tgReady = !!(tgToken && tgChat)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
-      {/* Header */}
-      <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        {propFirmStart && <div style={{ marginBottom: 6 }}><PropFirmChip start={propFirmStart} /></div>}
-        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Intégrations</div>
-        <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Connectez vos plateformes de trading — les trades seront analysés automatiquement.</div>
-      </div>
-    <div style={{ padding: 26, overflowY: 'auto', flex: 1 }}>
-
-      {/* ── Indicateur de santé de connexion ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 9, background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 10, padding: '11px 15px', marginBottom: 16 }}>
-        <div style={{ width: 7, height: 7, borderRadius: '50%', background: health.dot, flexShrink: 0 }} />
-        <div style={{ fontSize: 12, color: health.color, lineHeight: 1.5 }}>{health.text}</div>
-      </div>
-
-      {/* ── Plateformes ── */}
-      <div data-tour="integrations" style={{ marginBottom: 8 }}>
-        <div style={{ fontSize: 9, letterSpacing: 2, color: C.te, textTransform: 'uppercase' as const, marginBottom: 12 }}>Plateformes</div>
-        <div className="resp-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 }}>
-
-          {/* MetaTrader 5 — connexion par identifiants (page dédiée) */}
-          <IntCard>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 8, background: C.sf2, border: `.5px solid ${C.b}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, fontWeight: 600, color: C.tm, fontFamily: SANS, flexShrink: 0 }}>MT5</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 500, color: C.tx }}>MetaTrader 5</div>
-                <div style={{ fontSize: 10.5, color: C.td }}>Vantage, IC Markets, XM, FTMO…</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: mt5Status === 'connected' ? C.g : mt5Status === 'auth_failed' || mt5Status === 'error' ? C.red : mt5Has ? C.o : C.b3, ...(mt5Has && mt5Status !== 'connected' && mt5Status !== 'auth_failed' && mt5Status !== 'error' && mt5Status !== 'broker_unavailable' ? { animation: 'pulse 1.5s infinite' } : {}) }} />
-                <span style={{ fontSize: 10, color: mt5Status === 'connected' ? C.g : mt5Status === 'auth_failed' || mt5Status === 'error' ? C.red : mt5Has ? C.o : C.td, letterSpacing: .5 }}>
-                  {mt5Status === 'connected' ? 'CONNECTÉ' : mt5Status === 'auth_failed' ? 'IDENTIFIANTS REFUSÉS' : mt5Status === 'error' ? 'ERREUR' : mt5Status === 'broker_unavailable' ? 'BROKER BIENTÔT DISPONIBLE' : mt5Has ? 'EN ATTENTE…' : 'NON CONNECTÉ'}
-                </span>
-              </div>
-            </div>
-
-            <div style={{ fontSize: 11.5, color: C.td, lineHeight: 1.65, marginBottom: 16 }}>
-              {mt5Has
-                ? (mt5Status === 'auth_failed'
-                    ? 'Identifiants refusés par le broker. Vérifie surtout ton mot de passe (celui de CE compte, idéalement l’investisseur) — numéro et serveur doivent être exacts, au chiffre près. Puis reconnecte-toi.'
-                    : mt5Status === 'broker_unavailable'
-                    ? 'Identifiants enregistrés. Ton broker n’est pas encore pris en charge — on l’active, tes trades remonteront automatiquement dès que c’est prêt.'
-                    : 'Tes trades MT5 remontent automatiquement.')
-                : 'Connecte ton compte avec tes identifiants — tes trades remontent automatiquement, sans rien à installer.'}
-            </div>
-
-            {mt5Has && mt5Info && (
-              <div style={{ fontSize: 11, fontFamily: SANS, color: C.te, marginBottom: 12 }}>
-                {mt5Info.login} · {mt5Info.server}
-              </div>
-            )}
-
-            {mt5Has ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {(mt5Status === 'auth_failed' || mt5Status === 'error') && (
-                  <a
-                    href="/connect/mt5"
-                    style={{ display: 'block', width: '100%', padding: '9px 10px', borderRadius: 7, fontSize: 11, fontFamily: SANS, textAlign: 'center' as const, textDecoration: 'none', background: C.rd, border: `.5px solid ${C.rb}`, color: C.red, boxSizing: 'border-box' as const }}
-                  >
-                    Corriger mes identifiants →
-                  </a>
-                )}
-                <button
-                  onClick={disconnectMt5}
-                  disabled={mt5Saving}
-                  style={{ width: '100%', padding: '9px 10px', borderRadius: 7, fontSize: 11, fontFamily: SANS, cursor: mt5Saving ? 'not-allowed' : 'pointer', background: 'transparent', border: `.5px solid ${C.b}`, color: C.td, transition: 'all .2s', opacity: mt5Saving ? .5 : 1 }}
-                >
-                  {mt5Saving ? '…' : 'Déconnecter →'}
-                </button>
-              </div>
-            ) : (
-              <a
-                href="/connect/mt5"
-                style={{ display: 'block', width: '100%', padding: '9px 10px', borderRadius: 7, fontSize: 11, fontFamily: SANS, textAlign: 'center' as const, textDecoration: 'none', background: C.rd, border: `.5px solid ${C.rb}`, color: C.red, transition: 'all .2s', boxSizing: 'border-box' as const }}
-              >
-                Se connecter →
-              </a>
-            )}
-          </IntCard>
-
-          {/* cTrader OAuth */}
-          <IntCard>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 8, background: C.sf2, border: `.5px solid ${C.b}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: C.tm, fontFamily: SANS, flexShrink: 0 }}>CT</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 500, color: C.tx }}>cTrader</div>
-                <div style={{ fontSize: 10.5, color: C.td }}>Pepperstone, IC Markets, FxPro, Eightcap…</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: ctLive.conflict ? C.red : ctLive.connected ? C.g : ctLive.pending ? C.o : C.b3, ...(ctLive.pending ? { animation: 'pulse 1.5s infinite' } : {}) }} />
-                <span style={{ fontSize: 10, color: ctLive.conflict ? C.red : ctLive.connected ? C.g : ctLive.pending ? C.o : C.td, letterSpacing: .5 }}>
-                  {ctLive.conflict ? 'CONFLIT' : ctLive.connected ? 'CONNECTÉ' : ctLive.pending ? 'CONNEXION EN COURS…' : 'NON CONNECTÉ'}
-                </span>
-              </div>
-            </div>
-
-            {ctLive.conflict && (
-              <div style={{ background: C.rd, border: `.5px solid ${C.rb}`, borderRadius: 7, padding: '9px 12px', marginBottom: 14 }}>
-                <div style={{ fontSize: 11.5, color: C.red, lineHeight: 1.5, fontWeight: 500 }}>
-                  ⚠ Ce compte cTrader est déjà relié à un autre compte Caldra.
-                </div>
-                <div style={{ fontSize: 11, color: C.td, lineHeight: 1.5, marginTop: 4 }}>
-                  Un compte de trading ne peut être connecté qu'à un seul compte Caldra. Déconnecte-le de l'autre compte, ou connecte un autre compte cTrader.
-                </div>
-              </div>
-            )}
-
-            <div style={{ fontSize: 11.5, color: C.td, lineHeight: 1.65, marginBottom: 16 }}>
-              {ctLive.connected
-                ? 'Tes trades cTrader remontent automatiquement via OAuth. Aucun bot à maintenir.'
-                : 'Connexion OAuth one-click — les trades remontent automatiquement, sans bot à installer.'}
-            </div>
-
-            {ctLive.connected ? (
-              <button
-                onClick={disconnectCtrader}
-                disabled={ctDisconnecting}
-                style={{ width: '100%', padding: '9px 10px', borderRadius: 7, fontSize: 11, fontFamily: SANS, cursor: ctDisconnecting ? 'not-allowed' : 'pointer', background: 'transparent', border: `.5px solid ${C.b}`, color: C.td, transition: 'all .2s', opacity: ctDisconnecting ? .5 : 1 }}
-              >
-                {ctDisconnecting ? 'Déconnexion…' : 'Déconnecter →'}
-              </button>
-            ) : (
-              <a
-                href="/api/ctrader/connect"
-                style={{ display: 'block', width: '100%', padding: '9px 10px', borderRadius: 7, fontSize: 11, fontFamily: SANS, textAlign: 'center' as const, textDecoration: 'none', background: C.rd, border: `.5px solid ${C.rb}`, color: C.red, transition: 'all .2s', boxSizing: 'border-box' as const }}
-              >
-                Se connecter →
-              </a>
-            )}
-          </IntCard>
-
-          {/* Interactive Brokers — Flex Web Service (token, worker Node) */}
-          <IntCard>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 8, background: C.sf2, border: `.5px solid ${C.b}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, fontWeight: 600, color: C.tm, fontFamily: SANS, flexShrink: 0 }}>IBKR</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 500, color: C.tx }}>Interactive Brokers</div>
-                <div style={{ fontSize: 10.5, color: C.td }}>Futures · actions · options</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: ibkrStatus === 'connected' ? C.g : ibkrStatus === 'auth_failed' || ibkrStatus === 'error' ? C.red : ibkrHas ? C.o : C.b3, ...(ibkrHas && ibkrStatus !== 'connected' && ibkrStatus !== 'auth_failed' && ibkrStatus !== 'error' ? { animation: 'pulse 1.5s infinite' } : {}) }} />
-                <span style={{ fontSize: 10, color: ibkrStatus === 'connected' ? C.g : ibkrStatus === 'auth_failed' || ibkrStatus === 'error' ? C.red : ibkrHas ? C.o : C.td, letterSpacing: .5 }}>
-                  {ibkrStatus === 'connected' ? 'CONNECTÉ' : ibkrStatus === 'auth_failed' ? 'TOKEN REFUSÉ' : ibkrStatus === 'error' ? 'ERREUR' : ibkrHas ? 'EN ATTENTE…' : 'NON CONNECTÉ'}
-                </span>
-              </div>
-            </div>
-
-            <div style={{ fontSize: 11.5, color: C.td, lineHeight: 1.65, marginBottom: 16 }}>
-              {ibkrHas
-                ? (ibkrStatus === 'auth_failed'
-                    ? 'Token Flex refusé par IBKR. Reconnecte-toi avec un token valide.'
-                    : 'Tes trades IBKR remontent automatiquement via le Flex Web Service.')
-                : 'Via le Flex Web Service (token lecture seule). Gratuit, rien à installer, couvre le futures.'}
-            </div>
-
-            {ibkrHas ? (
-              <button
-                onClick={disconnectIbkr}
-                disabled={ibkrSaving}
-                style={{ width: '100%', padding: '9px 10px', borderRadius: 7, fontSize: 11, fontFamily: SANS, cursor: ibkrSaving ? 'not-allowed' : 'pointer', background: 'transparent', border: `.5px solid ${C.b}`, color: C.td, transition: 'all .2s', opacity: ibkrSaving ? .5 : 1 }}
-              >
-                {ibkrSaving ? '…' : 'Déconnecter →'}
-              </button>
-            ) : (
-              <a
-                href="/connect/ibkr"
-                style={{ display: 'block', width: '100%', padding: '9px 10px', borderRadius: 7, fontSize: 11, fontFamily: SANS, textAlign: 'center' as const, textDecoration: 'none', background: C.rd, border: `.5px solid ${C.rb}`, color: C.red, transition: 'all .2s', boxSizing: 'border-box' as const }}
-              >
-                Se connecter →
-              </a>
-            )}
-          </IntCard>
-
-          {/* Tradovate */}
-          <IntCard style={{ opacity: .5 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 8, background: C.sf2, border: `.5px solid ${C.b}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: C.tm, fontFamily: SANS, flexShrink: 0 }}>TRD</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 500, color: C.tx }}>Tradovate</div>
-                <div style={{ fontSize: 10.5, color: C.td }}>Futures US</div>
-              </div>
-              <span style={{ fontSize: 10, padding: '3px 10px', borderRadius: 99, fontFamily: SANS, whiteSpace: 'nowrap' as const, background: 'rgba(255,255,255,.04)', border: `.5px solid ${C.b}`, color: C.td }}>Prochainement</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: 7 }}>
-              {(['Télécharge le script Caldra pour Tradovate.', 'Colle ta clé API dans les paramètres du script.', 'Lance le script — chaque trade est envoyé automatiquement.'] as string[]).map((t, i) => (
-                <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                  <div style={{ width: 18, height: 18, borderRadius: '50%', background: C.rd, border: `.5px solid ${C.rb}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: C.red, fontFamily: SANS, flexShrink: 0, marginTop: 1 }}>{i + 1}</div>
-                  <div style={{ fontSize: 11, color: C.td, lineHeight: 1.5 }}>{t}</div>
-                </div>
-              ))}
-            </div>
-          </IntCard>
-
+    <div className="sl sl-narrow">
+      <div className="sl-top">
+        <div>
+          <h1>Intégrations</h1>
+          <p>Connecte ta plateforme une fois : chaque trade arrive tout seul dans Caldra et il est analysé dans la seconde.</p>
+        </div>
+        <div className="sl-top-r">
+          {propFirmStart && <PropFirmChip start={propFirmStart} />}
+          <span className="cd-pill">{connectedCount === 0 ? 'Aucune plateforme connectée' : `${connectedCount} plateforme${connectedCount > 1 ? 's' : ''} connectée${connectedCount > 1 ? 's' : ''}`}</span>
         </div>
       </div>
 
-      {/* ── Avancé : clé API pour intégration sur-mesure (repliée par défaut) ── */}
-      <details style={{ marginTop: 24 }}>
-        <summary style={{ fontSize: 9, letterSpacing: 2, color: C.te, textTransform: 'uppercase' as const, cursor: 'pointer' }}>Avancé · clé API</summary>
-        <IntCard style={{ marginTop: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 500, color: C.tx }}>Clé API</div>
-              <div style={{ fontSize: 11, color: C.td, marginTop: 2, lineHeight: 1.5 }}>Optionnel. Sert uniquement à pousser tes trades depuis une plateforme non listée, via ton propre script (POST /api/ingest). Les connexions cTrader, MT5 et IBKR génèrent leur clé toutes seules — tu n&apos;as rien à faire ici.</div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-              <div style={{ width: 6, height: 6, borderRadius: '50%', background: hasKey ? C.g : 'rgba(255,255,255,.18)' }} />
-              <span style={{ fontSize: 10, color: hasKey ? C.g : C.td, letterSpacing: .5 }}>{hasKey ? 'ACTIVE' : 'INACTIVE'}</span>
-            </div>
-          </div>
+      <div className={`callout${healthTone === 'ok' ? ' ok' : ''}`}>
+        <span className={`cd-dot${healthTone === 'ok' ? ' live' : ''}`} style={{ background: healthTone === 'off' ? C.b3 : toneCol(healthTone) }} />
+        <div><b style={{ color: C.tx, fontWeight: 500 }}>Réception des trades · </b>{health.text}</div>
+      </div>
 
+      <div className="sec-h"><h2>Plateformes</h2><p>Sans bot à installer pour MetaTrader 5, cTrader et Interactive Brokers.</p></div>
+      <section className="int-grid" data-tour="integrations">
+        {/* MetaTrader 5 — connexion par identifiants (page dédiée) */}
+        <div className="sl-card int-card">
+          <div className="int-h">
+            <div className="int-logo">MT5</div>
+            <div style={{ minWidth: 0 }}><h3>MetaTrader 5</h3><small>Vantage, IC Markets, XM, FTMO…</small></div>
+            {mt5Badge}
+          </div>
+          <p className="int-p">
+            {mt5Has
+              ? (mt5Status === 'auth_failed'
+                  ? 'Identifiants refusés par le broker. Vérifie surtout le mot de passe de CE compte (idéalement le mot de passe investisseur), puis le numéro et le serveur, au caractère près.'
+                  : mt5Status === 'broker_unavailable'
+                  ? 'Identifiants enregistrés. Ton broker n’est pas encore pris en charge : on l’active et tes trades remonteront automatiquement dès que c’est prêt.'
+                  : 'Tes trades MT5 remontent automatiquement.')
+              : 'Connecte ton compte avec ton numéro, ton mot de passe investisseur et ton serveur. Rien à installer sur ta machine.'}
+          </p>
+          {mt5Has && mt5Info && <div className="int-meta">Compte {mt5Info.login} · {mt5Info.server}</div>}
+          <div className="int-act">
+            {mt5Has ? (
+              <>
+                {(mt5Status === 'auth_failed' || mt5Status === 'error') && <a className="btn btn-p btn-sm" href="/connect/mt5">Corriger mes identifiants</a>}
+                <button className="btn btn-s btn-sm" onClick={disconnectMt5} disabled={mt5Saving}>{mt5Saving ? 'Déconnexion…' : 'Déconnecter'}</button>
+              </>
+            ) : mt5Checked ? (
+              <a className="btn btn-p btn-sm" href="/connect/mt5">Connecter MetaTrader 5</a>
+            ) : null}
+          </div>
+        </div>
+
+        {/* cTrader OAuth */}
+        <div className="sl-card int-card">
+          <div className="int-h">
+            <div className="int-logo">CT</div>
+            <div style={{ minWidth: 0 }}><h3>cTrader</h3><small>Pepperstone, IC Markets, FxPro, Eightcap…</small></div>
+            {ctBadge}
+          </div>
+          {ctLive.conflict && (
+            <div className="callout warn" style={{ marginBottom: 14 }}>
+              <div><b style={{ color: C.tx, fontWeight: 500 }}>Ce compte cTrader est déjà relié à un autre compte Caldra.</b> Un compte de trading ne peut être connecté qu’à un seul compte Caldra : déconnecte-le de l’autre compte, ou connecte un autre compte cTrader.</div>
+            </div>
+          )}
+          <p className="int-p">
+            {ctLive.connected
+              ? 'Tes trades cTrader remontent automatiquement par connexion sécurisée. Aucun bot à maintenir.'
+              : 'Connexion en un clic avec ton compte cTrader : les trades remontent automatiquement, sans bot à installer.'}
+          </p>
+          <div className="int-act">
+            {ctLive.connected ? (
+              <button className="btn btn-s btn-sm" onClick={disconnectCtrader} disabled={ctDisconnecting}>{ctDisconnecting ? 'Déconnexion…' : 'Déconnecter'}</button>
+            ) : (
+              <a className="btn btn-p btn-sm" href="/api/ctrader/connect">Connecter cTrader</a>
+            )}
+          </div>
+        </div>
+
+        {/* Interactive Brokers — Flex Web Service (token, worker Node) */}
+        <div className="sl-card int-card">
+          <div className="int-h">
+            <div className="int-logo">IBKR</div>
+            <div style={{ minWidth: 0 }}><h3>Interactive Brokers</h3><small>Futures, actions, options</small></div>
+            {ibBadge}
+          </div>
+          <p className="int-p">
+            {ibkrHas
+              ? (ibkrStatus === 'auth_failed'
+                  ? 'Token Flex refusé par IBKR. Reconnecte-toi avec un token valide.'
+                  : 'Tes trades IBKR remontent automatiquement via le Flex Web Service.')
+              : 'Via le Flex Web Service, avec un token en lecture seule. Gratuit, rien à installer, compatible futures.'}
+          </p>
+          <div className="int-act">
+            {ibkrHas ? (
+              <button className="btn btn-s btn-sm" onClick={disconnectIbkr} disabled={ibkrSaving}>{ibkrSaving ? 'Déconnexion…' : 'Déconnecter'}</button>
+            ) : ibkrChecked ? (
+              <a className="btn btn-p btn-sm" href="/connect/ibkr">Connecter Interactive Brokers</a>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Tradovate — prochainement */}
+        <div className="sl-card int-card soon">
+          <div className="int-h">
+            <div className="int-logo">TRD</div>
+            <div style={{ minWidth: 0 }}><h3>Tradovate</h3><small>Futures US</small></div>
+            {badge('Prochainement', 'off')}
+          </div>
+          <div className="int-steps">
+            {['Télécharge le script Caldra pour Tradovate.', 'Colle ta clé API dans les paramètres du script.', 'Lance le script : chaque trade est envoyé automatiquement.'].map((t, i) => (
+              <div key={i}><b>{i + 1}</b>{t}</div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="sec-h"><h2>Canaux d’alerte</h2><p>Reçois tes alertes de niveau 2 et 3 en dehors de Caldra, un message par trade.</p></div>
+      <section className="int-grid">
+        {/* Discord */}
+        <div className="sl-card int-card">
+          <div className="int-h">
+            <div className="int-logo">DC</div>
+            <div style={{ minWidth: 0 }}><h3>Discord</h3><small>Webhook · tous les plans</small></div>
+            {webhookUrl ? badge('Configuré', 'ok') : badge('Non configuré', 'off')}
+          </div>
+          <p className="int-p">Colle l’URL du webhook de ton salon : Paramètres du salon, Intégrations, Webhooks.</p>
+          <div className="fm-field" style={{ marginTop: 'auto' }}>
+            <label htmlFor="int-discord">URL du webhook</label>
+            <input id="int-discord" className="fm-input" value={webhookUrl} onChange={e => { setWebhookUrl(e.target.value); setWebhookSave('idle') }} placeholder="https://discord.com/api/webhooks/…" />
+          </div>
+        </div>
+
+        {/* Telegram (Max) */}
+        <div className="sl-card int-card">
+          <div className="int-h">
+            <div className="int-logo">TG</div>
+            <div style={{ minWidth: 0 }}><h3>Telegram {!intIsMax && <span className="tag max">MAX</span>}</h3><small>Bot personnel · plan Max</small></div>
+            {intIsMax ? (tgReady ? badge('Configuré', 'ok') : badge('Non configuré', 'off')) : null}
+          </div>
+          {intIsMax ? (
+            <div className="fm-grid" style={{ marginTop: 'auto' }}>
+              <div className="fm-field">
+                <label htmlFor="int-tg-token">Token du bot</label>
+                <input id="int-tg-token" className="fm-input" value={tgToken} onChange={e => { setTgToken(e.target.value); setWebhookSave('idle') }} placeholder="Créé via @BotFather" />
+              </div>
+              <div className="fm-field">
+                <label htmlFor="int-tg-chat">Chat ID</label>
+                <input id="int-tg-chat" className="fm-input" value={tgChat} onChange={e => { setTgChat(e.target.value); setWebhookSave('idle') }} placeholder="Obtenu via @userinfobot" />
+              </div>
+            </div>
+          ) : (
+            <div className="upsell" style={{ marginTop: 'auto' }}>
+              <p>Les alertes sur ton téléphone via ton propre bot Telegram sont incluses dans le plan <b>Max</b>.</p>
+              {onUpgrade && <button className="btn btn-p btn-sm" onClick={onUpgrade}>Voir le plan Max</button>}
+            </div>
+          )}
+        </div>
+      </section>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <button className="btn btn-p" onClick={saveWebhook} disabled={webhookSave === 'saving'}>{webhookSave === 'saving' ? 'Enregistrement…' : 'Enregistrer les canaux'}</button>
+        {webhookSave === 'saved' && <span className="fm-msg" style={{ color: C.g }}>Canaux enregistrés.</span>}
+        {webhookSave === 'error' && <span className="fm-msg" style={{ color: DANGER }}>L’enregistrement a échoué. Réessaie.</span>}
+      </div>
+
+      {/* Avancé : clé API pour intégration sur-mesure (repliée par défaut) */}
+      <details className="adv" style={{ marginTop: 10 }}>
+        <summary>
+          <span className="chev" style={{ display: 'flex' }}><Ico name="chev" size={14} /></span>
+          Avancé · clé API
+          <small>{hasKey ? 'clé active' : 'aucune clé'}</small>
+        </summary>
+        <div className="adv-body">
+          <p className="int-p">Optionnel. La clé sert uniquement à envoyer tes trades depuis une plateforme non listée, avec ton propre script (POST /api/ingest). Les connexions MetaTrader 5, cTrader et Interactive Brokers gèrent leur clé toutes seules.</p>
           {prefix ? (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, background: 'rgba(255,255,255,.02)', border: `.5px solid ${C.b}`, borderRadius: 7, padding: '10px 14px', marginBottom: 12 }}>
-              <code style={{ color: C.tm, fontSize: 12, fontFamily: SANS }}>
-                {prefix}<span style={{ opacity: .3 }}>{'•'.repeat(18)}</span>
-              </code>
-              <div style={{ display: 'flex', gap: 7, flexShrink: 0 }}>
+            <div className="key">
+              <code>{prefix}<span style={{ opacity: .35 }}>{'•'.repeat(18)}</span></code>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {keyConfirm ? (
                   <>
-                    <button onClick={() => setKeyConfirm(false)} style={{ fontSize: 9, padding: '5px 10px', background: 'transparent', border: `.5px solid ${C.b2}`, borderRadius: 5, color: C.td, cursor: 'pointer', fontFamily: SANS, letterSpacing: 1 }}>Annuler</button>
-                    <button onClick={genKey} disabled={keyLoading} style={{ fontSize: 9, padding: '5px 10px', background: 'rgba(244,63,94,.07)', border: '.5px solid rgba(244,63,94,.22)', borderRadius: 5, color: 'rgba(244,63,94,.75)', cursor: 'pointer', fontFamily: SANS, letterSpacing: 1 }}>Confirmer</button>
+                    <span style={{ fontSize: 12.5, color: C.td, alignSelf: 'center' }}>L’ancienne clé cessera de fonctionner.</span>
+                    <button className="btn btn-s btn-sm" onClick={() => setKeyConfirm(false)}>Annuler</button>
+                    <button className="btn btn-d btn-sm" onClick={genKey} disabled={keyLoading}>{keyLoading ? 'Génération…' : 'Regénérer'}</button>
                   </>
                 ) : (
-                  <button onClick={() => setKeyConfirm(true)} style={{ fontSize: 9, padding: '5px 10px', background: 'transparent', border: `.5px solid ${C.b2}`, borderRadius: 5, color: C.td, cursor: 'pointer', fontFamily: SANS, letterSpacing: 1 }}>Regénérer</button>
+                  <button className="btn btn-s btn-sm" onClick={() => setKeyConfirm(true)}>Regénérer</button>
                 )}
               </div>
             </div>
           ) : (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <span style={{ fontSize: 12.5, color: C.te }}>Aucune clé active</span>
-              <button onClick={genKey} disabled={keyLoading} style={{ padding: '7px 16px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx, fontSize: 11, fontFamily: SANS, cursor: 'pointer', letterSpacing: .5 }}>{keyLoading ? 'Génération…' : 'Générer une clé'}</button>
+            <div className="key">
+              <span style={{ fontSize: 13, color: C.te }}>Aucune clé active</span>
+              <button className="btn btn-p btn-sm" onClick={genKey} disabled={keyLoading}>{keyLoading ? 'Génération…' : 'Générer une clé'}</button>
             </div>
           )}
-
           {newKey && (
-            <div style={{ background: 'rgba(16,185,129,.05)', border: '.5px solid rgba(16,185,129,.18)', borderRadius: 7, padding: '10px 14px', marginBottom: 4 }}>
-              <div style={{ color: 'rgba(16,185,129,.75)', fontSize: 11, marginBottom: 8, fontFamily: SANS }}>⚠ Copiez maintenant — ne sera plus visible.</div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <code style={{ flex: 1, color: 'rgba(134,239,172,.85)', fontSize: 11, fontFamily: SANS, wordBreak: 'break-all' as const, background: 'rgba(16,185,129,.04)', padding: '7px 10px', borderRadius: 5, border: '.5px solid rgba(16,185,129,.14)' }}>{newKey}</code>
-                <button onClick={copyKey} style={{ padding: '7px 12px', background: 'rgba(16,185,129,.09)', border: '.5px solid rgba(16,185,129,.22)', borderRadius: 5, color: 'rgba(16,185,129,.8)', fontSize: 9, fontFamily: SANS, cursor: 'pointer', letterSpacing: 1, flexShrink: 0 }}>{keyCopied ? '✓ Copié' : 'Copier'}</button>
+            <div className="callout ok" style={{ marginTop: 10, flexDirection: 'column', gap: 10 }}>
+              <div>Copie ta clé maintenant : elle ne sera plus affichée.</div>
+              <div className="key" style={{ width: '100%', boxSizing: 'border-box' }}>
+                <code>{newKey}</code>
+                <button className="btn btn-s btn-sm" onClick={copyKey}>{keyCopied ? 'Copiée' : 'Copier'}</button>
               </div>
             </div>
           )}
-        </IntCard>
+        </div>
       </details>
-
-      {/* ── Canaux d'alerte ── (section distincte des plateformes) */}
-      <div style={{ marginTop: 24 }}>
-        <div style={{ fontSize: 9, letterSpacing: 2, color: C.te, textTransform: 'uppercase' as const, marginBottom: 6 }}>Canaux</div>
-        <div style={{ fontSize: 12, color: C.te, marginBottom: 12, lineHeight: 1.5 }}>Reçois tes alertes niveau 2 et 3 hors de l&apos;app.</div>
-        <div className="resp-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 }}>
-
-          {/* Discord */}
-          <IntCard>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 8, background: C.sf2, border: `.5px solid ${C.b}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: C.tm, fontFamily: SANS, flexShrink: 0 }}>DC</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 500, color: C.tx }}>Discord</div>
-                <div style={{ fontSize: 10.5, color: C.td }}>Webhook · tous les plans</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: webhookUrl ? C.g : C.b3 }} />
-                <span style={{ fontSize: 10, color: webhookUrl ? C.g : C.td, letterSpacing: .5 }}>{webhookUrl ? 'CONFIGURÉ' : 'NON CONFIGURÉ'}</span>
-              </div>
-            </div>
-            <div style={{ fontSize: 11.5, color: C.td, lineHeight: 1.65, marginBottom: 12 }}>Colle l&apos;URL du webhook de ton salon Discord (Paramètres du salon → Intégrations → Webhooks).</div>
-            <input style={notifInp} value={webhookUrl} onChange={e => setWebhookUrl(e.target.value)} placeholder="https://discord.com/api/webhooks/…" />
-          </IntCard>
-
-          {/* Telegram (Max) */}
-          <IntCard style={{ opacity: intIsMax ? 1 : .55 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 8, background: C.sf2, border: `.5px solid ${C.b}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: C.tm, fontFamily: SANS, flexShrink: 0 }}>TG</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 500, color: C.tx, display: 'flex', alignItems: 'center', gap: 7 }}>
-                  Telegram
-                  {!intIsMax && <span style={{ fontSize: 8, letterSpacing: 1, color: C.red, border: `.5px solid ${C.red}55`, borderRadius: 4, padding: '1px 4px' }}>MAX</span>}
-                </div>
-                <div style={{ fontSize: 10.5, color: C.td }}>Bot · plan Max</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: (tgToken && tgChat) ? C.g : C.b3 }} />
-                <span style={{ fontSize: 10, color: (tgToken && tgChat) ? C.g : C.td, letterSpacing: .5 }}>{(tgToken && tgChat) ? 'CONFIGURÉ' : 'NON CONFIGURÉ'}</span>
-              </div>
-            </div>
-            <input style={notifInp} disabled={!intIsMax} value={tgToken} onChange={e => setTgToken(e.target.value)} placeholder="Bot token (créé via @BotFather)" />
-            <input style={{ ...notifInp, marginTop: 8 }} disabled={!intIsMax} value={tgChat} onChange={e => setTgChat(e.target.value)} placeholder="Chat ID (obtenu via @userinfobot)" />
-            {!intIsMax && <div style={{ fontSize: 11, color: C.te, marginTop: 8 }}>Le canal Telegram est inclus dans le plan Max.</div>}
-          </IntCard>
-
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
-          <button onClick={saveWebhook} disabled={webhookSave === 'saving'} style={{ padding: '9px 20px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx, fontSize: 11, fontFamily: SANS, cursor: webhookSave === 'saving' ? 'not-allowed' : 'pointer', opacity: webhookSave === 'saving' ? .6 : 1 }}>
-            {webhookSave === 'saving' ? 'Enregistrement…' : 'Enregistrer les canaux'}
-          </button>
-          {webhookSave === 'saved' && <span style={{ fontSize: 11, color: C.g }}>✓ Enregistré</span>}
-          {webhookSave === 'error' && <span style={{ fontSize: 11, color: C.red }}>Erreur — réessaie</span>}
-        </div>
-      </div>
-
-    </div>
     </div>
   )
 }
@@ -1979,31 +1882,26 @@ namespace CaldraBot
 // IMPORTANT : RuleGroup/RuleField sont au niveau MODULE (pas dans ReglesPanel). Définis
 // à l'intérieur, ils étaient recréés à chaque frappe → React remontait l'input → perte
 // du focus à chaque caractère.
-function RuleGroup({ title, desc, children, tour }: { title: string; desc?: string; children: React.ReactNode; tour?: string }) {
-  const C = useContext(ThemeCtx)
+function RuleGroup({ title, desc, children, tour, right }: { title: string; desc?: string; children: React.ReactNode; tour?: string; right?: React.ReactNode }) {
   return (
-    <div data-tour={tour} style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 22, position: 'relative', overflow: 'hidden' }}>
-      <div style={{ fontSize: 14, fontWeight: 500, color: C.tx, marginBottom: desc ? 3 : 18 }}>{title}</div>
-      {desc && <div style={{ fontSize: 11, color: C.td, marginBottom: 18 }}>{desc}</div>}
-      {children}
+    <div className="sl-card" data-tour={tour}>
+      <div className="sl-ct" style={desc ? { marginBottom: 6 } : undefined}><h2>{title}</h2>{right}</div>
+      {desc && <p className="rg-desc">{desc}</p>}
+      <div className="fm-rows">{children}</div>
     </div>
   )
 }
 
-function RuleField({ label, unit, children }: { label: string; unit?: string; children: React.ReactNode }) {
-  const C = useContext(ThemeCtx)
+function RuleField({ label, hint, unit, sw, children }: { label: string; hint?: string | null; unit?: string; sw?: boolean; children: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: `.5px solid rgba(255,255,255,.04)` }}>
-      <span style={{ fontSize: 12.5, color: C.tm }}>{label}</span>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {children}
-        {unit && <span style={{ fontSize: 11, color: C.te, fontFamily: SANS, width: 26 }}>{unit}</span>}
-      </div>
+    <div className={`fm-row${sw ? ' sw' : ''}`}>
+      <div className="fm-l"><span>{label}</span>{hint && <small>{hint}</small>}</div>
+      <div className="fm-in">{children}{unit !== undefined && <span className="fm-unit">{unit}</span>}</div>
     </div>
   )
 }
 
-function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null; plan?: string; onSaved?: (r: TradingRules) => void }) {
+function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRules | null; plan?: string; onSaved?: (r: TradingRules) => void; onUpgrade?: () => void }) {
   const C = useContext(ThemeCtx)
   const isMaxRules = isMaxPlan(plan)
   const [detCfg, setDetCfg] = useState<Record<string, any>>((initial as any)?.detector_config || {})
@@ -2142,6 +2040,7 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
     e.preventDefault(); setSave('saving')
     const payload = { ...rules, detector_config: detCfg, prop_firm: propFirm || null, prop_firm_started_at: propFirm ? (propFirmStart || new Date().toISOString()) : null, prop_firm_phase_started_at: propFirm ? (propFirmPhaseStart || propFirmStart || new Date().toISOString()) : null, prop_firm_active: !!(propActive && propFirm), prop_firm_phase: propPhase }
     const res = await fetch('/api/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    if (res.ok) savedSnap.current = snapshot()
     setSave(res.ok ? 'saved' : 'error')
     if (res.ok) {
       // Si la FENÊTRE de scope prop firm a changé (firme, activation/désactivation, date
@@ -2161,182 +2060,106 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
     }
   }
 
-  const inputStyle: React.CSSProperties = {
-    background: 'rgba(255,255,255,.05)', border: `.5px solid ${C.b2}`, borderRadius: 6,
-    padding: '7px 11px', fontSize: 13, fontFamily: SANS, color: C.tx, width: 80,
-    textAlign: 'right', outline: 'none', transition: 'border-color .2s',
+  // Suivi des modifications non enregistrées (instantané de l'état au chargement / au dernier enregistrement).
+  const snapshot = () => JSON.stringify([rules, detCfg, propFirm, propActive, propPhase, propFirmStart, propFirmPhaseStart])
+  const savedSnap = useRef<string | null>(null)
+  if (savedSnap.current === null) savedSnap.current = snapshot()
+  const dirty = snapshot() !== savedSnap.current || !initial
+
+  const acct = Number(rules.account_size) || 0
+  const eur = (pct: unknown) => {
+    const v = acct * Number(pct) / 100
+    return acct > 0 && isFinite(v) && v > 0 ? `${Math.round(v).toLocaleString('fr-FR')} €` : null
   }
+  const ddEur = eur(rules.max_daily_drawdown_pct)
+  const riskEur = eur(rules.max_risk_per_trade_pct)
+  const sw = (on: boolean, onClick: () => void, label: string) => (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} className={`fm-sw${on ? ' on' : ''}`} onClick={onClick}><i /></button>
+  )
+  const maxExtra = DETECTOR_DEFS.filter(d => MAX_ONLY_DETECTORS.has(d.type) && d.type !== 'consistency_rule' && d.type !== 'near_target_oversizing')
+  const activeCount = DETECTOR_DEFS.filter(d => detEnabled(d.type)).length
+  const pfPreset = propFirm ? PROPFIRM_PRESETS.find(p => p.id === propFirm) : null
+  const pfTarget = pfPreset ? targetForPhase(pfPreset, propPhase) : 0
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
-      {/* Modale de confirmation Caldra (changement de firme / recommencer) */}
+    <div className="sl sl-narrow">
+      {/* Modale de confirmation Caldra (changement de firme, de phase, recommencer) */}
       {confirmBox && createPortal(
-        <div onClick={() => setConfirmBox(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100000, padding: 20 }}>
-          <div onClick={e => e.stopPropagation()} style={{ width: 'min(420px, 100%)', background: C.sf, border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden', boxShadow: '0 24px 64px rgba(0,0,0,.6)', fontFamily: SANS, position: 'relative' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(153,132,216,.9) 40%, transparent)' }} />
-            <div style={{ padding: '20px 22px' }}>
-              <div style={{ fontSize: 15, fontWeight: 600, color: C.tx, marginBottom: 9 }}>{confirmBox.title}</div>
-              <div style={{ fontSize: 12.5, color: C.td, lineHeight: 1.6, whiteSpace: 'pre-line' as const }}>{confirmBox.body}</div>
-              <div style={{ display: 'flex', gap: 10, marginTop: 22, justifyContent: 'flex-end' }}>
-                <button type="button" onClick={() => setConfirmBox(null)} style={{ padding: '8px 16px', borderRadius: 8, cursor: 'pointer', fontSize: 12.5, fontFamily: SANS, background: 'transparent', color: C.td, border: `.5px solid ${C.b2}` }}>Annuler</button>
-                <button type="button" onClick={() => { const fn = confirmBox.onConfirm; setConfirmBox(null); fn() }} style={{ padding: '8px 16px', borderRadius: 8, cursor: 'pointer', fontSize: 12.5, fontWeight: 600, fontFamily: SANS, background: C.btn, color: C.btnTx, border: 'none' }}>{confirmBox.confirmLabel}</button>
-              </div>
+        <div className="modal-bg" onClick={() => setConfirmBox(null)}>
+          <div className="modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
+            <h3>{confirmBox.title}</h3>
+            <p>{confirmBox.body}</p>
+            <div className="modal-act">
+              <button type="button" className="btn btn-s" onClick={() => setConfirmBox(null)}>Annuler</button>
+              <button type="button" className="btn btn-p" onClick={() => { const fn = confirmBox.onConfirm; setConfirmBox(null); fn() }}>{confirmBox.confirmLabel}</button>
             </div>
           </div>
         </div>,
         document.body
       )}
-      {/* Header */}
-      <div style={{ padding: '18px 28px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Règles de session</div>
-        <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Ces seuils définissent quand Caldra déclenche une alerte. Modifiables à tout moment.</div>
-      </div>
-    <div style={{ padding: '22px 28px', overflowY: 'auto', flex: 1 }}>
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* Mode prop firm — presets de garde-fous (plan Max) */}
-        <RuleGroup tour="rules" title="Mode prop firm" desc="Aligne tes garde-fous de risque sur les règles d’un challenge prop firm.">
-          {!isMaxRules ? (
-            <div style={{ fontSize: 12.5, color: C.td, lineHeight: 1.5 }}>Le mode prop firm (presets FTMO, FundedNext, The5ers…) est inclus dans le plan <span style={{ color: C.tx }}>Max</span>.</div>
-          ) : (
-            <div>
-              {/* Toggle on/off mémorisé : couper le mode garde la firme + la date d'activation. */}
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', userSelect: 'none' as const }}>
-                <input type="checkbox" checked={propActive} onChange={e => togglePropMode(e.target.checked)} style={{ display: 'none' }} />
-                <span style={{ width: 34, height: 20, borderRadius: 10, background: propActive ? C.red : 'rgba(255,255,255,.12)', position: 'relative', transition: 'background .15s', flexShrink: 0 }}>
-                  <span style={{ position: 'absolute', top: 2, left: propActive ? 16 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
-                </span>
-                <span style={{ fontSize: 13, color: C.tx, fontFamily: SANS }}>Activer le mode prop firm</span>
-              </label>
-              {propActive && (
-              <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 11.5, color: C.te, marginBottom: 10, lineHeight: 1.5 }}>Choisis ta firme : tes garde-fous s’alignent dessus, et la Session/Analytique se scopent depuis l’activation.</div>
-              <div style={{ fontSize: 11, color: '#c3b6f2', background: 'rgba(153,132,216,.08)', border: '.5px solid rgba(153,132,216,.25)', borderRadius: 7, padding: '9px 11px', marginBottom: 12, lineHeight: 1.5 }}>
-                ℹ️ En mode prop firm, tes <strong style={{ fontWeight: 600 }}>chiffres</strong> (P&amp;L, drawdown, win rate) ne comptent qu’à partir de l’activation du challenge — ils repartent de zéro. Ton <strong style={{ fontWeight: 600 }}>historique comportemental</strong> (tes patterns, tes habitudes), lui, reste conservé sur toute ta durée.
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {PROPFIRM_PRESETS.map(pf => {
-                  const on = propFirm === pf.id
-                  return (
-                    <button key={pf.id} type="button" onClick={() => applyPropFirm(pf.id)} style={{
-                      padding: '7px 13px', borderRadius: 7, cursor: 'pointer', fontSize: 12, fontFamily: SANS, transition: 'all .15s',
-                      background: on ? C.red : 'rgba(255,255,255,.05)', color: on ? '#fff' : C.tm,
-                      border: `.5px solid ${on ? C.red : C.b2}`,
-                    }}>{pf.name}</button>
-                  )
-                })}
-              </div>
-              {propFirm && (
-                <div style={{ marginTop: 14 }}>
-                  <div style={{ fontSize: 10.5, color: C.te, letterSpacing: .5, marginBottom: 8, fontFamily: SANS, textTransform: 'uppercase' as const }}>Phase du challenge</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {PROPFIRM_PHASES.map(ph => {
-                      const on = propPhase === ph.id
-                      const pf2 = PROPFIRM_PRESETS.find(p => p.id === propFirm)
-                      const tgt = pf2 ? targetForPhase(pf2, ph.id) : 0
-                      return (
-                        <button key={ph.id} type="button" onClick={() => changePhase(ph.id)} style={{
-                          padding: '7px 13px', borderRadius: 7, cursor: 'pointer', fontSize: 12, fontFamily: SANS, transition: 'all .15s',
-                          background: on ? C.red : 'rgba(255,255,255,.05)', color: on ? '#fff' : C.tm,
-                          border: `.5px solid ${on ? C.red : C.b2}`,
-                        }}>{ph.label}{tgt > 0 ? ` · ${tgt}%` : ''}</button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-              {propFirm && (() => {
-                const pf = PROPFIRM_PRESETS.find(p => p.id === propFirm)
-                if (!pf) return null
-                const tgt = targetForPhase(pf, propPhase)
-                return (
-                  <div style={{ fontSize: 11.5, color: C.te, marginTop: 12, lineHeight: 1.6 }}>
-                    {tgt > 0 && <>Objectif <span style={{ color: C.tm }}>{PROPFIRM_PHASES.find(p => p.id === propPhase)?.label}</span> : <span style={{ color: C.tm }}>+{tgt}%</span> · </>}perte journalière max <span style={{ color: C.tm }}>{pf.daily}%</span> · perte totale max <span style={{ color: C.tm }}>{pf.total}%</span>. Le <span style={{ color: C.tm }}>suivi de challenge</span> s’affiche dans l’onglet Session.
-                    <br />Valeurs du challenge 2-step phare — vérifie selon ta variante exacte, puis sauvegarde.
-                  </div>
-                )
-              })()}
-              {propFirm && propFirmStart && (
-                <button type="button" onClick={restartChallenge} style={{
-                  marginTop: 14, padding: '8px 14px', borderRadius: 7, cursor: 'pointer', fontSize: 12, fontFamily: SANS,
-                  background: 'transparent', color: '#c3b6f2', border: '.5px solid rgba(153,132,216,.4)', transition: 'all .15s',
-                }}
-                  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(153,132,216,.1)' }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}>
-                  ↻ Recommencer le challenge
-                </button>
-              )}
-              </div>
-              )}
-            </div>
-          )}
-        </RuleGroup>
 
-        <div className="rules-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          <RuleGroup title="Risk management" desc="Niveau 2 si seuil dépassé">
-            <RuleField label="Taille du compte" unit="€">
-              <input style={{ ...inputStyle, width: 100 }} type="number" min={100} max={10000000} step={100} value={rules.account_size ?? 10000} onChange={e => set('account_size', e.target.value)} />
+      <div className="sl-top">
+        <div>
+          <h1>Règles</h1>
+          <p>Tes garde-fous. Caldra compare chaque trade à ces seuils et t’alerte dès que tu t’en écartes. Tu peux les modifier à tout moment.</p>
+        </div>
+        <div className="sl-top-r">
+          {propActive && propFirm && propFirmStart && <PropFirmChip start={propFirmStart} />}
+          <span className="cd-pill">Fenêtre {(rules.session_start || '').slice(0, 5)}–{(rules.session_end || '').slice(0, 5)}</span>
+        </div>
+      </div>
+
+      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <section className="rg-grid">
+          <RuleGroup tour="rules" title="Gestion du risque" desc="Ce que tu acceptes de perdre, sur la journée et sur chaque trade.">
+            <RuleField label="Taille du compte" hint="Base de calcul de tes limites en euros." unit="€">
+              <input className="fm-input num" style={{ width: 120 }} type="number" min={100} max={10000000} step={100} value={rules.account_size ?? 10000} onChange={e => set('account_size', e.target.value)} />
             </RuleField>
-            <RuleField label="Drawdown max journalier" unit="%">
-              <input style={inputStyle} type="number" min={0.1} max={20} step={0.1} value={rules.max_daily_drawdown_pct} onChange={e => set('max_daily_drawdown_pct', e.target.value)} />
+            <RuleField label="Perte max par jour" hint={`Alerte à 80 % de la limite, alerte grave à 100 %.${ddEur ? ` Ici : ${ddEur}.` : ''}`} unit="%">
+              <input className="fm-input num" type="number" min={0.1} max={20} step={0.1} value={rules.max_daily_drawdown_pct} onChange={e => set('max_daily_drawdown_pct', e.target.value)} />
             </RuleField>
-            <RuleField label="Risk max par trade" unit="%">
-              <input style={inputStyle} type="number" min={0.1} max={10} step={0.1} value={rules.max_risk_per_trade_pct} onChange={e => set('max_risk_per_trade_pct', e.target.value)} />
+            <RuleField label="Risque max par trade" hint={`Au-delà : alerte de risque dépassé ou de stop non tenu.${riskEur ? ` Ici : ${riskEur}.` : ''}`} unit="%">
+              <input className="fm-input num" type="number" min={0.1} max={10} step={0.1} value={rules.max_risk_per_trade_pct} onChange={e => set('max_risk_per_trade_pct', e.target.value)} />
             </RuleField>
-            <RuleField label="Levier max" unit="×">
-              <input style={inputStyle} type="number" min={1} max={500} step={1} value={rules.max_leverage ?? 30} onChange={e => set('max_leverage', e.target.value)} />
+            <RuleField label="Levier max" hint="Au-delà : alerte de sur-exposition." unit="×">
+              <input className="fm-input num" type="number" min={1} max={500} step={1} value={rules.max_leverage ?? 30} onChange={e => set('max_leverage', e.target.value)} />
             </RuleField>
-            <RuleField label="Alerter si trade sans stop-loss">
-              <button
-                type="button" role="switch" aria-checked={!!rules.require_stop_loss}
-                onClick={() => setBool('require_stop_loss', !rules.require_stop_loss)}
-                style={{
-                  width: 40, height: 22, borderRadius: 11, border: 'none', cursor: 'pointer', padding: 2,
-                  background: rules.require_stop_loss ? C.red : 'rgba(255,255,255,.12)',
-                  display: 'flex', alignItems: 'center',
-                  justifyContent: rules.require_stop_loss ? 'flex-end' : 'flex-start',
-                  transition: 'background .2s',
-                }}
-              >
-                <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff', display: 'block' }} />
-              </button>
+            <RuleField sw label="Exiger un stop-loss" hint="Alerte quand un trade se ferme sans stop.">
+              {sw(!!rules.require_stop_loss, () => setBool('require_stop_loss', !rules.require_stop_loss), 'Exiger un stop-loss')}
             </RuleField>
           </RuleGroup>
 
-          <RuleGroup title="Discipline comportementale" desc="Niveau 1 si 80% approché · Niveau 2 si dépassé">
-            <RuleField label="Max trades par session">
-              <input style={inputStyle} type="number" min={1} max={100} step={1} value={rules.max_trades_per_session} onChange={e => set('max_trades_per_session', e.target.value)} />
+          <RuleGroup title="Discipline" desc="Le rythme que tu t’imposes pendant la session.">
+            <RuleField label="Trades max par session" hint="Alerte à 80 % de ce nombre, puis à 100 %." unit="">
+              <input className="fm-input num" type="number" min={1} max={100} step={1} value={rules.max_trades_per_session} onChange={e => set('max_trades_per_session', e.target.value)} />
             </RuleField>
-            <RuleField label="Pertes consécutives max">
-              <input style={inputStyle} type="number" min={1} max={20} step={1} value={rules.max_consecutive_losses} onChange={e => set('max_consecutive_losses', e.target.value)} />
+            <RuleField label="Pertes d’affilée max" hint="Alerte dès que la série atteint ce nombre." unit="">
+              <input className="fm-input num" type="number" min={1} max={20} step={1} value={rules.max_consecutive_losses} onChange={e => set('max_consecutive_losses', e.target.value)} />
             </RuleField>
-            <RuleField label="Délai min entre trades" unit="sec">
-              <input style={inputStyle} type="number" min={0} max={3600} step={10} value={rules.min_time_between_entries_sec} onChange={e => set('min_time_between_entries_sec', e.target.value)} />
+            <RuleField label="Délai min entre deux trades" hint="Une entrée plus rapide après une sortie déclenche une alerte." unit="s">
+              <input className="fm-input num" type="number" min={0} max={3600} step={10} value={rules.min_time_between_entries_sec} onChange={e => set('min_time_between_entries_sec', e.target.value)} />
             </RuleField>
-            <RuleField label="Début de session">
-              <input style={{ ...inputStyle, width: 100, textAlign: 'center' }} type="time" value={(rules.session_start || '').slice(0, 5)} onChange={e => set('session_start', e.target.value)} />
+          </RuleGroup>
+
+          <RuleGroup title="Fenêtre de session" desc="Les heures où tu as prévu de trader.">
+            <RuleField label="Début" hint="Un trade hors de la fenêtre déclenche une alerte.">
+              <input className="fm-input time" type="time" value={(rules.session_start || '').slice(0, 5)} onChange={e => set('session_start', e.target.value)} />
             </RuleField>
-            <RuleField label="Fin de session">
-              <input style={{ ...inputStyle, width: 100, textAlign: 'center' }} type="time" value={(rules.session_end || '').slice(0, 5)} onChange={e => set('session_end', e.target.value)} />
+            <RuleField label="Fin" hint="Une entrée juste avant la fin, sur une session perdante, est signalée.">
+              <input className="fm-input time" type="time" value={(rules.session_end || '').slice(0, 5)} onChange={e => set('session_end', e.target.value)} />
             </RuleField>
-            <RuleField label="Fuseau horaire">
-              <select
-                style={{ ...inputStyle, width: 180, cursor: 'pointer', appearance: 'none', WebkitAppearance: 'none', backgroundColor: 'rgba(255,255,255,.05)', color: C.tx }}
-                value={(rules as any).timezone || detectTz()}
-                onChange={e => set('timezone' as any, e.target.value)}
-              >
+            <RuleField label="Fuseau horaire" hint="Le fuseau de tes heures de session.">
+              <select className="fm-input" style={{ width: 250 }} value={(rules as any).timezone || detectTz()} onChange={e => set('timezone' as any, e.target.value)}>
                 {(() => {
                   const detected = detectTz()
-                  const optStyle = { background: '#0b0c0f', color: '#e8eaee' }
                   return (
                     <>
-                      <optgroup label="Détecté" style={optStyle}>
-                        <option value={detected} style={optStyle}>{tzLabel(detected)} — {detected}</option>
+                      <optgroup label="Détecté">
+                        <option value={detected}>{tzLabel(detected)} · {detected}</option>
                       </optgroup>
                       {TZ_GROUPS.map(g => (
-                        <optgroup key={g.label} label={g.label} style={optStyle}>
-                          {g.zones.map(tz => (
-                            <option key={tz} value={tz} style={optStyle}>{tzLabel(tz)} — {tz}</option>
-                          ))}
+                        <optgroup key={g.label} label={g.label}>
+                          {g.zones.map(tz => <option key={tz} value={tz}>{tzLabel(tz)} · {tz}</option>)}
                         </optgroup>
                       ))}
                     </>
@@ -2345,53 +2168,94 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
               </select>
             </RuleField>
           </RuleGroup>
-        </div>
 
-        {/* Notifications d'encouragement — tous plans */}
-        <RuleGroup title="Notifications" desc="Retours positifs sobres sur ton comportement : sang-froid, limites respectées, sessions propres, séries de discipline. Au maximum un par jour.">
-          <RuleField label="Notifications d'encouragement">
-            <button
-              type="button" role="switch" aria-checked={positiveNudgesOn}
-              onClick={() => setPositiveNudges(!positiveNudgesOn)}
-              style={{
-                width: 40, height: 22, borderRadius: 11, border: 'none', cursor: 'pointer', padding: 2,
-                background: positiveNudgesOn ? C.red : 'rgba(255,255,255,.12)',
-                display: 'flex', alignItems: 'center',
-                justifyContent: positiveNudgesOn ? 'flex-end' : 'flex-start',
-                transition: 'background .2s',
-              }}
-            >
-              <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff', display: 'block' }} />
-            </button>
-          </RuleField>
+          <RuleGroup title="Notifications" desc="Des retours positifs sobres, en plus des alertes.">
+            <RuleField sw label="Notifications d’encouragement" hint="Au plus une par jour : sang-froid, limites respectées, session propre, série de discipline.">
+              {sw(positiveNudgesOn, () => setPositiveNudges(!positiveNudgesOn), 'Notifications d’encouragement')}
+            </RuleField>
+          </RuleGroup>
+        </section>
+
+        {/* Mode prop firm — presets de garde-fous (plan Max) */}
+        <RuleGroup title="Mode prop firm" right={!isMaxRules ? <span className="tag max">MAX</span> : (propActive && pfPreset ? <span>{pfPreset.name}</span> : undefined)}
+          desc="Aligne tes garde-fous sur les règles de ton challenge et suis ta progression jour après jour.">
+          {!isMaxRules ? (
+            <div className="upsell">
+              <p>Le mode prop firm (FTMO, FundedNext, The5ers…) cale ta perte journalière sur celle de ta firme, suit ton objectif par phase et isole les chiffres de ton challenge. Il est inclus dans le plan <b>Max</b>.</p>
+              {onUpgrade && <button type="button" className="btn btn-p btn-sm" onClick={onUpgrade}>Voir le plan Max</button>}
+            </div>
+          ) : (
+            <>
+              <RuleField sw label="Activer le mode prop firm" hint="Couper le mode ne perd rien : ta firme et ta date de départ restent mémorisées.">
+                {sw(propActive, () => togglePropMode(!propActive), 'Activer le mode prop firm')}
+              </RuleField>
+              {propActive && (
+                <div className="pf-body">
+                  <div className="callout info">
+                    <div>En mode prop firm, tes <b style={{ fontWeight: 500, color: C.tx }}>chiffres</b> (P&amp;L, drawdown, taux de réussite) repartent de zéro à l’activation du challenge. Ton <b style={{ fontWeight: 500, color: C.tx }}>historique comportemental</b>, lui, reste conservé sur toute ta durée.</div>
+                  </div>
+                  <div className="fm-field">
+                    <label>Ta firme</label>
+                    <div className="seg">
+                      {PROPFIRM_PRESETS.map(pf => (
+                        <button key={pf.id} type="button" className={propFirm === pf.id ? 'on' : undefined} onClick={() => applyPropFirm(pf.id)}>{pf.name}</button>
+                      ))}
+                    </div>
+                  </div>
+                  {pfPreset && (
+                    <div className="fm-field">
+                      <label>Phase du challenge</label>
+                      <div className="seg">
+                        {PROPFIRM_PHASES.map(ph => {
+                          const tgt = targetForPhase(pfPreset, ph.id)
+                          return <button key={ph.id} type="button" className={propPhase === ph.id ? 'on' : undefined} onClick={() => changePhase(ph.id)}>{ph.label}{tgt > 0 ? ` · ${tgt} %` : ''}</button>
+                        })}
+                      </div>
+                    </div>
+                  )}
+                  {pfPreset && (
+                    <>
+                      <div className="pf-facts">
+                        <div><small>Objectif {PROPFIRM_PHASES.find(p => p.id === propPhase)?.label}</small><b>{pfTarget > 0 ? `+${pfTarget} %` : 'aucun'}</b></div>
+                        <div><small>Perte journalière max</small><b>{pfPreset.daily} %</b></div>
+                        <div><small>Perte totale max</small><b>{pfPreset.total} %</b></div>
+                      </div>
+                      <p className="rg-desc" style={{ margin: 0 }}>Valeurs du challenge 2-step principal de la firme : vérifie selon ta variante exacte. Le suivi du challenge s’affiche dans Session live.</p>
+                    </>
+                  )}
+                  {pfPreset && propFirmStart && (
+                    <div><button type="button" className="btn btn-s btn-sm" onClick={restartChallenge}>Recommencer le challenge</button></div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
         </RuleGroup>
 
         {/* Détecteurs — on/off + seuils (plan Max) */}
-        <RuleGroup title="Détecteurs" desc="Active ou coupe chaque détecteur, et ajuste ses seuils.">
+        <RuleGroup title="Détecteurs" right={isMaxRules ? <span>{activeCount} actifs sur {DETECTOR_DEFS.length}</span> : <span className="tag max">MAX</span>}
+          desc="Coupe un détecteur qui ne colle pas à ta façon de trader, ou ajuste son seuil.">
           {!isMaxRules ? (
-            <div style={{ fontSize: 12.5, color: C.td, lineHeight: 1.5 }}>Le réglage individuel des 23 détecteurs (marche/arrêt + seuils) est inclus dans le plan <span style={{ color: C.tx }}>Max</span>.</div>
+            <div className="upsell">
+              <p>Le réglage de chaque détecteur (marche ou arrêt, seuils) est inclus dans le plan <b>Max</b>, avec {maxExtra.length} détecteurs de plus : {maxExtra.map(d => d.label).join(', ')}.</p>
+              {onUpgrade && <button type="button" className="btn btn-p btn-sm" onClick={onUpgrade}>Voir le plan Max</button>}
+            </div>
           ) : (
-            <div>
+            <div className="det-list">
               {DETECTOR_DEFS.map(d => {
                 const on = detEnabled(d.type)
                 return (
-                  <div key={d.type} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: `.5px solid rgba(255,255,255,.04)` }}>
-                    <span style={{ fontSize: 12.5, color: on ? C.tm : C.te, display: 'flex', alignItems: 'center', gap: 7 }}>
-                      {d.label}
-                      {d.max && <span style={{ fontSize: 8, letterSpacing: 1, color: C.te, border: `.5px solid ${C.b2}`, borderRadius: 4, padding: '1px 4px' }}>MAX</span>}
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div key={d.type} className={`det-row${on ? '' : ' off'}`}>
+                    <span>{d.label}{MAX_ONLY_DETECTORS.has(d.type) && <span className="tag max">MAX</span>}</span>
+                    <div className="det-th">
                       {on && d.thresholds?.map(th => (
-                        <span key={th.key} style={{ display: 'flex', alignItems: 'center', gap: 4 }} title={th.label}>
-                          <input type="number" min={th.min} max={th.max} step={th.step} value={detThresh(d.type, th.key, th.def)} onChange={e => setDetThresh(d.type, th.key, e.target.value)} style={{ ...inputStyle, width: 58 }} />
-                          {th.unit && <span style={{ fontSize: 10, color: C.te }}>{th.unit}</span>}
-                        </span>
+                        <label key={th.key} className="det-th" title={th.label}>
+                          <small>{th.label}</small>
+                          <input className="fm-input num sm" type="number" min={th.min} max={th.max} step={th.step} value={detThresh(d.type, th.key, th.def)} onChange={e => setDetThresh(d.type, th.key, e.target.value)} />
+                          {th.unit && <small>{th.unit}</small>}
+                        </label>
                       ))}
-                      <button type="button" onClick={() => setDetEnabled(d.type, !on)} style={{
-                        width: 34, height: 19, borderRadius: 10, border: 'none', cursor: 'pointer', padding: 2, flexShrink: 0,
-                        background: on ? C.red : 'rgba(255,255,255,.12)', display: 'flex', alignItems: 'center',
-                        justifyContent: on ? 'flex-end' : 'flex-start', transition: 'background .2s',
-                      }}><span style={{ width: 15, height: 15, borderRadius: '50%', background: '#fff', display: 'block' }} /></button>
+                      {sw(on, () => setDetEnabled(d.type, !on), `${on ? 'Couper' : 'Activer'} ${d.label}`)}
                     </div>
                   </div>
                 )
@@ -2400,19 +2264,15 @@ function ReglesPanel({ initial, plan, onSaved }: { initial: TradingRules | null;
           )}
         </RuleGroup>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <button type="submit" disabled={save === 'saving'} style={{
-            padding: '12px 28px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx,
-            fontSize: 13, fontFamily: SANS, cursor: save === 'saving' ? 'not-allowed' : 'pointer',
-            fontWeight: 500, transition: 'opacity .2s', opacity: save === 'saving' ? .6 : 1,
-          }}>
-            {save === 'saving' ? 'Enregistrement…' : 'Sauvegarder les règles'}
-          </button>
-          {save === 'saved' && <span style={{ color: C.g, fontSize: 11, fontFamily: SANS }}>✓ Mis à jour</span>}
-          {save === 'error' && <span style={{ color: C.red, fontSize: 11, fontFamily: SANS }}>Erreur — réessayez</span>}
+        <div className={`rg-save${dirty ? ' dirty' : ''}`}>
+          <span className="cd-dot" style={{ background: save === 'error' ? DANGER : dirty ? C.o : C.g }} />
+          <div>
+            <b>{save === 'saving' ? 'Enregistrement…' : save === 'error' ? 'L’enregistrement a échoué' : dirty ? 'Modifications non enregistrées' : save === 'saved' ? 'Règles enregistrées' : 'Tes règles sont à jour'}</b>
+            <small>{save === 'error' ? 'Vérifie ta connexion, puis réessaie.' : dirty ? 'Enregistre pour les appliquer à tes prochains trades.' : 'Caldra les applique à chaque trade analysé.'}</small>
+          </div>
+          <button type="submit" className="btn btn-p" disabled={save === 'saving' || (!dirty && save !== 'error')}>{save === 'saving' ? 'Enregistrement…' : 'Enregistrer'}</button>
         </div>
       </form>
-    </div>
     </div>
   )
 }
@@ -2630,7 +2490,7 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
 // ── BillingPanel ───────────────────────────────────────────────────────────────
 function BillingPanel({ plan: initialPlan }: { plan: string }) {
   const C = useContext(ThemeCtx)
-  const [plan]   = useState(initialPlan)
+  const [plan] = useState(initialPlan)
   const [loading, setLoading] = useState<string | null>(null)
 
   async function checkout(planKey: string) {
@@ -2655,85 +2515,71 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
   }
 
   const isPaid = isPaidPlan(plan)
+  const current = isMaxPlan(plan) ? 'max' : plan
 
   const plans = [
     {
-      id: 'pro', name: 'Pro', price: '19€',
-      accent: C.g, accentAlpha: 'rgba(63,203,127,',
-      features: ['14 détecteurs comportementaux', 'Dashboard temps réel', '4 patterns récurrents', 'Alertes Discord', 'Personnalisation des règles', 'Rapport mensuel', 'Historique illimité'],
+      id: 'pro', name: 'Pro', price: '19 €',
+      sub: 'L’essentiel pour voir tes écarts en direct et garder une trace de chaque session.',
+      features: ['14 détecteurs comportementaux, dont le revenge sizing', 'Dashboard en temps réel', 'Tes 4 schémas les plus fréquents', 'Alertes Discord', 'Règles personnalisées', 'Rapport mensuel en PDF', 'Historique illimité'],
     },
     {
-      id: 'max', name: 'Max', price: '29€',
-      accent: C.red, accentAlpha: `rgba(153,132,216,`,
-      features: ['Tout le plan Pro inclus', '23 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm (FTMO, FundedNext…)', 'Débriefs IA (jour/semaine/mois)', 'Patterns récurrents complets', 'Alertes Telegram', 'Rapport hebdomadaire'],
+      id: 'max', name: 'Max', price: '29 €',
+      sub: 'Pour les challenges prop firm et un suivi au plus près, semaine après semaine.',
+      features: ['Tout le plan Pro', '23 détecteurs comportementaux', 'Chaque détecteur réglable (marche, arrêt, seuils)', 'Mode prop firm (FTMO, FundedNext…)', 'Débriefs IA (jour, semaine, mois)', 'Tous tes schémas récurrents', 'Alertes Telegram', 'Rapport hebdomadaire en PDF'],
     },
   ]
+  const curName = current === 'max' ? 'Max' : current === 'pro' ? 'Pro' : null
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
-      {/* Header */}
-      <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+    <div className="sl sl-narrow">
+      <div className="sl-top">
         <div>
-            <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Billing</div>
-          <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Plan actuel : <span style={{ color: C.tm, fontWeight: 500, textTransform: 'capitalize' }}>{plan}</span></div>
+          <h1>Abonnement</h1>
+          <p>{curName ? `Tu es sur le plan ${curName}.` : 'Choisis le plan qui correspond à ta façon de trader.'} {isPaid ? 'Change de plan ou résilie à tout moment, sans engagement.' : '7 jours d’essai gratuit sur les deux plans.'}</p>
         </div>
         {isPaid && (
-          <button onClick={portal} disabled={loading === 'portal'} style={{ padding: '8px 16px', background: 'transparent', border: `.5px solid ${C.b2}`, borderRadius: 8, color: C.td, fontSize: 11, fontFamily: SANS, cursor: 'pointer', letterSpacing: .3, transition: 'all .18s' }}>
-            {loading === 'portal' ? 'Chargement…' : 'Gérer l\'abonnement →'}
-          </button>
+          <div className="sl-top-r">
+            <button className="btn btn-s" onClick={portal} disabled={loading === 'portal'}>{loading === 'portal' ? 'Ouverture…' : 'Gérer l’abonnement'}</button>
+          </div>
         )}
       </div>
-    <div style={{ padding: 26, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 760 }}>
 
-      {/* Comparer / changer de plan */}
-      <div style={{ fontSize: 10, letterSpacing: 1, color: C.td, textTransform: 'uppercase' as const, fontFamily: SANS }}>{isPaid ? 'Changer de plan' : 'Choisir un plan'}</div>
-      <div className="resp-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+      <section className="pl-grid">
         {plans.map(p => {
-          const isCurrent = plan === p.id
+          const isCurrent = current === p.id
+          const tone = p.id === 'max' ? C.red : C.g
           return (
-            <div key={p.id} style={{ background: C.sf, border: `.5px solid ${isCurrent ? p.accent : C.b}`, borderRadius: 16, padding: 24, position: 'relative', overflow: 'hidden' }}>
-              <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${isCurrent ? p.accent : C.b3},transparent)` }} />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
-                <div>
-                  <div style={{ fontSize: 16, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.2, color: C.tx, marginBottom: 6 }}>{p.name}</div>
-                  <div style={{ fontSize: 26, fontFamily: MONO, fontWeight: 600, letterSpacing: -.5, color: isCurrent ? p.accent : C.tx, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
-                    {p.price}<span style={{ fontSize: 13, fontFamily: SANS, color: C.td, fontWeight: 400 }}>/mois</span>
-                  </div>
-                </div>
-                {isCurrent && (
-                  <span style={{ padding: '4px 10px', background: `${p.accentAlpha}.08)`, border: `.5px solid ${p.accentAlpha}.25)`, borderRadius: 99, fontSize: 9, color: p.accent, letterSpacing: 2 }}>ACTIF</span>
-                )}
+            <div key={p.id} className={`sl-card pl-card${isCurrent ? ' cur' : ''}`}>
+              <div className="pl-h">
+                <h3>{p.name}</h3>
+                {isCurrent && <span className="st" style={{ color: tone, borderColor: `${tone}44`, background: `${tone}10` }}><i />Plan actuel</span>}
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
+              <div className="pl-price">{p.price}<small>par mois</small></div>
+              <p className="pl-sub">{p.sub}</p>
+              <div className="pl-feat">
                 {p.features.map(f => (
-                  <div key={f} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, color: C.td }}>
-                    <span style={{ color: p.accent, flexShrink: 0, marginTop: 1 }}>✓</span>{f}
-                  </div>
+                  <div key={f}><span style={{ color: tone, display: 'flex' }}><Ico name="check" size={15} /></span>{f}</div>
                 ))}
               </div>
-              {!isCurrent && (
-                <button
-                  onClick={() => checkout(p.id)}
-                  disabled={loading === p.id}
-                  style={{ width: '100%', padding: 11, background: p.accent, border: 'none', borderRadius: 8, color: '#fff', fontSize: 12, fontWeight: 600, cursor: loading === p.id ? 'not-allowed' : 'pointer', fontFamily: SANS, opacity: loading === p.id ? .7 : 1, letterSpacing: .3, transition: 'opacity .2s' }}
-                >
-                  {loading === p.id ? 'Redirection…' : `Passer à ${p.name} →`}
+              {isCurrent ? (
+                <div className="pl-note">{isPaid ? 'Abonnement actif. Gère-le avec le bouton en haut de la page.' : 'Plan actif.'}</div>
+              ) : (
+                <button className={`btn ${p.id === 'max' ? 'btn-p' : 'btn-s'} btn-block`} onClick={() => checkout(p.id)} disabled={loading === p.id}>
+                  {loading === p.id ? 'Redirection…' : `Passer à ${p.name}`}
                 </button>
-              )}
-              {isCurrent && isPaid && (
-                <div style={{ fontSize: 11, color: C.te, textAlign: 'center' as const, marginTop: 4 }}>Abonnement actif · Gérez-le via le bouton ci-dessus</div>
               )}
             </div>
           )
         })}
-      </div>
+      </section>
 
-      <div style={{ padding: '11px 16px', background: 'rgba(255,255,255,.02)', border: `.5px solid ${C.b}`, borderRadius: 8, fontSize: 12, color: C.te }}>
-        {isPaid
-          ? "Gère ou résilie ton abonnement à tout moment via « Gérer l'abonnement » (portail Stripe sécurisé)."
-          : '7 jours d\'essai gratuit inclus sur Pro et Max — carte requise, débit automatique à J+7 sauf résiliation.'}
+      <div className="callout">
+        <span style={{ display: 'flex', color: C.tm, marginTop: 1 }}><Ico name="billing" size={16} /></span>
+        <div>{isPaid
+          ? 'Paiement sécurisé par Stripe. Factures, moyen de paiement et résiliation se gèrent dans « Gérer l’abonnement ».'
+          : '7 jours d’essai gratuit sur Pro et Max. La carte est demandée au départ et le premier débit a lieu à J+7, sauf résiliation avant.'}</div>
       </div>
-    </div>
     </div>
   )
 }
@@ -2803,121 +2649,93 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
     window.location.href = '/login'
   }
 
-  const inp: React.CSSProperties = {
-    width: '100%', background: C.bg, border: `.5px solid ${C.b2}`,
-    borderRadius: 8, padding: '11px 14px', color: C.tx, fontSize: 13,
-    fontFamily: SANS, outline: 'none', boxSizing: 'border-box' as const, transition: 'border-color .2s',
-  }
-
-  const fieldLbl: React.CSSProperties = { fontSize: 9, letterSpacing: 2, color: C.te, marginBottom: 5 }
-  const Card = ({ title, accent, children }: { title: string; accent?: string; children: React.ReactNode }) => (
-    <div style={{ background: C.sf, border: `.5px solid ${accent ?? C.b}`, ...(accent ? { borderLeft: `3px solid ${accent}` } : {}), borderRadius: 16, padding: 22, position: 'relative', overflow: 'hidden' }}>
-      <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
-      <div style={{ fontSize: 9, letterSpacing: 2, textTransform: 'uppercase' as const, color: accent ?? C.te, marginBottom: 16, fontFamily: SANS }}>{title}</div>
-      {children}
-    </div>
-  )
-
   const initials = (firstName || lastName) ? `${firstName[0] ?? ''}${lastName[0] ?? ''}`.toUpperCase() : userEmail.slice(0, 2).toUpperCase()
   const fullName = `${firstName} ${lastName}`.trim()
   const isMax = isMaxPlan(plan)
   const planLabel = isMax ? 'Max' : plan === 'pro' ? 'Pro' : 'Free'
   const planColor = isMax ? C.red : plan === 'pro' ? C.g : C.te
+  const profileDirty = firstName !== (userMeta.first_name ?? '') || lastName !== (userMeta.last_name ?? '') || phone !== (userMeta.phone ?? '')
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
-      {/* Header */}
-      <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-        <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Profil</div>
-        <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Gère tes informations, ta sécurité et ton compte.</div>
-      </div>
-    <div style={{ padding: 26, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 600 }}>
-
-      {/* Résumé du compte */}
-      <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '16px 22px', display: 'flex', alignItems: 'center', gap: 16, position: 'relative', overflow: 'hidden' }}>
-        <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
-        <div style={{ width: 52, height: 52, borderRadius: '50%', flexShrink: 0, background: C.sf2, border: `.5px solid ${C.b2}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 500, color: C.tx, letterSpacing: .5 }}>{initials}</div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 500, color: C.tx, marginBottom: 2 }}>{fullName || 'Ton profil'}</div>
-          <div style={{ fontSize: 12, color: C.te, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>{userEmail}</div>
+    <div className="sl sl-narrow">
+      <div className="sl-top">
+        <div>
+          <h1>Profil</h1>
+          <p>Tes informations, la sécurité de ton compte et tes données.</p>
         </div>
-        <span style={{ padding: '4px 11px', borderRadius: 99, fontSize: 10, letterSpacing: 1, fontFamily: SANS, color: planColor, background: `${planColor}14`, border: `.5px solid ${planColor}33`, flexShrink: 0 }}>Plan {planLabel}</span>
-        <button onClick={logout} style={{ padding: '8px 14px', background: 'transparent', border: `.5px solid ${C.b2}`, borderRadius: 8, color: C.td, fontSize: 11, fontFamily: SANS, cursor: 'pointer', flexShrink: 0 }}>Se déconnecter</button>
       </div>
 
-      {/* Informations personnelles */}
-      <Card title="Informations personnelles">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div><div style={fieldLbl}>PRÉNOM</div><input style={inp} value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="Prénom" /></div>
-              <div><div style={fieldLbl}>NOM</div><input style={inp} value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Nom" /></div>
-            </div>
-            <div>
-              <div style={fieldLbl}>EMAIL</div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input style={inp} value={email} onChange={e => setEmail(e.target.value)} placeholder="email@exemple.com" type="email" />
-                <button onClick={changeEmail} disabled={emailSave === 'saving' || email === userEmail} style={{ padding: '0 14px', background: 'transparent', border: `.5px solid ${C.b2}`, borderRadius: 7, color: C.td, fontSize: 11, cursor: 'pointer', whiteSpace: 'nowrap' as const, opacity: email === userEmail ? .3 : 1 }}>
-                  {emailSave === 'saving' ? '…' : 'Changer'}
-                </button>
+      <section className="pf-grid">
+        <div className="sl-card pf-id">
+          <div className="pf-av">{initials}</div>
+          <h3>{fullName || 'Ton profil'}</h3>
+          <small>{userEmail}</small>
+          <span className="st" style={{ color: planColor, borderColor: `${planColor}44`, background: `${planColor}10` }}><i />Plan {planLabel}</span>
+          <button className="btn btn-s btn-block" onClick={logout}><Ico name="logout" size={15} />Se déconnecter</button>
+        </div>
+
+        <div className="pf-col">
+          <div className="sl-card">
+            <div className="sl-ct"><h2>Informations personnelles</h2></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="fm-grid">
+                <div className="fm-field"><label htmlFor="pf-first">Prénom</label><input id="pf-first" className="fm-input" value={firstName} onChange={e => { setFirstName(e.target.value); setSave('idle') }} placeholder="Prénom" autoComplete="given-name" /></div>
+                <div className="fm-field"><label htmlFor="pf-last">Nom</label><input id="pf-last" className="fm-input" value={lastName} onChange={e => { setLastName(e.target.value); setSave('idle') }} placeholder="Nom" autoComplete="family-name" /></div>
               </div>
-              {emailSave === 'sent'  && <div style={{ fontSize: 11, color: C.g, marginTop: 5, fontFamily: SANS }}>✓ Lien de confirmation envoyé</div>}
-              {emailSave === 'error' && <div style={{ fontSize: 11, color: C.red, marginTop: 5 }}>Erreur — réessaie</div>}
-            </div>
-            <div>
-              <div style={fieldLbl}>TÉLÉPHONE</div>
-              <input style={inp} value={phone} onChange={e => setPhone(e.target.value)} placeholder="+33 6 00 00 00 00" />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 2 }}>
-              <button onClick={saveProfile} disabled={save === 'saving'} style={{ padding: '9px 20px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx, fontSize: 11, fontFamily: SANS, cursor: 'pointer', letterSpacing: .5, opacity: save === 'saving' ? .6 : 1 }}>
-                {save === 'saving' ? 'Enregistrement…' : 'Sauvegarder'}
-              </button>
-              {save === 'saved' && <span style={{ fontSize: 11, color: C.g, fontFamily: SANS }}>✓ Sauvegardé</span>}
-              {save === 'error'  && <span style={{ fontSize: 11, color: C.red, fontFamily: SANS }}>Erreur</span>}
+              <div className="fm-field">
+                <label htmlFor="pf-phone">Téléphone</label>
+                <input id="pf-phone" className="fm-input" value={phone} onChange={e => { setPhone(e.target.value); setSave('idle') }} placeholder="+33 6 00 00 00 00" autoComplete="tel" />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <button className="btn btn-p" onClick={saveProfile} disabled={save === 'saving' || (!profileDirty && save !== 'error')}>{save === 'saving' ? 'Enregistrement…' : 'Enregistrer'}</button>
+                {save === 'saved' && <span className="fm-msg" style={{ color: C.g }}>Profil enregistré.</span>}
+                {save === 'error' && <span className="fm-msg" style={{ color: DANGER }}>L’enregistrement a échoué. Réessaie.</span>}
+              </div>
             </div>
           </div>
-        </Card>
 
-      <Card title="Sécurité">
-        <div style={{ fontSize: 12.5, color: C.td, lineHeight: 1.55, marginBottom: 14 }}>
-          Le mot de passe se modifie via un lien sécurisé envoyé à <span style={{ color: C.tm }}>{userEmail}</span>.
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' as const }}>
-          <button onClick={sendPasswordReset} disabled={pwSave === 'saving'} style={{ padding: '9px 18px', background: 'transparent', border: `.5px solid ${C.b2}`, borderRadius: 7, color: C.td, fontSize: 11, fontFamily: SANS, cursor: 'pointer', letterSpacing: .3, opacity: pwSave === 'saving' ? .6 : 1 }}>
-            {pwSave === 'saving' ? 'Envoi…' : 'Recevoir un lien de réinitialisation'}
-          </button>
-          {pwSave === 'sent'  && <span style={{ fontSize: 11, color: C.g, fontFamily: SANS }}>✓ Lien envoyé — vérifie ta boîte mail</span>}
-          {pwSave === 'error' && <span style={{ fontSize: 11, color: C.red, fontFamily: SANS }}>Erreur — réessaie</span>}
-        </div>
-      </Card>
+          <div className="sl-card">
+            <div className="sl-ct"><h2>Adresse email</h2><span>sert à te connecter</span></div>
+            <div className="fm-field">
+              <label htmlFor="pf-email">Email</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input id="pf-email" className="fm-input" value={email} onChange={e => { setEmail(e.target.value); setEmailSave('idle') }} placeholder="email@exemple.com" type="email" autoComplete="email" />
+                <button className="btn btn-s" onClick={changeEmail} disabled={emailSave === 'saving' || !email || email === userEmail}>{emailSave === 'saving' ? 'Envoi…' : 'Changer'}</button>
+              </div>
+            </div>
+            {emailSave === 'sent' && <p className="fm-msg" style={{ color: C.g, marginTop: 10 }}>Lien de confirmation envoyé. Le changement s’applique une fois le lien ouvert.</p>}
+            {emailSave === 'error' && <p className="fm-msg" style={{ color: DANGER, marginTop: 10 }}>Le changement a échoué. Réessaie.</p>}
+          </div>
 
-      {/* Mes données (export RGPD) */}
-      <Card title="Mes données">
-        <div style={{ fontSize: 12, color: C.td, lineHeight: 1.5, marginBottom: 14 }}>Télécharge toutes tes données Caldra (profil, règles, trades, alertes) au format JSON. Aucun identifiant ni mot de passe n'est inclus.</div>
-        <a href="/api/account/export" style={{ display: 'inline-block', padding: '11px 18px', background: 'transparent', border: `.5px solid ${C.b2}`, borderRadius: 7, color: C.tx, fontSize: 11, fontFamily: SANS, textDecoration: 'none' }}>
-          Exporter mes données (JSON)
-        </a>
-      </Card>
+          <div className="sl-card">
+            <div className="sl-ct"><h2>Mot de passe</h2></div>
+            <p className="rg-desc">Il se modifie avec un lien sécurisé envoyé à <span style={{ color: C.tx }}>{userEmail}</span>.</p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <button className="btn btn-s" onClick={sendPasswordReset} disabled={pwSave === 'saving'}>{pwSave === 'saving' ? 'Envoi…' : 'Recevoir le lien'}</button>
+              {pwSave === 'sent' && <span className="fm-msg" style={{ color: C.g }}>Lien envoyé, regarde ta boîte mail.</span>}
+              {pwSave === 'error' && <span className="fm-msg" style={{ color: DANGER }}>L’envoi a échoué. Réessaie.</span>}
+            </div>
+          </div>
 
-      {/* Zone dangereuse */}
-      <Card title="Zone dangereuse" accent="rgba(224,80,80,.4)">
-        <div style={{ fontSize: 12, color: C.td, lineHeight: 1.5, marginBottom: 14 }}>Action définitive : tes trades, alertes et règles seront effacés. Ton abonnement, lui, doit être résilié séparément depuis Billing.</div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' as const }}>
-          <input
-            style={{ ...inp, maxWidth: 220, borderColor: deleteConfirm === 'SUPPRIMER' ? 'rgba(224,80,80,.4)' : undefined }}
-            value={deleteConfirm}
-            onChange={e => setDeleteConfirm(e.target.value)}
-            placeholder='Tape "SUPPRIMER"'
-          />
-          <button
-            onClick={deleteAccount}
-            disabled={deleteConfirm !== 'SUPPRIMER' || deleting}
-            style={{ padding: '11px 18px', background: deleteConfirm === 'SUPPRIMER' ? 'rgba(224,80,80,.12)' : 'transparent', border: '.5px solid rgba(224,80,80,.25)', borderRadius: 7, color: 'rgba(224,80,80,.75)', fontSize: 11, fontFamily: SANS, cursor: deleteConfirm === 'SUPPRIMER' ? 'pointer' : 'not-allowed', opacity: deleteConfirm !== 'SUPPRIMER' ? .35 : 1, whiteSpace: 'nowrap' as const }}
-          >
-            {deleting ? 'Suppression…' : 'Supprimer mon compte'}
-          </button>
+          <div className="sl-card">
+            <div className="sl-ct"><h2>Mes données</h2><span>format JSON</span></div>
+            <p className="rg-desc">Télécharge tout ce que Caldra garde sur toi : profil, règles, trades et alertes. Aucun identifiant ni mot de passe n’est inclus.</p>
+            <a className="btn btn-s" href="/api/account/export"><Ico name="download" size={15} />Exporter mes données</a>
+          </div>
+
+          <div className="sl-card pf-danger">
+            <div className="sl-ct"><h2>Supprimer mon compte</h2></div>
+            <p className="rg-desc">Action définitive : tes trades, alertes et règles sont effacés. Ton abonnement se résilie à part, dans Abonnement.</p>
+            <div className="fm-field">
+              <label htmlFor="pf-del">Pour confirmer, tape SUPPRIMER</label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input id="pf-del" className="fm-input" style={{ maxWidth: 240 }} value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} placeholder="SUPPRIMER" autoComplete="off" />
+                <button className="btn btn-d" onClick={deleteAccount} disabled={deleteConfirm !== 'SUPPRIMER' || deleting}>{deleting ? 'Suppression…' : 'Supprimer définitivement'}</button>
+              </div>
+            </div>
+          </div>
         </div>
-      </Card>
-    </div>
+      </section>
     </div>
   )
 }
@@ -2951,26 +2769,11 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
     }
   }
 
-  const inp: React.CSSProperties = {
-    width: '100%', background: C.bg, border: `.5px solid ${C.b2}`,
-    borderRadius: 8, padding: '11px 14px', color: C.tx, fontSize: 13,
-    fontFamily: SANS, outline: 'none', boxSizing: 'border-box' as const, transition: 'border-color .2s',
-  }
-
-  const fieldLbl: React.CSSProperties = { fontSize: 9, letterSpacing: 2, color: C.te, marginBottom: 5 }
-  const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: 22, position: 'relative', overflow: 'hidden' }}>
-      <div className="cflux" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${C.b3} 40%,transparent)` }} />
-      <div style={{ fontSize: 9, letterSpacing: 2, textTransform: 'uppercase' as const, color: C.te, marginBottom: 16, fontFamily: SANS }}>{title}</div>
-      {children}
-    </div>
-  )
-
   const faq: Array<{ q: string; a: string }> = [
-    { q: 'Comment connecter mon broker ?', a: "Onglet Intégrations : connecte un compte cTrader, MetaTrader 5 ou Interactive Brokers (sans bot à installer). Pour une plateforme non listée, une clé API « avancé » permet d'envoyer tes trades via /api/ingest. Le dashboard se met à jour en temps réel dès qu'un trade arrive." },
-    { q: 'Comment le score de session est-il calculé ?', a: 'Tu pars de 100 et chaque alerte retire des points selon sa gravité (niveau 3 : −18, niveau 2 : −8, niveau 1 : −3). Le score reflète la discipline comportementale de ta session, pas ton P&L.' },
-    { q: 'À quoi servent les alertes ?', a: "Caldra surveille 18 schémas (revenge sizing, re-entrées impulsives, overtrading, drawdown…) et te prévient en direct. Ajuste les seuils dans l'onglet Règles." },
-    { q: 'Mes données sont-elles privées ?', a: 'Oui. Chaque trade est rattaché à ton compte uniquement, isolé par les règles de sécurité Supabase. Tu peux supprimer ton compte et toutes tes données depuis le Profil.' },
+    { q: 'Comment connecter mon broker ?', a: "Onglet Intégrations : connecte un compte MetaTrader 5, cTrader ou Interactive Brokers, sans bot à installer. Pour une plateforme non listée, une clé API (section Avancé) permet d'envoyer tes trades via /api/ingest. Le dashboard se met à jour en temps réel dès qu'un trade arrive." },
+    { q: 'Comment le score de session est-il calculé ?', a: 'Tu pars de 100 et chaque alerte retire des points selon sa gravité : 18 pour le niveau 3, 8 pour le niveau 2, 3 pour le niveau 1. Le score mesure ta discipline pendant la session, pas ton P&L.' },
+    { q: 'À quoi servent les alertes ?', a: "Caldra surveille 23 schémas de comportement (revenge sizing, re-entrées impulsives, overtrading, drawdown…) et te prévient en direct, au moment où ça se produit. Les seuils se règlent dans l'onglet Règles." },
+    { q: 'Mes données sont-elles privées ?', a: "Oui. Chaque trade est rattaché à ton compte uniquement, isolé par les règles de sécurité de la base de données. Tu peux exporter ou supprimer toutes tes données depuis l'onglet Profil." },
   ]
 
   const detectors: Array<{ label: string; desc: string; max?: boolean }> = [
@@ -2985,15 +2788,15 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
     { label: 'Risk dépassé', desc: 'Position trop grande pour ton risque par trade.' },
     { label: 'Sur-exposition', desc: 'Levier au-delà de ton seuil maximum.' },
     { label: 'Aucun stop', desc: 'Trade fermé sans stop-loss (option à activer).' },
-    { label: 'Revenge sizing', desc: 'Tu augmentes ta taille après une perte.', max: true },
+    { label: 'Revenge sizing', desc: 'Tu augmentes ta taille après une perte.' },
+    { label: 'Dernière cartouche', desc: 'Une perte de plus au risque max atteindrait ta limite du jour.' },
+    { label: 'Retournement à chaud', desc: 'Retour rapide sur le même actif en sens inverse après une perte.' },
     { label: 'Sizing d’euphorie', desc: 'Tu augmentes ta taille après un gain.', max: true },
     { label: 'Acharnement directionnel', desc: 'Tu réattaques le même sens après 2 pertes.', max: true },
     { label: 'Cadence qui s’emballe', desc: 'Tes entrées s’accélèrent alors que tu perds.', max: true },
     { label: 'Tu coupes tes gains', desc: 'Gagnants tenus bien moins longtemps que les perdants.', max: true },
     { label: 'Drawdown franchi', desc: 'Tu continues à trader après avoir dépassé ta limite.', max: true },
     { label: 'Trade pendant news', desc: 'Entrée à ±10 min d’une news à fort impact.', max: true },
-    { label: 'Dernière cartouche', desc: 'Une perte de plus au risque max atteindrait ta limite du jour.' },
-    { label: 'Retournement à chaud', desc: 'Retour rapide sur le même actif en sens inverse après une perte.' },
     { label: 'Gains rendus', desc: 'Tu rends une bonne partie de ton pic de gain du jour.', max: true },
     { label: 'Objectif du jour atteint', desc: 'Tu continues alors que ton objectif de gain du jour est atteint.', max: true },
     { label: 'Empilement', desc: 'Plusieurs positions ouvertes en même temps, même actif, même sens.', max: true },
@@ -3005,129 +2808,79 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
   const propFirms  = ['FundedNext', 'FundingPips', 'Goat Funded', 'Funded Trading Plus', 'IC Funded', 'Vega Funded', 'WeGetFunded', 'Shark Funded', 'Kudo Funded', 'Moneta Funded', 'FundedVerse', 'OANDA Prop Trader']
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
-      {/* Header */}
-      <div style={{ padding: '18px 26px 16px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+    <div className="sl sl-narrow">
+      <div className="sl-top">
         <div>
-          <div style={{ fontSize: 26, fontFamily: DISPLAY, fontWeight: 500, letterSpacing: '-.025em', lineHeight: 1.15, color: C.tx }}>Aide &amp; support</div>
-          <div style={{ fontSize: 12, color: C.te, marginTop: 3 }}>Une question, un bug, une suggestion : on répond sous 24h.</div>
+          <h1>Aide et support</h1>
+          <p>Une question, un bug, une suggestion : on répond sous 24 h ouvrées.</p>
         </div>
         {onReplayGuide && (
-          <button onClick={onReplayGuide} style={{ flexShrink: 0, padding: '8px 14px', borderRadius: 8, background: 'transparent', color: '#c3b6f2', border: '.5px solid rgba(153,132,216,.4)', fontSize: 12, fontFamily: SANS, cursor: 'pointer', whiteSpace: 'nowrap' as const }}>
-            ↻ Revoir le guide
-          </button>
+          <div className="sl-top-r">
+            <button className="btn btn-s" onClick={onReplayGuide}>Revoir la visite guidée</button>
+          </div>
         )}
       </div>
-      <div style={{ padding: 26, overflowY: 'auto', flex: 1 }}>
-       <div style={{ maxWidth: 940, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
 
-        {/* Contact + FAQ côte à côte */}
-        <div className="resp-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, alignItems: 'start' }}>
-          <Card title="Nous contacter">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <div style={fieldLbl}>RÉPONSE ENVOYÉE À</div>
-                <input style={{ ...inp, opacity: .6, cursor: 'not-allowed' }} value={userEmail} readOnly />
-              </div>
-              <div>
-                <div style={fieldLbl}>SUJET</div>
-                <input style={inp} value={subject} onChange={e => setSubject(e.target.value)} placeholder="Ex. Connexion cTrader, facturation…" />
-              </div>
-              <div>
-                <div style={fieldLbl}>MESSAGE</div>
-                <textarea
-                  style={{ ...inp, minHeight: 160, resize: 'vertical' as const, fontFamily: SANS }}
-                  value={message}
-                  onChange={e => setMessage(e.target.value)}
-                  placeholder="Décris ta question ou ton problème…"
-                />
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <button
-                  onClick={send}
-                  disabled={status === 'sending' || !message.trim()}
-                  style={{ padding: '9px 22px', background: C.btn, border: 'none', borderRadius: 7, color: C.btnTx, fontSize: 11, fontFamily: SANS, cursor: status === 'sending' || !message.trim() ? 'not-allowed' : 'pointer', letterSpacing: .5, opacity: status === 'sending' || !message.trim() ? .5 : 1 }}
-                >
-                  {status === 'sending' ? 'Envoi…' : 'Envoyer'}
-                </button>
-                {status === 'sent'  && <span style={{ fontSize: 11, color: C.g, fontFamily: SANS }}>✓ Envoyé — réponse sous 24h</span>}
-                {status === 'error' && <span style={{ fontSize: 11, color: C.red }}>{errMsg}</span>}
-              </div>
+      <section className="an-two" style={{ alignItems: 'start' }}>
+        <div className="sl-card">
+          <div className="sl-ct"><h2>Nous écrire</h2><span>réponse à {userEmail}</span></div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="fm-field">
+              <label htmlFor="sup-subject">Sujet</label>
+              <input id="sup-subject" className="fm-input" value={subject} onChange={e => setSubject(e.target.value)} placeholder="Ex. connexion cTrader, facturation…" />
             </div>
-          </Card>
-
-          <Card title="Questions fréquentes">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {faq.map((f, i) => (
-                <div key={i} style={{ paddingBottom: i < faq.length - 1 ? 14 : 0, borderBottom: i < faq.length - 1 ? `.5px solid rgba(255,255,255,.04)` : 'none' }}>
-                  <div style={{ fontSize: 13, color: C.tx, fontWeight: 500, marginBottom: 5 }}>{f.q}</div>
-                  <div style={{ fontSize: 12.5, color: C.te, lineHeight: 1.6 }}>{f.a}</div>
-                </div>
-              ))}
+            <div className="fm-field">
+              <label htmlFor="sup-msg">Message</label>
+              <textarea id="sup-msg" className="fm-input" value={message} onChange={e => { setMessage(e.target.value); if (status !== 'sending') setStatus('idle') }} placeholder="Décris ta question ou ton problème, avec ton broker si c’est une question de connexion." />
             </div>
-          </Card>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <button className="btn btn-p" onClick={send} disabled={status === 'sending' || !message.trim()}>{status === 'sending' ? 'Envoi…' : 'Envoyer'}</button>
+              {status === 'sent' && <span className="fm-msg" style={{ color: C.g }}>Message envoyé. Réponse sous 24 h ouvrées.</span>}
+              {status === 'error' && <span className="fm-msg" style={{ color: DANGER }}>{errMsg}</span>}
+            </div>
+          </div>
         </div>
 
-        {/* Brokers & plateformes compatibles — pleine largeur */}
-        <Card title="Brokers & plateformes compatibles">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            {/* MetaTrader 5 */}
-            <div>
-              <div style={{ fontSize: 12.5, color: C.tx, fontWeight: 500, marginBottom: 4 }}>MetaTrader 5</div>
-              <div style={{ fontSize: 11.5, color: C.te, lineHeight: 1.5 }}>La plupart des brokers et prop firms MT5.</div>
-              <details style={{ marginTop: 7 }}>
-                <summary style={{ cursor: 'pointer', fontSize: 11.5, color: C.red, fontFamily: SANS, userSelect: 'none' as const, width: 'fit-content' }}>Voir la liste</summary>
-                <div style={{ fontSize: 10, letterSpacing: 1, color: C.te, textTransform: 'uppercase' as const, margin: '10px 0 7px' }}>Brokers</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: 7 }}>
-                  {mt5Brokers.map((b, i) => (
-                    <span key={i} style={{ fontSize: 11.5, color: C.tm, background: C.bg, border: `.5px solid ${C.b2}`, borderRadius: 6, padding: '4px 10px', fontFamily: SANS }}>{b}</span>
-                  ))}
-                </div>
-                <div style={{ fontSize: 10, letterSpacing: 1, color: C.te, textTransform: 'uppercase' as const, margin: '14px 0 7px' }}>Prop firms</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: 7 }}>
-                  {propFirms.map((b, i) => (
-                    <span key={i} style={{ fontSize: 11.5, color: C.tm, background: C.bg, border: `.5px solid ${C.b2}`, borderRadius: 6, padding: '4px 10px', fontFamily: SANS }}>{b}</span>
-                  ))}
-                </div>
+        <div className="sl-card">
+          <div className="sl-ct"><h2>Questions fréquentes</h2></div>
+          <div className="faq">
+            {faq.map((f, i) => (
+              <details key={i} open={i === 0}>
+                <summary>{f.q}<span className="chev" style={{ display: 'flex' }}><Ico name="chev" size={14} /></span></summary>
+                <p>{f.a}</p>
               </details>
-            </div>
-          </div>
-
-          <div style={{ marginTop: 18, padding: '11px 14px', background: 'rgba(239,111,94,.06)', border: `.5px solid ${C.red}33`, borderRadius: 8, fontSize: 12, color: C.tm, lineHeight: 1.55 }}>
-            Ton broker n&apos;apparaît pas, ou tu vois le statut « broker bientôt disponible » ?{' '}
-            <a href="mailto:contact@getcaldra.com?subject=Broker%20non%20disponible" style={{ color: C.red, textDecoration: 'none', fontFamily: SANS }}>Écris-nous</a>{' '}
-            avec le nom de ton broker : on l&apos;active en général sous 24 à 48 h.
-          </div>
-        </Card>
-
-        {/* Les 23 détecteurs — pleine largeur */}
-        <Card title="Les 23 détecteurs surveillés">
-          <div style={{ fontSize: 12, color: C.te, lineHeight: 1.5, marginBottom: 16 }}>
-            Caldra repère ces schémas en direct. Les seuils chiffrés se règlent dans l&apos;onglet Règles ; les autres tournent sur une logique fixe. <span style={{ color: C.red, fontFamily: SANS, fontSize: 10 }}>MAX</span> = inclus dans le plan Max.
-          </div>
-          <div className="detectors-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16 }}>
-            {detectors.map((d, i) => (
-              <div key={i}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                  <span style={{ fontSize: 12.5, color: C.tx, fontWeight: 500 }}>{d.label}</span>
-                  {d.max && <span style={{ fontSize: 8, letterSpacing: 1, color: C.red, border: `.5px solid ${C.red}55`, borderRadius: 4, padding: '1px 4px', fontFamily: SANS }}>MAX</span>}
-                </div>
-                <div style={{ fontSize: 11.5, color: C.te, lineHeight: 1.45 }}>{d.desc}</div>
-              </div>
             ))}
           </div>
-        </Card>
-
-        {/* Contact direct */}
-        <div style={{ background: C.sf, border: `.5px solid ${C.b}`, borderRadius: 16, padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' as const }}>
-          <span style={{ fontSize: 18 }}>✉️</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12.5, color: C.tm }}>Tu préfères l'email direct ?</div>
-            <a href="mailto:contact@getcaldra.com" style={{ fontSize: 12.5, color: C.red, textDecoration: 'none', fontFamily: SANS }}>contact@getcaldra.com</a>
-          </div>
-          <span style={{ fontSize: 11, color: C.te, fontFamily: SANS }}>Réponse sous 24 h ouvrées</span>
         </div>
-       </div>
+      </section>
+
+      <div className="sl-card">
+        <div className="sl-ct"><h2>Brokers et prop firms compatibles</h2><span>MetaTrader 5</span></div>
+        <div className="chips-k">Brokers</div>
+        <div className="chips">{mt5Brokers.map(b => <span key={b}>{b}</span>)}</div>
+        <div className="chips-k">Prop firms</div>
+        <div className="chips">{propFirms.map(b => <span key={b}>{b}</span>)}</div>
+        <div className="callout" style={{ marginTop: 18 }}>
+          <div>Ton broker n’apparaît pas, ou tu vois le statut « Broker bientôt disponible » ? <a href="mailto:contact@getcaldra.com?subject=Broker%20non%20disponible" style={{ color: C.tx }}>Écris-nous</a> avec son nom : on l’active en général sous 24 à 48 h.</div>
+        </div>
+      </div>
+
+      <div className="sl-card">
+        <div className="sl-ct"><h2>Les 23 détecteurs</h2><span>14 dans Pro, les 23 dans Max</span></div>
+        <p className="rg-desc">Caldra repère ces schémas en direct. Les seuils chiffrés se règlent dans l’onglet Règles, les autres suivent une logique fixe.</p>
+        <div className="det-cat">
+          {detectors.map(d => (
+            <div key={d.label}>
+              <b>{d.label}{d.max && <span className="tag max">MAX</span>}</b>
+              <p>{d.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="callout">
+        <span style={{ display: 'flex', color: C.tm, marginTop: 1 }}><Ico name="aide" size={16} /></span>
+        <div>Tu préfères l’email ? Écris à <a href="mailto:contact@getcaldra.com" style={{ color: C.tx }}>contact@getcaldra.com</a>, réponse sous 24 h ouvrées.</div>
       </div>
     </div>
   )
@@ -3152,6 +2905,7 @@ const ICON_PATHS: Record<string, string> = {
   bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
   download: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  chev: 'M9.5 6l6 6-6 6',
 }
 function Ico({ name, size = 16 }: { name: string; size?: number }) {
   return (
@@ -3344,6 +3098,195 @@ function shellCss(C: Palette) {
     .ca-bar{left:6px;right:6px}
     .ca-legend{display:none}
   }
+
+  /* ── Réglages : champs, boutons, interrupteurs, badges ── */
+  .sl-narrow{max-width:1180px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 16px;border-radius:9px;font-size:13px;font-weight:500;font-family:inherit;letter-spacing:inherit;cursor:pointer;border:1px solid transparent;text-decoration:none;white-space:nowrap;transition:opacity .15s,background .15s,border-color .15s,color .15s;box-sizing:border-box}
+  .btn-p{background:${C.btn};color:${C.btnTx}}
+  .btn-p:hover{opacity:.86}
+  .btn-s{background:none;color:${C.tx};border-color:${C.b2}}
+  .btn-s:hover{background:${C.b};border-color:${C.b3}}
+  .btn-d{background:none;color:${DANGER};border-color:${DANGER}55}
+  .btn-d:hover{background:${DANGER}14}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn-sm{height:32px;padding:0 12px;font-size:12.5px;border-radius:8px}
+  .btn-block{width:100%}
+  .fm-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:13px 0;border-top:1px solid ${C.b}}
+  .fm-rows>.fm-row:first-child{border-top:0;padding-top:2px}
+  .fm-row:last-child{padding-bottom:0}
+  .fm-l{min-width:0}
+  .fm-l span{display:block;font-size:13.5px;color:${C.tx}}
+  .fm-l small{display:block;font-size:12px;color:${C.te};margin-top:3px;line-height:1.45}
+  .fm-in{display:flex;align-items:center;gap:8px;flex-shrink:0}
+  .fm-unit{font-size:12px;color:${C.te};min-width:24px}
+  .fm-input{background:${C.bg};border:1px solid ${C.b2};border-radius:9px;padding:0 12px;height:38px;font-size:13.5px;color:${C.tx};font-family:inherit;letter-spacing:inherit;outline:none;transition:border-color .15s,box-shadow .15s;width:100%;box-sizing:border-box}
+  .fm-input:focus{border-color:${C.red};box-shadow:0 0 0 3px ${C.rd}}
+  .fm-input:disabled{opacity:.5;cursor:not-allowed}
+  .fm-input.num{width:96px;text-align:right;font-variant-numeric:tabular-nums}
+  .fm-input.sm{width:70px;height:32px;font-size:13px}
+  .fm-input.time{width:104px;text-align:center}
+  textarea.fm-input{height:auto;min-height:150px;padding:11px 12px;resize:vertical;line-height:1.5}
+  select.fm-input{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,${C.td} 50%),linear-gradient(135deg,${C.td} 50%,transparent 50%);background-position:calc(100% - 16px) 16px,calc(100% - 11px) 16px;background-size:5px 5px;background-repeat:no-repeat}
+  select.fm-input option,select.fm-input optgroup{background:${C.sf2};color:${C.tx}}
+  .fm-field{display:flex;flex-direction:column;gap:7px;min-width:0}
+  .fm-field>label{font-size:12.5px;color:${C.td}}
+  .fm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .fm-msg{font-size:12.5px}
+  .fm-sw{width:40px;height:23px;border-radius:99px;border:0;padding:2px;background:${C.b2};cursor:pointer;display:flex;align-items:center;transition:background .2s;flex-shrink:0}
+  .fm-sw i{width:19px;height:19px;border-radius:50%;background:#fff;transition:transform .2s cubic-bezier(.2,.8,.2,1);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+  .fm-sw.on{background:${C.red}}
+  .fm-sw.on i{transform:translateX(17px)}
+  .fm-sw:disabled{opacity:.4;cursor:not-allowed}
+  .seg{display:flex;flex-wrap:wrap;gap:8px}
+  .seg button{height:34px;padding:0 13px;border-radius:9px;border:1px solid ${C.b2};background:none;color:${C.tm};font-size:13px;font-family:inherit;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+  .seg button:hover{border-color:${C.b3};color:${C.tx}}
+  .seg button.on{background:${C.btn};color:${C.btnTx};border-color:${C.btn}}
+  .st{display:inline-flex;align-items:center;gap:7px;font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid;white-space:nowrap;flex-shrink:0}
+  .st i{width:6px;height:6px;border-radius:50%;background:currentColor}
+  .st.pulse i{animation:pulse 1.5s infinite}
+  .tag{display:inline-flex;align-items:center;font-size:10px;font-weight:600;letter-spacing:.06em;padding:1px 6px;border-radius:5px;border:1px solid ${C.b2};color:${C.te};flex-shrink:0}
+  .tag.max{color:${C.red};border-color:${C.rb}}
+  .callout{display:flex;gap:11px;align-items:flex-start;padding:13px 15px;border-radius:12px;background:${C.bg};border:1px solid ${C.b};font-size:13px;color:${C.td};line-height:1.55}
+  .callout.info{border-color:${C.rb};background:${C.rd};color:${C.tm}}
+  .callout.warn{border-color:${DANGER}44;background:${DANGER}0d;color:${C.tm}}
+  .callout.ok{border-color:${C.g}40;background:${C.g}0d;color:${C.tm}}
+  .callout .cd-dot{margin-top:6px}
+  .sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:12px 0 -2px;flex-wrap:wrap}
+  .sec-h h2{font-size:16px;font-weight:500;letter-spacing:-.015em;color:${C.tx}}
+  .sec-h p{font-size:13px;color:${C.te}}
+  .upsell{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 18px;border-radius:12px;border:1px dashed ${C.b2};flex-wrap:wrap}
+  .upsell p{font-size:13px;color:${C.td};line-height:1.55;flex:1;min-width:220px}
+  .upsell b{color:${C.tx};font-weight:500}
+
+  /* Intégrations */
+  .int-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .int-card{display:flex;flex-direction:column}
+  .int-card.soon{opacity:.55}
+  .int-h{display:flex;align-items:center;gap:13px;margin-bottom:14px}
+  .int-logo{width:44px;height:44px;border-radius:12px;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:${C.tx};flex-shrink:0;letter-spacing:.02em}
+  .int-h h3{font-size:15px;font-weight:500;color:${C.tx};display:flex;align-items:center;gap:8px}
+  .int-h small{display:block;font-size:12px;color:${C.te};margin-top:2px}
+  .int-h .st{margin-left:auto}
+  .int-p{font-size:13px;color:${C.td};line-height:1.6;margin-bottom:16px}
+  .int-meta{font-size:12px;color:${C.te};margin:-6px 0 16px;font-variant-numeric:tabular-nums}
+  .int-act{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .int-act .btn{flex:1}
+  .int-steps{display:flex;flex-direction:column;gap:9px}
+  .int-steps div{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;color:${C.td};line-height:1.5}
+  .int-steps b{width:20px;height:20px;border-radius:50%;border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;color:${C.tm};flex-shrink:0}
+  .adv{border:1px solid ${C.b};border-radius:16px;background:${C.sf}}
+  .adv summary{list-style:none;display:flex;align-items:center;gap:12px;padding:16px 20px;cursor:pointer;font-size:13.5px;color:${C.tx}}
+  .adv summary::-webkit-details-marker{display:none}
+  .adv summary small{font-size:12px;color:${C.te};margin-left:auto}
+  .adv summary .chev{transition:transform .2s;color:${C.te}}
+  .adv[open] summary .chev{transform:rotate(90deg)}
+  .adv-body{padding:0 20px 20px}
+  .key{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 12px 10px 14px;border-radius:10px;background:${C.bg};border:1px solid ${C.b};flex-wrap:wrap}
+  .key code{font-family:inherit;font-size:13px;color:${C.tm};word-break:break-all;font-variant-numeric:tabular-nums}
+
+  /* Règles */
+  .rg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .det-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+  .det-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid ${C.b};min-height:56px;box-sizing:border-box}
+  .det-row>span{display:flex;align-items:center;gap:8px;font-size:13px;color:${C.tm};min-width:0}
+  .det-row.off>span{color:${C.te}}
+  .det-th{display:flex;align-items:center;gap:6px}
+  .det-th small{font-size:11.5px;color:${C.te}}
+  .rg-save{position:sticky;bottom:16px;z-index:6;display:flex;align-items:center;gap:14px;padding:12px 12px 12px 18px;border-radius:14px;background:${C.sf2};border:1px solid ${C.b2};box-shadow:0 14px 36px rgba(0,0,0,.45);margin-top:4px}
+  .rg-save.dirty{border-color:${C.rb}}
+  .rg-save>div{flex:1;min-width:0}
+  .rg-save b{display:block;font-size:13.5px;font-weight:500;color:${C.tx}}
+  .rg-save small{display:block;font-size:12px;color:${C.te};margin-top:2px}
+  .rg-save .cd-dot{flex-shrink:0}
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;z-index:100000;padding:20px;animation:fadeIn .15s}
+  .modal{width:min(440px,100%);background:${C.sf};border:1px solid ${C.b2};border-radius:16px;padding:22px;box-shadow:0 24px 64px rgba(0,0,0,.6);font-family:${SANS};animation:fadeUp .2s ease}
+  .modal h3{font-size:16px;font-weight:500;color:${C.tx};margin-bottom:10px;letter-spacing:-.01em}
+  .modal p{font-size:13px;color:${C.td};line-height:1.6;white-space:pre-line}
+  .modal-act{display:flex;gap:10px;justify-content:flex-end;margin-top:22px}
+
+  /* Rapports */
+  .rp-row{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid ${C.b}}
+  .rp-list>.rp-row:first-child{border-top:0;padding-top:0}
+  .rp-ic{width:38px;height:38px;border-radius:10px;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;color:${C.tm};flex-shrink:0}
+  .rp-row>div:not(.rp-ic){flex:1;min-width:0}
+  .rp-row b{display:block;font-size:13.5px;font-weight:500;color:${C.tx};text-transform:capitalize}
+  .rp-row small{display:block;font-size:12px;color:${C.te};margin-top:2px}
+  .rp-what{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+  .rp-what b{display:block;font-size:13.5px;font-weight:500;color:${C.tx};margin:10px 0 4px}
+  .rp-what p{font-size:12.5px;color:${C.td};line-height:1.55}
+  .rp-what .rp-ic{width:32px;height:32px;border-radius:9px}
+
+  /* Abonnement */
+  .pl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
+  .pl-card{display:flex;flex-direction:column;padding:24px}
+  .pl-card.cur{border-color:${C.b3}}
+  .pl-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+  .pl-h h3{font-size:17px;font-weight:500;color:${C.tx}}
+  .pl-price{font-size:40px;font-weight:500;letter-spacing:-.035em;line-height:1.1;color:${C.tx};font-variant-numeric:tabular-nums}
+  .pl-price small{font-size:14px;letter-spacing:0;color:${C.te};font-weight:400;margin-left:4px}
+  .pl-sub{font-size:13px;color:${C.td};margin:6px 0 18px;line-height:1.5}
+  .pl-feat{display:flex;flex-direction:column;gap:10px;padding-top:18px;border-top:1px solid ${C.b};margin-bottom:22px}
+  .pl-feat div{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:${C.tm};line-height:1.45}
+  .pl-feat svg{flex-shrink:0;margin-top:1px}
+  .pl-card .btn{margin-top:auto}
+  .pl-note{font-size:12.5px;color:${C.te};text-align:center;margin-top:auto;padding-top:4px}
+
+  /* Profil */
+  .pf-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
+  .pf-id{display:flex;flex-direction:column;align-items:center;text-align:center;padding:28px 20px 20px;position:sticky;top:0}
+  .pf-av{width:76px;height:76px;border-radius:50%;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;color:${C.tx};letter-spacing:.02em;margin-bottom:14px}
+  .pf-id h3{font-size:17px;font-weight:500;color:${C.tx}}
+  .pf-id>small{font-size:12.5px;color:${C.te};margin-top:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pf-id .st{margin:14px 0 18px}
+  .pf-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .pf-danger{border-color:${DANGER}33}
+  .pf-danger .sl-ct h2{color:${DANGER}}
+
+  /* Aide */
+  .faq details{border-top:1px solid ${C.b}}
+  .faq details:first-child{border-top:0}
+  .faq summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;cursor:pointer;font-size:13.5px;color:${C.tx}}
+  .faq details:first-child summary{padding-top:0}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary .chev{color:${C.te};transition:transform .2s;flex-shrink:0}
+  .faq details[open] summary .chev{transform:rotate(90deg)}
+  .faq details p{font-size:13px;color:${C.td};line-height:1.6;padding-bottom:14px}
+  .det-cat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .det-cat>div{padding:13px 14px;border-radius:12px;background:${C.bg};border:1px solid ${C.b}}
+  .det-cat b{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:${C.tx};margin-bottom:4px}
+  .det-cat p{font-size:12.5px;color:${C.te};line-height:1.45}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chips span{font-size:12.5px;color:${C.tm};background:${C.bg};border:1px solid ${C.b2};border-radius:8px;padding:5px 10px}
+  .chips-k{font-size:12px;color:${C.te};margin:16px 0 8px}
+  .chips-k:first-child{margin-top:0}
+
+  @media(max-width:1180px){
+    .det-list{grid-template-columns:1fr}
+    .rp-what{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pf-grid{grid-template-columns:1fr}
+    .pf-id{position:static}
+    .det-cat{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @media(max-width:900px){
+    .int-grid,.rg-grid,.pl-grid,.fm-grid{grid-template-columns:1fr}
+    .rp-what,.det-cat{grid-template-columns:1fr}
+    .fm-row{align-items:flex-start;flex-direction:column;gap:10px}
+    .fm-row.sw{flex-direction:row;align-items:center}
+    .fm-row .fm-in{align-self:stretch}
+    .fm-row .fm-in .fm-input.num,.fm-row .fm-in .fm-input.time{flex:1;width:auto;text-align:left}
+    .fm-row .fm-in select.fm-input{flex:1}
+    .det-row{flex-wrap:wrap}
+    .rg-save{bottom:10px}
+    .rg-save small{display:none}
+  }
+  .sl-ct .tag{font-size:10px}
+  .rg-desc{font-size:13px;color:${C.td};line-height:1.55;margin-bottom:16px}
+  .pf-body{display:flex;flex-direction:column;gap:16px;padding-top:16px;margin-top:13px;border-top:1px solid ${C.b}}
+  .pf-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .pf-facts div{padding:12px 14px;border-radius:12px;background:${C.bg};border:1px solid ${C.b}}
+  .pf-facts small{display:block;font-size:12px;color:${C.te};margin-bottom:4px}
+  .pf-facts b{font-size:18px;font-weight:500;letter-spacing:-.02em;color:${C.tx};font-variant-numeric:tabular-nums}
+  @media(max-width:900px){.pf-facts{grid-template-columns:1fr}}
   `
 }
 
@@ -4432,8 +4375,8 @@ export default function DashboardClient({
             {activeTab === 'rapports' && (
               <RapportsPanel plan={plan} onUpgrade={() => setActiveTab('billing')} />
             )}
-            {activeTab === 'integrations' && <IntegrationsPanel apiKeyPrefix={apiKeyPrefix} initialWebhook={tradingRules?.slack_webhook_url ?? null} ctraderConn={ctraderConn} setCtraderConn={setCtraderConn} ctraderConflict={!!ctraderConflict} ctraderPending={!!ctraderPending} userId={userId} lastTradeAt={lastTradeAt} plan={plan} initialTgToken={tradingRules?.telegram_bot_token ?? null} initialTgChat={tradingRules?.telegram_chat_id ?? null} propFirmStart={activePropStart} />}
-            {activeTab === 'regles' && <ReglesPanel initial={liveRules} plan={plan} onSaved={setLiveRules} />}
+            {activeTab === 'integrations' && <IntegrationsPanel apiKeyPrefix={apiKeyPrefix} initialWebhook={tradingRules?.slack_webhook_url ?? null} ctraderConn={ctraderConn} setCtraderConn={setCtraderConn} ctraderConflict={!!ctraderConflict} ctraderPending={!!ctraderPending} userId={userId} lastTradeAt={lastTradeAt} plan={plan} initialTgToken={tradingRules?.telegram_bot_token ?? null} initialTgChat={tradingRules?.telegram_chat_id ?? null} propFirmStart={activePropStart} onUpgrade={() => setActiveTab('billing')} />}
+            {activeTab === 'regles' && <ReglesPanel initial={liveRules} plan={plan} onSaved={setLiveRules} onUpgrade={() => setActiveTab('billing')} />}
             {activeTab === 'billing' && <BillingPanel plan={plan} />}
             {activeTab === 'profil' && <ProfilPanel userEmail={userEmail} userMeta={userMeta} plan={plan} />}
             {activeTab === 'aide' && <SupportPanel userEmail={userEmail} onReplayGuide={() => setShowGuide(true)} />}
