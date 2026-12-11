@@ -774,11 +774,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <main className="ob">
         <header className="ob-top">
-          <div>
-            {step !== 'welcome' && (
-              <button type="button" className="ob-back" onClick={back} aria-label="Revenir à la question précédente"><Ico d={P.back} /></button>
-            )}
-          </div>
+          <div />
           <div className="ob-logo"><b>CALDRA</b><span>SESSION</span></div>
           <div className="ob-top-r">{preview && <span className="ob-pill">Aperçu</span>}</div>
         </header>
@@ -791,15 +787,22 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
             <h1 id="ob-h1" ref={h1Ref} tabIndex={-1} className="ob-h1">{s.title}</h1>
             {s.sub && <p className="ob-sub">{s.sub}</p>}
             {s.body && <div className="ob-body">{s.body}</div>}
-            {(s.cta || s.secondary) && (
+            {(s.cta || s.secondary || step !== 'welcome') && (
               <div className="ob-foot">
-                {s.cta && (
-                  <button type="button" className={`ob-btn${s.cta.ghost ? ' ghost' : ''}`} onClick={s.cta.onClick} disabled={s.cta.disabled}>{s.cta.label}</button>
-                )}
+                <div className="ob-foot-row">
+                  {step !== 'welcome' && (
+                    <button type="button" className="ob-btn ghost ob-ret" onClick={back} aria-label={fromRecap.current ? 'Retour au récapitulatif' : 'Revenir à la question précédente'}>
+                      <Ico d={P.back} />{fromRecap.current ? 'Retour au récap' : 'Retour'}
+                    </button>
+                  )}
+                  {s.cta && (
+                    <button type="button" className={`ob-btn ob-main${s.cta.ghost ? ' ghost' : ''}`} onClick={s.cta.onClick} disabled={s.cta.disabled}>{s.cta.label}</button>
+                  )}
+                </div>
                 {s.secondary && <button type="button" className="ob-link" onClick={s.secondary.onClick}>{s.secondary.label}</button>}
               </div>
             )}
-            {s.kbd && <p className="ob-kbd">Astuce : réponds avec les touches <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Entrée</kbd> pour continuer.</p>}
+            {s.kbd && <p className="ob-kbd">Astuce : réponds avec les touches <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Entrée</kbd> pour continuer, <kbd>Échap</kbd> pour revenir.</p>}
           </section>
         </div>
       </main>
@@ -818,9 +821,6 @@ const css = `
 
   .ob-top{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:60px;padding:0 18px;background:rgba(0,0,0,.8);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
   .ob-top-r{display:flex;justify-content:flex-end}
-  .ob-back{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid ${C.b};background:transparent;color:${C.td};cursor:pointer;transition:border-color .15s,color .15s,background .15s}
-  .ob-back:hover{border-color:${C.b3};color:#fff;background:${C.sf2}}
-  .ob-back svg{width:16px;height:16px}
   .ob-logo{display:flex;align-items:baseline;gap:9px}
   .ob-logo b{font-size:13px;letter-spacing:8px;font-weight:600;color:#fff}
   .ob-logo span{font-size:7px;letter-spacing:3px;color:${C.v};font-weight:600}
@@ -850,7 +850,7 @@ const css = `
   .ob-opt{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:15px 16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};color:#fff;font:inherit;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
   .ob-opt:hover{border-color:${C.b3};background:${C.sf2}}
   .ob-opt:active{transform:scale(.99)}
-  .ob-opt:focus-visible,.ob-tile:focus-visible,.ob-row:focus-visible,.ob-btn:focus-visible,.ob-back:focus-visible,.ob-link:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
+  .ob-opt:focus-visible,.ob-tile:focus-visible,.ob-row:focus-visible,.ob-btn:focus-visible,.ob-link:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
   .ob-opt.on{border-color:#fff;background:rgba(255,255,255,.045)}
   .ob-k{flex-shrink:0;width:24px;height:24px;border-radius:7px;border:1px solid ${C.b2};display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:500;color:${C.te};transition:all .15s}
   .ob-opt.on .ob-k{background:#fff;border-color:#fff;color:#000}
@@ -938,6 +938,10 @@ const css = `
   .ob-ok svg{width:16px;height:16px;stroke-width:2.4}
 
   .ob-foot{margin-top:28px;display:flex;flex-direction:column;align-items:stretch;gap:4px}
+  .ob-foot-row{display:flex;gap:10px}
+  .ob-foot-row .ob-main{flex:1;min-width:0}
+  .ob-ret{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 18px 0 13px}
+  .ob-ret svg{width:16px;height:16px}
   .ob-btn{height:50px;padding:0 22px;border:0;border-radius:13px;background:#fff;color:#000;font:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:opacity .15s,transform .15s}
   .ob-btn:hover{opacity:.9}
   .ob-btn:active{transform:scale(.99)}

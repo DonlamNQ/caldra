@@ -35,6 +35,10 @@ caldra/
 │   │   └── OnboardingWizard.tsx      # Parcours « une question par écran » (compte, prop firm, capital,
 │   │                                 #   style, difficultés, risque, horaires, récap, notifications,
 │   │                                 #   plateforme) → trading_rules ; ?preview=1 = aperçu sans enregistrement
+│   ├── connect/
+│   │   ├── ConnectShell.tsx          # Coque commune des pages de connexion (même style que l'onboarding)
+│   │   ├── mt5/page.tsx              # Connexion MT5 (numéro, serveur, mot de passe investisseur)
+│   │   └── ibkr/page.tsx             # Connexion IBKR (token Flex + ID de requête)
 │   ├── dashboard/
 │   │   ├── page.tsx                  # Server Component — charge alertes/trades du jour
 │   │   └── DashboardClient.tsx       # Shell (barre latérale NAV_GROUPS + shellCss ; sur mobile : barre

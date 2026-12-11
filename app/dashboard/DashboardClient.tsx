@@ -3796,7 +3796,8 @@ export default function DashboardClient({
         alert(`Connexion Tradovate échouée${reason ? ` : ${decodeURIComponent(reason)}` : ''}`)
       }
       window.history.replaceState({}, '', '/dashboard')
-    } else if (p.get('mt5') === 'connected' || p.get('ibkr') === 'connected') {
+    } else if (p.get('mt5') === 'connected' || p.get('ibkr') === 'connected' || p.get('tab') === 'integrations') {
+      // Retour depuis une page /connect/* (connexion faite ou abandonnée) : on rouvre Intégrations.
       setActiveTab('integrations')
       window.history.replaceState({}, '', '/dashboard')
     }
