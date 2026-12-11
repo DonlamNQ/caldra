@@ -86,11 +86,11 @@ export default function AlertFeed({ alerts }: AlertFeedProps) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         @keyframes alertSlide{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:translateX(0)}}
         @keyframes dotPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(1.8)}}
         .dot-pulse{animation:dotPulse 1.2s ease infinite}
-      `}</style>
+      ` }} />
 
       {hasCritical && (
         <div style={{

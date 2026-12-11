@@ -24,7 +24,7 @@ export default async function BillingPage({
 
   return (
     <>
-      <style>{`*{box-sizing:border-box;margin:0;padding:0}`}</style>
+      <style dangerouslySetInnerHTML={{ __html: `*{box-sizing:border-box;margin:0;padding:0}` }} />
 
       <div style={{ minHeight: '100vh', background: BG, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "var(--font-geist-sans),'Geist',sans-serif", color: TX }}>
       <div style={{ width: '100%', maxWidth: 480, padding: '0 24px' }}>

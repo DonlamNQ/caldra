@@ -42,7 +42,7 @@ export default function TradeLog({ trades }: TradeLogProps) {
 
   return (
     <>
-      <style>{`.tl-row:hover td{background:rgba(245,166,35,.03)!important}`}</style>
+      <style dangerouslySetInnerHTML={{ __html: `.tl-row:hover td{background:rgba(245,166,35,.03)!important}` }} />
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5, fontFamily: MONO }}>
         <thead>
           <tr>

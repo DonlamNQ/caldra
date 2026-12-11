@@ -1,37 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { AuthShell, Arrow, Check } from '@/components/site/SiteKit'
 
-const BG   = '#0c0c15'
-const SF   = '#12121c'
-const B    = 'rgba(255,255,255,.055)'
-const B2   = 'rgba(255,255,255,.10)'
-const TX   = '#eae8f5'
-const TD   = 'rgba(234,232,245,.65)'
-const TE   = 'rgba(234,232,245,.35)'
-const RED  = '#7c3aed'
-const RD   = 'rgba(124,58,237,.09)'
-const RB   = 'rgba(124,58,237,.25)'
-const SANS = "var(--font-geist-sans), 'Geist', sans-serif"
-const MONO = "var(--font-geist-sans), 'Geist', sans-serif"
+const COUNTRIES = ['France', 'Belgique', 'Suisse', 'Luxembourg', 'Monaco', 'Canada', 'Maroc', 'Tunisie', 'Algérie', 'Autre']
 
-const CSS = `
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{background:${BG}}
-  .sg-inp{background:rgba(255,255,255,.035);border:.5px solid ${B2};border-radius:8px;padding:12px 15px;color:${TX};font-size:13.5px;font-family:${SANS};width:100%;outline:none;transition:border-color .2s,background .2s}
-  .sg-inp::placeholder{color:${TE}}
-  .sg-inp:focus{border-color:${RB}!important;background:rgba(124,58,237,.04)!important}
-  .sg-sel{appearance:none;-webkit-appearance:none;cursor:pointer;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23eae8f5' stroke-width='2' stroke-opacity='.5'><path d='M6 9l6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 13px center;padding-right:36px}
-  .sg-btn{background:${RED};color:#fff;border:none;border-radius:8px;padding:14px;font-size:14px;font-weight:600;cursor:pointer;width:100%;font-family:${SANS};transition:opacity .18s;letter-spacing:.2px}
-  .sg-btn:hover{opacity:.88}
-  .sg-btn:disabled{opacity:.5;cursor:not-allowed}
-  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-  .sg-wrap{animation:fadeUp .38s ease}
-`
-
-export default function SignupPage() {
+/** `alpha` : phase de test en accès libre (ALPHA_OPEN, lu côté serveur dans page.tsx). */
+export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
   const [firstName, setFirstName] = useState('')
   const [lastName,  setLastName]  = useState('')
   const [phone,     setPhone]     = useState('')
@@ -48,7 +24,8 @@ export default function SignupPage() {
 
   const strength = password.length === 0 ? 0 : password.length < 8 ? 1 : password.length < 12 ? 2 : 3
   const strengthLabel = ['', 'Trop court', 'Correct', 'Fort']
-  const strengthColor = ['', '#e05050', '#f59e0b', '#22c55e']
+  const strengthColor = ['', 'var(--err)', 'var(--violet)', 'var(--mint)']
+  const mismatch = confirm.length > 0 && confirm !== password
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -88,164 +65,114 @@ export default function SignupPage() {
     setSent(true); setLoading(false)
   }
 
+  const aside = {
+    title: <>Caldra t&apos;arrête <em>pendant</em> le trade, pas le lendemain.</>,
+    points: [
+      'Connexion en lecture seule, aucun ordre passé',
+      "Jusqu'à 23 détecteurs comportementaux",
+      alpha ? 'Gratuit pendant la phase de test, sans carte bancaire' : 'Essai gratuit de 7 jours',
+    ],
+  }
+  const toLogin = <span className="am-top-q">Déjà un compte&nbsp;? <a href="/login" className="tlink">Se connecter <Arrow /></a></span>
+
   if (sent) {
     return (
-      <>
-        <style dangerouslySetInnerHTML={{ __html: CSS }} />
-        <div style={{ minHeight: '100vh', background: BG, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, fontFamily: SANS, position: 'relative', overflow: 'hidden' }}>
-          <div style={{ position: 'absolute', top: '30%', left: '50%', transform: 'translate(-50%,-50%)', width: 600, height: 600, borderRadius: '50%', background: 'radial-gradient(circle, rgba(124,58,237,.055) 0%, transparent 65%)', pointerEvents: 'none' }} />
-          <div className="sg-wrap" style={{ width: '100%', maxWidth: 400, background: SF, border: `.5px solid ${B}`, borderRadius: 14, padding: '44px 36px', position: 'relative', overflow: 'hidden', textAlign: 'center' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${RED}60,transparent)` }} />
-            <div style={{ fontSize: 20, fontWeight: 500, letterSpacing: 8, textTransform: 'uppercase' as const, color: TX, marginBottom: 28 }}>Cald<span style={{ color: RED }}>ra</span></div>
-            <div style={{ width: 52, height: 52, borderRadius: '50%', background: `${RD}`, border: `.5px solid ${RB}`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', fontSize: 22 }}>✓</div>
-            <div style={{ fontSize: 22, fontWeight: 300, letterSpacing: -.5, color: TX, marginBottom: 8 }}>
-              {firstName ? `Bienvenue, ${firstName} !` : 'Bienvenue sur Caldra !'}
-            </div>
-            <p style={{ color: TE, fontSize: 13, lineHeight: 1.75, fontWeight: 300, marginBottom: 16 }}>
-              Un email de confirmation a été envoyé à{' '}<span style={{ color: TX }}>{email}</span>.{' '}
-              Clique sur le lien pour activer ton compte, puis enregistre ta carte pour démarrer ton essai gratuit de 7 jours.
-            </p>
-            <div style={{ padding: '12px 14px', background: `${RD}`, border: `.5px solid ${RB}`, borderRadius: 8, marginBottom: 4 }}>
-              <p style={{ fontSize: 12, color: TX, lineHeight: 1.6, fontWeight: 300 }}>
-                Caldra surveillera chaque trade en temps réel, dès la première connexion de ta plateforme.
-              </p>
-            </div>
-            <div style={{ marginTop: 20, paddingTop: 18, borderTop: `.5px solid ${B}`, fontSize: 13, color: TE }}>
-              <Link href="/login" style={{ color: RED, textDecoration: 'none' }}>← Retour à la connexion</Link>
-            </div>
-          </div>
+      <AuthShell aside={aside} top={toLogin}>
+        <div className="done-ic"><Check /></div>
+        <h2 className="am-h">{firstName ? `Bienvenue, ${firstName}.` : 'Bienvenue sur Caldra.'}</h2>
+        <p className="am-sub">
+          Un email de confirmation vient d&apos;être envoyé à <b>{email}</b>. Clique sur le lien pour activer ton compte
+          {alpha
+            ? ". L'accès est gratuit pendant la phase de test, sans carte bancaire."
+            : ', puis enregistre ta carte pour démarrer ton essai gratuit de 7 jours.'}
+        </p>
+        <div className="msg msg-ok" style={{ marginTop: 24 }}>
+          Pense à vérifier tes spams si tu ne le vois pas d&apos;ici quelques minutes. Caldra surveillera ensuite chaque trade en temps réel, dès la première connexion de ta plateforme.
         </div>
-      </>
+        <p className="am-alt"><a href="/login">Retour à la connexion</a></p>
+      </AuthShell>
     )
   }
 
   return (
-    <>
-      <style dangerouslySetInnerHTML={{ __html: CSS }} />
-      <div style={{ minHeight: '100vh', background: BG, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', fontFamily: SANS, color: TX, position: 'relative', overflow: 'hidden' }}>
+    <AuthShell aside={aside} top={toLogin}>
+      <h2 className="am-h">Créer un compte</h2>
+      <p className="am-sub">{alpha ? 'Accès gratuit pendant la phase de test, sans carte bancaire.' : 'Ton essai gratuit de 7 jours commence ici.'}</p>
 
-        {/* Grid background */}
-        <div style={{ position: 'absolute', inset: 0, backgroundImage: `linear-gradient(${B} 1px,transparent 1px),linear-gradient(90deg,${B} 1px,transparent 1px)`, backgroundSize: '52px 52px', opacity: .25, pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', top: '20%', left: '50%', transform: 'translateX(-50%)', width: 700, height: 700, borderRadius: '50%', background: 'radial-gradient(circle, rgba(124,58,237,.055) 0%, transparent 65%)', pointerEvents: 'none' }} />
-
-        <div className="sg-wrap" style={{ width: '100%', maxWidth: 460, position: 'relative', zIndex: 1 }}>
-
-          {/* Logo */}
-          <div style={{ textAlign: 'center', marginBottom: 32 }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-              <div style={{ width: 2, height: 28, background: `linear-gradient(180deg, ${RED}, ${RED}20)`, borderRadius: 2 }} />
-              <div style={{ fontSize: 19, fontWeight: 500, letterSpacing: 7, textTransform: 'uppercase' as const, color: TX }}>Cald<span style={{ color: RED }}>ra</span></div>
-            </div>
+      <form className="am-form" onSubmit={handleSubmit}>
+        <div className="grid2">
+          <div className="fld">
+            <label htmlFor="first">Prénom</label>
+            <input id="first" className="inp" type="text" value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="Jean" required autoComplete="given-name" />
           </div>
-
-          {/* Card */}
-          <div style={{ background: SF, border: `.5px solid ${B}`, borderRadius: 14, padding: '32px 32px', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: .5, background: `linear-gradient(90deg,transparent,${RED}60,transparent)` }} />
-
-            <div style={{ marginBottom: 24 }}>
-              <div style={{ fontSize: 20, fontWeight: 300, letterSpacing: -.5, color: TX, marginBottom: 5 }}>Créer un compte</div>
-            </div>
-
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Prénom <span style={{ color: RED }}>*</span></label>
-                  <input className="sg-inp" type="text" value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="Jean" required autoComplete="given-name" />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Nom</label>
-                  <input className="sg-inp" type="text" value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Dupont" autoComplete="family-name" />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Email <span style={{ color: RED }}>*</span></label>
-                <input className="sg-inp" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="trader@exemple.com" required autoComplete="email" />
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Téléphone <span style={{ color: `${TE}` }}>(optionnel)</span></label>
-                <input className="sg-inp" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+33 6 00 00 00 00" autoComplete="tel" />
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Adresse <span style={{ color: RED }}>*</span></label>
-                <input className="sg-inp" type="text" value={address} onChange={e => setAddress(e.target.value)} placeholder="12 rue de la Bourse" required autoComplete="street-address" />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 12 }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Code postal <span style={{ color: RED }}>*</span></label>
-                  <input className="sg-inp" type="text" value={postal} onChange={e => setPostal(e.target.value)} placeholder="75002" required autoComplete="postal-code" />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Ville <span style={{ color: RED }}>*</span></label>
-                  <input className="sg-inp" type="text" value={city} onChange={e => setCity(e.target.value)} placeholder="Paris" required autoComplete="address-level2" />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Pays <span style={{ color: RED }}>*</span></label>
-                <select className="sg-inp sg-sel" value={country} onChange={e => setCountry(e.target.value)} autoComplete="country-name">
-                  {['France', 'Belgique', 'Suisse', 'Luxembourg', 'Monaco', 'Canada', 'Maroc', 'Tunisie', 'Algérie', 'Autre'].map(c => (
-                    <option key={c} value={c} style={{ background: SF, color: TX }}>{c}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Mot de passe <span style={{ color: RED }}>*</span></label>
-                <input className="sg-inp" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="8 caractères minimum" required autoComplete="new-password" />
-                {password.length > 0 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={{ flex: 1, height: 2.5, borderRadius: 2, background: 'rgba(255,255,255,.06)', overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${(strength / 3) * 100}%`, background: strengthColor[strength], borderRadius: 2, transition: 'width .3s, background .3s' }} />
-                    </div>
-                    <span style={{ fontSize: 10.5, color: strengthColor[strength], minWidth: 50, fontFamily: MONO }}>{strengthLabel[strength]}</span>
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 9.5, letterSpacing: 1.5, textTransform: 'uppercase' as const, color: TE, fontFamily: MONO }}>Confirmer <span style={{ color: RED }}>*</span></label>
-                <input
-                  className="sg-inp" type="password" value={confirm}
-                  onChange={e => setConfirm(e.target.value)} placeholder="Répétez votre mot de passe"
-                  required autoComplete="new-password"
-                  style={{ borderColor: confirm.length > 0 && confirm !== password ? 'rgba(224,80,80,.5)' : undefined }}
-                />
-                {confirm.length > 0 && confirm !== password && (
-                  <span style={{ fontSize: 11, color: '#e05050', fontFamily: MONO }}>Les mots de passe ne correspondent pas</span>
-                )}
-              </div>
-
-              {error && (
-                <div style={{ padding: '10px 14px', background: 'rgba(220,50,24,.07)', border: '.5px solid rgba(220,50,24,.25)', borderRadius: 7, color: '#f87171', fontSize: 12.5 }}>
-                  {error}
-                </div>
-              )}
-
-              <button className="sg-btn" type="submit" disabled={loading} style={{ marginTop: 4 }}>
-                {loading ? 'Création…' : 'Créer mon compte →'}
-              </button>
-
-              <p style={{ fontSize: 11.5, color: TE, lineHeight: 1.6, textAlign: 'center', marginTop: 2 }}>
-                En créant un compte, vous acceptez nos{' '}
-                <Link href="/mentions-legales" style={{ color: `${TE}`, textDecoration: 'underline', textUnderlineOffset: 2 }}>CGU</Link>
-                {' '}et notre{' '}
-                <Link href="/confidentialite" style={{ color: `${TE}`, textDecoration: 'underline', textUnderlineOffset: 2 }}>politique de confidentialité</Link>.
-              </p>
-            </form>
-
-            <div style={{ marginTop: 20, paddingTop: 18, borderTop: `.5px solid ${B}`, textAlign: 'center', fontSize: 13, color: TE }}>
-              Déjà un compte ?{' '}
-              <Link href="/login" style={{ color: RED, textDecoration: 'none', fontWeight: 500 }}>Se connecter</Link>
-            </div>
+          <div className="fld">
+            <label htmlFor="last">Nom <small>(optionnel)</small></label>
+            <input id="last" className="inp" type="text" value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Dupont" autoComplete="family-name" />
           </div>
-
         </div>
-      </div>
-    </>
+
+        <div className="fld">
+          <label htmlFor="email">Email</label>
+          <input id="email" className="inp" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="trader@exemple.com" required autoComplete="email" />
+        </div>
+
+        <div className="fld">
+          <label htmlFor="phone">Téléphone <small>(optionnel)</small></label>
+          <input id="phone" className="inp" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+33 6 00 00 00 00" autoComplete="tel" />
+        </div>
+
+        <div className="fld">
+          <label htmlFor="address">Adresse</label>
+          <input id="address" className="inp" type="text" value={address} onChange={e => setAddress(e.target.value)} placeholder="12 rue de la Bourse" required autoComplete="street-address" />
+        </div>
+
+        <div className="grid-cp">
+          <div className="fld">
+            <label htmlFor="postal">Code postal</label>
+            <input id="postal" className="inp" type="text" value={postal} onChange={e => setPostal(e.target.value)} placeholder="75002" required autoComplete="postal-code" />
+          </div>
+          <div className="fld">
+            <label htmlFor="city">Ville</label>
+            <input id="city" className="inp" type="text" value={city} onChange={e => setCity(e.target.value)} placeholder="Paris" required autoComplete="address-level2" />
+          </div>
+        </div>
+
+        <div className="fld">
+          <label htmlFor="country">Pays</label>
+          <select id="country" className="inp" value={country} onChange={e => setCountry(e.target.value)} autoComplete="country-name">
+            {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+
+        <div className="fld">
+          <label htmlFor="password">Mot de passe</label>
+          <input id="password" className="inp" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="8 caractères minimum" required autoComplete="new-password" />
+          {password.length > 0 && (
+            <div className="meter">
+              <div className="meter-b"><i style={{ width: `${(strength / 3) * 100}%`, background: strengthColor[strength] }} /></div>
+              <span style={{ color: strengthColor[strength] }}>{strengthLabel[strength]}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="fld">
+          <label htmlFor="confirm">Confirmer le mot de passe</label>
+          <input id="confirm" className={mismatch ? 'inp bad' : 'inp'} type="password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Répète ton mot de passe" required autoComplete="new-password" />
+          {mismatch && <span className="hint bad">Les mots de passe ne correspondent pas</span>}
+        </div>
+
+        {error && <div className="msg msg-err" role="alert">{error}</div>}
+
+        <button className="btn btn-p" type="submit" disabled={loading}>
+          {loading ? 'Création…' : 'Créer mon compte'}
+        </button>
+
+        <p className="am-legal">
+          En créant un compte, tu acceptes nos <a href="/mentions-legales">CGU</a> et notre <a href="/confidentialite">politique de confidentialité</a>.
+        </p>
+      </form>
+
+      <p className="am-alt">Déjà un compte&nbsp;? <a href="/login">Se connecter</a></p>
+    </AuthShell>
   )
 }

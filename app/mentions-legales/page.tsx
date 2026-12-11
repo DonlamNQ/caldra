@@ -1,7 +1,7 @@
 export default function MentionsLegales() {
   return (
     <>
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&display=swap');
         *{box-sizing:border-box;margin:0;padding:0}
         body{background:#08080d;color:#e2e8f0;font-family:'DM Sans',sans-serif}
@@ -12,7 +12,7 @@ export default function MentionsLegales() {
         p,li{font-size:14px;color:rgba(226,232,240,.5);line-height:1.8;font-weight:300}
         li{margin-left:1.25rem;margin-bottom:.35rem}
         .tag{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(124,58,237,.55);margin-bottom:1rem}
-      `}</style>
+      ` }} />
       <nav style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1.25rem 3rem', borderBottom: '.5px solid rgba(255,255,255,.07)', backdropFilter: 'blur(16px)', background: 'rgba(8,8,13,.9)', fontFamily: "'DM Sans',sans-serif" }}>
         <a href="/" style={{ fontWeight: 300, fontSize: 14, letterSpacing: 5, textTransform: 'uppercase', color: '#fff', textDecoration: 'none' }}>
           Cald<span style={{ color: '#7c3aed' }}>ra</span>

@@ -3,11 +3,11 @@ import Link from 'next/link'
 export default function NotFound() {
   return (
     <>
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&display=swap');
         *{box-sizing:border-box;margin:0;padding:0}
         body{background:#08080d;font-family:'DM Sans',sans-serif;color:#e2e8f0;min-height:100vh;display:flex;align-items:center;justify-content:center}
-      `}</style>
+      ` }} />
 
       <div style={{ width: '100%', maxWidth: 420, margin: '0 auto', padding: '0 24px', textAlign: 'center' }}>
 

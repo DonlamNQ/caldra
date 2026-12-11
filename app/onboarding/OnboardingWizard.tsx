@@ -204,7 +204,7 @@ export default function OnboardingWizard({ userName }: { userName: string }) {
 
   return (
     <>
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         *{box-sizing:border-box;margin:0;padding:0}
         html,body{background:${BG};font-family:${SANS};color:${TX}}
         input:focus{border-color:${RB}!important;background:rgba(124,58,237,.03)!important}
@@ -218,7 +218,7 @@ export default function OnboardingWizard({ userName }: { userName: string }) {
         .ob-step{animation:fadeUp .3s ease}
         .ob-pill-btn{transition:all .18s;border-radius:9px!important}
         .ob-pill-btn:hover{box-shadow:0 2px 12px rgba(0,0,0,.2)}
-      `}</style>
+      ` }} />
 
       <div style={{ minHeight: '100vh', background: BG, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', position: 'relative', overflow: 'hidden' }}>
         {/* Grid background */}
