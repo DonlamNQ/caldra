@@ -2906,6 +2906,7 @@ const ICON_PATHS: Record<string, string> = {
   download: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   chev: 'M9.5 6l6 6-6 6',
+  config: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
 }
 function Ico({ name, size = 16 }: { name: string; size?: number }) {
   return (
@@ -2918,6 +2919,9 @@ function Ico({ name, size = 16 }: { name: string; size?: number }) {
 const DANGER = '#ef6f5e'
 
 function shellCss(C: Palette) {
+  const dark = C.bg === '#000000'
+  const glass = dark ? 'rgba(16,17,21,.82)' : 'rgba(255,255,255,.86)'
+  const glassRing = dark ? '#101115' : '#ffffff'
   return `
   .cd-app{display:grid;grid-template-columns:240px minmax(0,1fr);height:100vh;background:${C.bg};color:${C.tx};font-family:${SANS};letter-spacing:-.011em;-webkit-font-smoothing:antialiased}
   .cd-rail{display:flex;flex-direction:column;border-right:1px solid ${C.b};padding:20px 14px 14px;min-height:0;overflow-y:auto}
@@ -2952,16 +2956,28 @@ function shellCss(C: Palette) {
   .cd-head-r{margin-left:auto;display:flex;align-items:center;gap:10px}
   .cd-pill{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:12px;border:1px solid ${C.b2};color:${C.td};white-space:nowrap}
   .cd-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
-  .cd-mtop,.cd-mnav{display:none}
+  .cd-mtop,.cd-tabbar,.cd-sheet,.cd-sheet-bg{display:none}
   @media(max-width:900px){
     .cd-app{grid-template-columns:1fr;height:auto;min-height:100dvh}
     .cd-rail,.cd-head{display:none}
     .cd-mtop{display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;position:sticky;top:0;z-index:60;background:${C.bg};border-bottom:1px solid ${C.b}}
-    .cd-mnav{display:flex;gap:4px;overflow-x:auto;padding:8px 12px;position:sticky;top:52px;z-index:59;background:${C.bg};border-bottom:1px solid ${C.b};-webkit-overflow-scrolling:touch}
-    .cd-mnav .cd-nav{width:auto;white-space:nowrap;padding:7px 12px;font-size:13px}
-    .cd-mnav .cd-nav.on::before{display:none}
-    .cd-body{overflow:visible}
+    /* Navigation mobile : barre d'icônes flottante centrée en bas ; Configuration ouvre une feuille */
+    .cd-tabbar{display:flex;align-items:center;gap:2px;position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;padding:5px;border-radius:999px;background:${glass};border:1px solid ${C.b2};backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);box-shadow:0 12px 36px rgba(0,0,0,${dark ? '.5' : '.14'})}
+    .cd-tb{position:relative;width:50px;height:44px;border:0;border-radius:999px;background:none;color:${C.td};display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s,background .2s,transform .12s}
+    .cd-tb:active{transform:scale(.92)}
+    .cd-tb.on{background:${C.tx};color:${C.bg}}
+    .cd-tb-dot{position:absolute;top:8px;right:12px;width:7px;height:7px;border-radius:50%;background:${C.red};box-shadow:0 0 0 2px ${glassRing}}
+    .cd-tb.on .cd-tb-dot{box-shadow:0 0 0 2px ${C.tx}}
+    .cd-sheet-bg{display:block;position:fixed;inset:0;z-index:78;background:rgba(0,0,0,.4);animation:fadeIn .15s}
+    .cd-sheet{display:block;position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));z-index:79;width:min(330px,calc(100vw - 24px));transform:translateX(-50%);padding:6px;border-radius:18px;background:${C.sf};border:1px solid ${C.b2};box-shadow:0 20px 60px rgba(0,0,0,${dark ? '.55' : '.16'});animation:cdSheetIn .22s cubic-bezier(.2,.8,.2,1)}
+    .cd-sheet-h{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:${C.te};padding:10px 12px 6px}
+    .cd-sheet-it{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:0;border-radius:12px;background:none;color:${C.tm};font-family:inherit;font-size:14.5px;letter-spacing:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+    .cd-sheet-it:hover,.cd-sheet-it.on{background:${C.sf2};color:${C.tx}}
+    .cd-sheet-go{margin-left:auto;display:flex;color:${C.te}}
+    .cd-body{overflow:visible;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+    .cd-float-b{bottom:calc(80px + env(safe-area-inset-bottom))!important}
   }
+  @keyframes cdSheetIn{from{opacity:0;transform:translate(-50%,10px) scale(.98)}to{opacity:1;transform:translate(-50%,0)}}
 
   /* ── Session live ── */
   .sl{width:100%;max-width:1440px;margin:0 auto;padding:28px 28px 40px;display:flex;flex-direction:column;gap:14px}
@@ -3023,7 +3039,7 @@ function shellCss(C: Palette) {
   @media(max-width:1180px){.sl-hero{grid-template-columns:1fr 1fr}.sl-hero>:last-child{grid-column:1/-1}}
   @media(max-width:900px){
     .sl{padding:18px 14px 32px}
-    .sl-toast{left:14px;right:14px;bottom:14px;max-width:none}
+    .sl-toast{left:14px;right:14px;bottom:calc(80px + env(safe-area-inset-bottom));max-width:none}
     .sl-hero,.sl-grid{grid-template-columns:1fr}
     .sl-big{font-size:38px}
     .sl-tr{grid-template-columns:44px minmax(80px,1fr) 64px minmax(60px,.8fr) 36px}
@@ -3276,7 +3292,7 @@ function shellCss(C: Palette) {
     .fm-row .fm-in .fm-input.num,.fm-row .fm-in .fm-input.time{flex:1;width:auto;text-align:left}
     .fm-row .fm-in select.fm-input{flex:1}
     .det-row{flex-wrap:wrap}
-    .rg-save{bottom:10px}
+    .rg-save{bottom:calc(76px + env(safe-area-inset-bottom))}
     .rg-save small{display:none}
   }
   .sl-ct .tag{font-size:10px}
@@ -3747,6 +3763,13 @@ export default function DashboardClient({
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Guide de première connexion : 1× (localStorage), rejouable depuis l'onglet Aide.
   const [showGuide, setShowGuide] = useState(false)
+  const [cfgOpen, setCfgOpen] = useState(false)   // feuille « Configuration » de la barre mobile
+  useEffect(() => {
+    if (!cfgOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCfgOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [cfgOpen])
   useEffect(() => { try { if (!localStorage.getItem('caldra_guide_seen')) setShowGuide(true) } catch {} }, [])
   const closeGuide = () => { try { localStorage.setItem('caldra_guide_seen', '1') } catch {}; setShowGuide(false); setActiveTab('session') }
   // Règles vivantes : initialisées depuis le prop serveur, mises à jour quand l'utilisateur
@@ -4267,7 +4290,7 @@ export default function DashboardClient({
       )}
 
       {connectHint && activeTab !== 'integrations' && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 16, boxShadow: '0 8px 40px rgba(153,132,216,.22)', maxWidth: 540, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
+        <div className="cd-float-b" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 16, boxShadow: '0 8px 40px rgba(153,132,216,.22)', maxWidth: 540, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
           <div style={{ fontSize: 22, flexShrink: 0 }}>🔌</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 10, color: '#9984d8', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Dernière étape</div>
@@ -4344,7 +4367,7 @@ export default function DashboardClient({
             </div>
           </header>
 
-          {/* Mobile : barre du haut + navigation défilante */}
+          {/* Mobile : barre du haut ; la navigation est une barre d'icônes flottante en bas */}
           <div ref={topbarRef} className="cd-mtop">
             <div className="cd-logo" style={{ padding: 0 }}><b>CALDRA</b><span>SESSION</span></div>
             <span className="cd-dot" style={{ background: connected ? C.g : C.o, marginLeft: 4 }} />
@@ -4356,11 +4379,33 @@ export default function DashboardClient({
               <button className="cd-icbtn" aria-label="Déconnexion" onClick={signOut}><Ico name="logout" /></button>
             </div>
           </div>
-          <nav className="cd-mnav">
-            {NAV_GROUPS.flatMap(g => g.items).map(it => (
-              <button key={it.id} className={`cd-nav${activeTab === it.id ? ' on' : ''}`} onClick={() => setActiveTab(it.id)}>{it.label}</button>
+          <nav className="cd-tabbar" aria-label="Navigation">
+            {NAV_GROUPS[0].items.map(it => (
+              <button key={it.id} type="button" className={`cd-tb${activeTab === it.id && !cfgOpen ? ' on' : ''}`} aria-label={it.label} title={it.label}
+                aria-current={activeTab === it.id ? 'page' : undefined} onClick={() => { setCfgOpen(false); setActiveTab(it.id); window.scrollTo(0, 0) }}>
+                <Ico name={it.id} size={21} />
+                {it.id === 'session' && alerts.length > 0 && <span className="cd-tb-dot" />}
+              </button>
             ))}
+            <button type="button" className={`cd-tb${cfgOpen || NAV_GROUPS[1].items.some(i => i.id === activeTab) ? ' on' : ''}`} aria-label="Configuration" title="Configuration"
+              aria-haspopup="menu" aria-expanded={cfgOpen} onClick={() => setCfgOpen(o => !o)}>
+              <Ico name="config" size={21} />
+            </button>
           </nav>
+          {cfgOpen && (
+            <>
+              <div className="cd-sheet-bg" onClick={() => setCfgOpen(false)} />
+              <div className="cd-sheet" role="menu" aria-label="Configuration">
+                <div className="cd-sheet-h">Configuration</div>
+                {NAV_GROUPS[1].items.map(it => (
+                  <button key={it.id} type="button" role="menuitem" className={`cd-sheet-it${activeTab === it.id ? ' on' : ''}`}
+                    onClick={() => { setActiveTab(it.id); setCfgOpen(false); window.scrollTo(0, 0) }}>
+                    <Ico name={it.id} size={18} />{it.label}<span className="cd-sheet-go"><Ico name="chev" size={14} /></span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
 
           <div className="cd-body panel-container">
             {activeTab === 'session' && (

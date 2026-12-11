@@ -1,519 +1,972 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { saveRulesAction } from './actions'
-import { detectTz } from '@/lib/tz'
+import { detectTz, tzOffsetMin } from '@/lib/tz'
+import { PROPFIRM_PRESETS, targetForPhase } from '@/lib/propfirms'
 
-// ── Design tokens ──────────────────────────────────────────────────────────────
-const RED  = '#7c3aed'
-const BG   = '#070708'
-const SF   = '#0e0e11'
-const SF2  = '#15151a'
-const B    = 'rgba(255,255,255,.06)'
-const B2   = 'rgba(255,255,255,.11)'
-const TX   = '#f1f2f6'
-const TD   = 'rgba(241,242,246,.65)'
-const TE   = 'rgba(241,242,246,.38)'
-const RD   = 'rgba(124,58,237,.09)'
-const RB   = 'rgba(124,58,237,.25)'
-const G    = '#49c57e'
-const O    = '#ffab00'
-// Corps Inter, display Space Grotesk, chiffres GeistMono tabulaire — même patte que le dashboard.
-const SANS = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif"
-const DISPLAY = "'Michroma', 'Urbanist', system-ui, sans-serif"
-const MONO = "var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', monospace"
+// ── Onboarding « une question par écran » ─────────────────────────────────────
+// Chaque écran pose UNE question, donne UNE info ou propose UN choix ; répondre fait
+// passer au suivant. Les réponses deviennent de vrais garde-fous (trading_rules),
+// enregistrés au récapitulatif. Même langage visuel que le dashboard : noir, Geist,
+// boutons blancs, violet réservé aux données, aucune police monospace.
 
-// ── Types ──────────────────────────────────────────────────────────────────────
-type Platform = 'ctrader' | 'mt5' | 'ibkr'
-type Level    = 'beginner' | 'confirmed' | 'expert'
+const C = {
+  v: '#9984d8',
+  sf: '#050607', sf2: '#0b0c0f',
+  b: 'rgba(255,255,255,.08)', b2: 'rgba(255,255,255,.13)', b3: 'rgba(255,255,255,.24)',
+  tm: 'rgba(255,255,255,.86)', td: 'rgba(255,255,255,.58)', te: 'rgba(255,255,255,.40)',
+  g: '#3fcb7f', danger: '#ef6f5e',
+}
+const SANS = "var(--font-geist-sans), 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif"
 
-interface Rules {
-  max_daily_drawdown_pct: number | string
-  max_consecutive_losses: number | string
-  min_time_between_entries_sec: number | string
-  session_start: string
-  session_end: string
-  max_trades_per_session: number | string
-  max_risk_per_trade_pct: number | string
-  account_size: number | string
-  slack_webhook_url: null
+// ── Modèle ─────────────────────────────────────────────────────────────────────
+type AccountKind = 'perso' | 'challenge' | 'funded'
+type Style = 'scalp' | 'day' | 'swing'
+type Pain = 'reentry' | 'sizing' | 'overtrade' | 'stop' | 'streak'
+type StepId = 'welcome' | 'how' | 'account' | 'firm' | 'phase' | 'size' | 'propinfo' | 'style' | 'pains'
+  | 'daily' | 'risk' | 'losses' | 'hours' | 'recap' | 'notif' | 'platform'
+type NotifState = 'idle' | 'asking' | 'granted' | 'denied' | 'unsupported' | 'ios'
+
+interface Answers {
+  account: AccountKind | null
+  firm: string | null          // id de preset prop firm, ou 'other'
+  phase: 'p1' | 'p2'
+  size: number | null
+  style: Style | null
+  pains: Pain[]
+  daily: number | null
+  risk: number | null
+  losses: number | null
+  hours: string | null         // id de session, ou 'custom'
+  start: string
+  end: string
 }
 
-const LEVEL_PRESETS: Record<Level, Partial<Rules>> = {
-  beginner:  { max_daily_drawdown_pct: 2,  max_consecutive_losses: 2, max_trades_per_session: 5,  max_risk_per_trade_pct: 0.5, min_time_between_entries_sec: 300 },
-  confirmed: { max_daily_drawdown_pct: 3,  max_consecutive_losses: 3, max_trades_per_session: 10, max_risk_per_trade_pct: 1,   min_time_between_entries_sec: 120 },
-  expert:    { max_daily_drawdown_pct: 5,  max_consecutive_losses: 4, max_trades_per_session: 20, max_risk_per_trade_pct: 2,   min_time_between_entries_sec: 60  },
+const EMPTY: Answers = {
+  account: null, firm: null, phase: 'p1', size: null, style: null, pains: [],
+  daily: null, risk: null, losses: null, hours: null, start: '09:00', end: '17:30',
 }
 
-const DEFAULTS: Rules = {
-  max_daily_drawdown_pct: 3, max_consecutive_losses: 3,
-  min_time_between_entries_sec: 120, session_start: '09:30',
-  session_end: '16:00', max_trades_per_session: 10,
-  max_risk_per_trade_pct: 1, account_size: 10000, slack_webhook_url: null,
+const ACCOUNTS: { id: AccountKind; label: string; sub: string }[] = [
+  { id: 'perso', label: 'Mon propre capital', sub: 'Un compte chez un broker, avec ton argent.' },
+  { id: 'challenge', label: 'Un challenge prop firm', sub: "Phase 1 ou 2 d'une évaluation : FTMO, FundedNext, The5ers…" },
+  { id: 'funded', label: 'Un compte financé', sub: 'Tu as validé le challenge et tu trades le capital de la firme.' },
+]
+
+// Style → rythme par défaut ; une difficulté déclarée resserre le garde-fou concerné.
+const STYLES: { id: Style; label: string; sub: string; trades: number; gap: number; tightTrades: number; tightGap: number }[] = [
+  { id: 'scalp', label: 'Scalping', sub: 'Beaucoup de trades courts, quelques minutes chacun.', trades: 20, gap: 60, tightTrades: 12, tightGap: 180 },
+  { id: 'day', label: 'Day trading', sub: 'Quelques trades par jour, fermés avant le soir.', trades: 8, gap: 120, tightTrades: 5, tightGap: 300 },
+  { id: 'swing', label: 'Swing', sub: 'Peu de trades, gardés plusieurs jours.', trades: 4, gap: 300, tightTrades: 3, tightGap: 600 },
+]
+
+const PAINS: { id: Pain; label: string }[] = [
+  { id: 'reentry', label: 'Je reprends un trade juste après une perte' },
+  { id: 'sizing', label: "J'augmente la taille pour me refaire" },
+  { id: 'overtrade', label: 'Je prends trop de trades' },
+  { id: 'stop', label: "Je déplace ou j'enlève mon stop" },
+  { id: 'streak', label: "J'enchaîne les pertes sans m'arrêter" },
+]
+
+const SIZES = [5000, 10000, 25000, 50000, 100000, 200000]
+const DAILY = [{ v: 1, sub: 'Très prudent' }, { v: 2, sub: 'Prudent' }, { v: 3, sub: 'Standard' }, { v: 5, sub: 'Large' }]
+const RISK = [{ v: 0.25, sub: 'Très prudent' }, { v: 0.5, sub: 'Prudent' }, { v: 1, sub: 'Standard' }, { v: 2, sub: 'Large' }]
+const LOSSES = [2, 3, 4, 5]
+
+// Sessions de marché exprimées dans LEUR fuseau, converties dans celui du trader.
+const HOURS: { id: string; label: string; from: [string, string]; to: [string, string] }[] = [
+  { id: 'london', label: 'Session de Londres', from: ['08:00', 'Europe/London'], to: ['16:30', 'Europe/London'] },
+  { id: 'ny', label: 'Session de New York', from: ['09:30', 'America/New_York'], to: ['16:00', 'America/New_York'] },
+  { id: 'both', label: 'Londres puis New York', from: ['08:00', 'Europe/London'], to: ['16:00', 'America/New_York'] },
+]
+
+const PLATFORMS = [
+  { id: 'mt5', logo: 'MT5', label: 'MetaTrader 5', sub: 'Ton numéro de compte, ton mot de passe investisseur et ton serveur.', href: '/connect/mt5' },
+  { id: 'ctrader', logo: 'CT', label: 'cTrader', sub: 'Connexion en un clic avec ton compte cTrader.', href: '/api/ctrader/connect' },
+  { id: 'ibkr', logo: 'IBKR', label: 'Interactive Brokers', sub: 'Un token Flex en lecture seule. Gratuit, rien à installer.', href: '/connect/ibkr' },
+]
+
+// ── Outils ─────────────────────────────────────────────────────────────────────
+const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
+// Espace insécable avant € et % : jamais de symbole seul en début de ligne.
+const eur = (n: number) => `${nf.format(Math.round(n))}\u00a0€`
+const pct = (n: number) => `${String(n).replace('.', ',')}\u00a0%`
+const gapLabel = (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`)
+const tzCity = (tz: string) => (tz.split('/').pop() || tz).replace(/_/g, ' ')
+
+function convertTime(hhmm: string, fromTz: string, toTz: string): string {
+  const now = Date.now()
+  const [h, m] = hhmm.split(':').map(Number)
+  let mins = h * 60 + m - tzOffsetMin(now, fromTz) + tzOffsetMin(now, toTz)
+  mins = ((mins % 1440) + 1440) % 1440
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+}
+const hoursRange = (h: typeof HOURS[number], tz: string) => ({ start: convertTime(h.from[0], h.from[1], tz), end: convertTime(h.to[0], h.to[1], tz) })
+
+const isProp = (a: Answers) => a.account === 'challenge' || a.account === 'funded'
+const presetOf = (a: Answers) => (isProp(a) && a.firm && a.firm !== 'other') ? (PROPFIRM_PRESETS.find(p => p.id === a.firm) ?? null) : null
+const styleOf = (a: Answers) => STYLES.find(s => s.id === (a.style ?? 'day'))!
+
+function computeFlow(a: Answers, skipNotif: boolean): StepId[] {
+  const preset = presetOf(a)
+  const f: StepId[] = ['welcome', 'how', 'account']
+  if (isProp(a)) f.push('firm')
+  if (a.account === 'challenge' && preset) f.push('phase')
+  f.push('size')
+  if (preset) f.push('propinfo')
+  f.push('style', 'pains')
+  if (!preset) f.push('daily')   // prop firm connue : la limite du jour est celle de la firme
+  f.push('risk', 'losses', 'hours', 'recap')
+  if (!skipNotif) f.push('notif')
+  f.push('platform')
+  return f
 }
 
-// ── Step indicator ─────────────────────────────────────────────────────────────
-function StepBar({ step }: { step: number }) {
-  const labels = ['Bienvenue', 'Profil', 'Règles', 'Connexion']
-  return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 0, marginBottom: 48 }}>
-      {labels.map((label, i) => {
-        const n = i + 1
-        const isActive = n === step
-        const isDone = n < step
-        const dotBg = isDone ? `${G}18` : isActive ? RD : 'rgba(255,255,255,.025)'
-        const dotBorder = isDone ? `${G}55` : isActive ? RB : B
-        const dotColor = isDone ? G : isActive ? RED : TE
-        return (
-          <div key={n} style={{ display: 'flex', alignItems: 'flex-start', flex: i < labels.length - 1 ? 1 : 0 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-              <div style={{
-                width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
-                background: dotBg,
-                border: `.5px solid ${dotBorder}`,
-                boxShadow: isActive ? `0 0 0 3px ${RED}22` : isDone ? `0 0 0 3px ${G}14` : 'none',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 12, fontFamily: SANS,
-                color: dotColor,
-                transition: 'all .35s',
-              }}>{isDone ? '✓' : n}</div>
-              <span style={{ fontSize: 9, letterSpacing: 1.4, textTransform: 'uppercase' as const, color: isActive ? TD : TE, whiteSpace: 'nowrap' as const, fontFamily: SANS, fontWeight: isActive ? 500 : 400 }}>{label}</span>
-            </div>
-            {i < labels.length - 1 && (
-              <div style={{ flex: 1, position: 'relative', marginTop: 17, marginLeft: 10, marginRight: 10 }}>
-                <div style={{ height: .5, background: B }} />
-                <div style={{ position: 'absolute', top: 0, left: 0, height: .5, width: isDone ? '100%' : '0%', background: `linear-gradient(90deg,${RED}80,${RED}30)`, transition: 'width .5s ease' }} />
-              </div>
-            )}
-          </div>
-        )
-      })}
-    </div>
-  )
+function rulesOf(a: Answers) {
+  const preset = presetOf(a)
+  const st = styleOf(a)
+  return {
+    account_size: a.size ?? 10000,
+    max_daily_drawdown_pct: preset ? preset.daily : (a.daily ?? 3),
+    max_risk_per_trade_pct: a.risk ?? 1,
+    max_consecutive_losses: a.losses ?? 3,
+    max_trades_per_session: a.pains.includes('overtrade') ? st.tightTrades : st.trades,
+    min_time_between_entries_sec: a.pains.includes('reentry') ? st.tightGap : st.gap,
+    session_start: a.start,
+    session_end: a.end,
+    require_stop_loss: a.pains.includes('stop'),
+  }
 }
 
-// ── Shared input ───────────────────────────────────────────────────────────────
-function Field({ label, hint, suffix, children }: { label: string; hint?: string; suffix?: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <label style={{ fontSize: 11, letterSpacing: .8, textTransform: 'uppercase' as const, color: TD, fontFamily: SANS }}>{label}</label>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {children}
-        {suffix && <span style={{ fontSize: 12, color: TE, fontFamily: SANS, flexShrink: 0 }}>{suffix}</span>}
-      </div>
-      {hint && <span style={{ fontSize: 12.5, color: TE, lineHeight: 1.5 }}>{hint}</span>}
-    </div>
-  )
+// Demande l'autorisation ; l'abonnement push est (re)fait par le dashboard au chargement
+// dès que la permission est accordée.
+async function requestNotifications(): Promise<NotifState> {
+  try {
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
+    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (navigator as any).standalone === true
+    if (isIOS && !standalone) return 'ios'
+    if (typeof Notification === 'undefined') return 'unsupported'
+    const perm = await Notification.requestPermission()
+    return perm === 'granted' ? 'granted' : 'denied'
+  } catch {
+    return 'unsupported'
+  }
 }
 
-const numInput: React.CSSProperties = {
-  background: 'rgba(255,255,255,.035)', border: `.5px solid ${B2}`, borderRadius: 8,
-  padding: '10px 13px', color: TX, fontSize: 13.5, fontFamily: SANS,
-  outline: 'none', width: '100%', boxSizing: 'border-box' as const,
-  transition: 'border-color .2s, background .2s',
+// ── Briques d'interface ────────────────────────────────────────────────────────
+const P = {
+  back: 'M14.5 6l-6 6 6 6',
+  chev: 'M9.5 6l6 6-6 6',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  chart: 'M4 19h16M6.5 15l3.5-4.5 3 3L18 7',
+  pulse: 'M3 12h4l2.5-6 4.5 12 2.5-6H21',
+  bell: 'M6.5 16.5V11a5.5 5.5 0 1 1 11 0v5.5l1.5 1.5h-14l1.5-1.5zM10 20.5a2 2 0 0 0 4 0',
 }
+const Ico = ({ d, className }: { d: string; className?: string }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true"><path d={d} /></svg>
+)
 
-// ── Pill selector ──────────────────────────────────────────────────────────────
-function Pills<T extends string>({ options, value, onChange }: {
-  options: { value: T; label: string; sub?: string }[]
-  value: T
-  onChange: (v: T) => void
+function Opt({ i, on, label, sub, aside, multi, lead, nav, soon, onClick }: {
+  i: number; on?: boolean; label: ReactNode; sub?: ReactNode; aside?: ReactNode; multi?: boolean
+  lead?: ReactNode; nav?: boolean; soon?: boolean; onClick?: () => void
 }) {
   return (
-    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' as const }}>
-      {options.map(o => {
-        const active = o.value === value
-        return (
-          <button
-            key={o.value}
-            onClick={() => onChange(o.value)}
-            style={{
-              padding: '9px 18px', borderRadius: 8, cursor: 'pointer',
-              background: active ? RD : 'transparent',
-              border: `.5px solid ${active ? RB : B}`,
-              color: active ? RED : TD, fontFamily: SANS, fontSize: 13,
-              transition: 'all .18s', textAlign: 'left' as const,
-              display: 'flex', flexDirection: 'column', gap: 2,
-            }}
-          >
-            <span style={{ fontWeight: active ? 500 : 400 }}>{o.label}</span>
-            {o.sub && <span style={{ fontSize: 10, color: active ? `${RED}aa` : TE }}>{o.sub}</span>}
-          </button>
-        )
-      })}
+    <button
+      type="button"
+      className={`ob-opt${on ? ' on' : ''}${multi ? ' multi' : ''}${soon ? ' soon' : ''}`}
+      onClick={onClick}
+      disabled={soon}
+      aria-pressed={soon || nav ? undefined : !!on}
+      style={{ '--i': i } as CSSProperties}
+    >
+      {lead ?? <span className="ob-k" aria-hidden="true">{i + 1}</span>}
+      <span className="ob-ot"><b>{label}</b>{sub && <small>{sub}</small>}</span>
+      {aside && <span className="ob-oa">{aside}</span>}
+      {nav ? <Ico d={P.chev} className="ob-go" />
+        : !soon && <span className="ob-ck" aria-hidden="true"><Ico d={P.check} /></span>}
+    </button>
+  )
+}
+
+function Notification1({ title, body, time, i }: { title: string; body: string; time: string; i: number }) {
+  return (
+    <div className="ob-nt" style={{ '--i': i } as CSSProperties}>
+      <span className="ob-nt-ic">C</span>
+      <div className="ob-nt-tx">
+        <div className="ob-nt-h"><b>Caldra</b><small>{time}</small></div>
+        <strong>{title}</strong>
+        <p>{body}</p>
+      </div>
     </div>
   )
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
-export default function OnboardingWizard({ userName }: { userName: string }) {
-  const router = useRouter()
-  const [step, setStep]         = useState(1)
-  const [platform, setPlatform] = useState<Platform>('ctrader')
-  const [level, setLevel]       = useState<Level>('confirmed')
-  const [rules, setRules]       = useState<Rules>(DEFAULTS)
-  const [saving, setSaving]     = useState(false)
-  const [error, setError]       = useState('')
-  const [apiKey, setApiKey]     = useState<string | null>(null)
-  const [keyRevealed, setKeyRevealed] = useState(false)
-  const [copied, setCopied]     = useState(false)
-  const [genError, setGenError] = useState('')
+interface Screen {
+  kicker?: ReactNode
+  title: ReactNode
+  sub?: ReactNode
+  body?: ReactNode
+  options?: (() => void)[]
+  cta?: { label: string; onClick: () => void; disabled?: boolean; ghost?: boolean }
+  secondary?: { label: string; onClick: () => void }
+  kbd?: boolean
+}
 
-  function setRule(k: keyof Rules, v: string) { setRules(p => ({ ...p, [k]: v })) }
+// ── Composant ──────────────────────────────────────────────────────────────────
+export default function OnboardingWizard({ userName, isMax, preview }: { userName: string; isMax: boolean; preview?: boolean }) {
+  const [a, setA] = useState<Answers>(EMPTY)
+  const aRef = useRef<Answers>(EMPTY)
+  const [step, setStep] = useState<StepId>('welcome')
+  const [dir, setDir] = useState<'f' | 'b'>('f')
+  const [tz, setTz] = useState('Europe/Paris')
+  const [skipNotif, setSkipNotif] = useState(false)
+  const [customSize, setCustomSize] = useState('')
+  const [customHours, setCustomHours] = useState(false)
+  const [hoursErr, setHoursErr] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveErr, setSaveErr] = useState('')
+  const [notif, setNotif] = useState<NotifState>('idle')
+  const [leaving, setLeaving] = useState(false)
+  const done = useRef<Set<StepId>>(new Set())
+  const fromRecap = useRef(false)
+  const busy = useRef(false)
+  const savedSnap = useRef<string | null>(null)
+  const h1Ref = useRef<HTMLHeadingElement>(null)
+  const keys = useRef<{ options: (() => void)[]; primary?: () => void; back?: () => void }>({ options: [] })
 
-  function applyLevel(l: Level) {
-    setLevel(l)
-    setRules(p => ({ ...p, ...LEVEL_PRESETS[l] }))
+  function update(p: Partial<Answers>): Answers {
+    const n = { ...aRef.current, ...p }
+    aRef.current = n
+    setA(n)
+    return n
+  }
+
+  // Fuseau du navigateur + horaires par défaut (session de Londres, convertie).
+  useEffect(() => {
+    const t = detectTz()
+    setTz(t)
+    update(hoursRange(HOURS[0], t))
+    try { if (typeof Notification !== 'undefined' && Notification.permission === 'granted') setSkipNotif(true) } catch {}
+  }, [])
+
+  // Focus sur le titre à chaque écran : lecteurs d'écran + Entrée pour continuer.
+  useEffect(() => { h1Ref.current?.focus({ preventScroll: true }) }, [step])
+
+  // Clavier : 1 à 9 pour répondre, Entrée pour continuer, Échap pour revenir.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (/^[1-9]$/.test(e.key)) {
+        const fn = keys.current.options[Number(e.key) - 1]
+        if (fn) { e.preventDefault(); fn() }
+      } else if (e.key === 'Enter') {
+        if (tag === 'BUTTON' || tag === 'A') return
+        if (keys.current.primary) { e.preventDefault(); keys.current.primary() }
+      } else if (e.key === 'Escape') {
+        keys.current.back?.()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const flow = useMemo(() => computeFlow(a, skipNotif), [a, skipNotif])
+  const idx = Math.max(0, flow.indexOf(step))
+  const progress = idx / Math.max(1, flow.length - 1)
+  const preset = presetOf(a)
+  const st = styleOf(a)
+  const rules = rulesOf(a)
+  const size = a.size ?? 10000
+
+  // ── Navigation ──
+  function go(to: StepId, d: 'f' | 'b') {
+    busy.current = false
+    setDir(d)
+    setStep(to)
+    window.scrollTo(0, 0)
+  }
+
+  function advance(from: StepId, ans: Answers) {
+    const f = computeFlow(ans, skipNotif)
+    if (fromRecap.current) {
+      // Modification depuis le récap : on ne repose que les questions devenues nécessaires.
+      const rest = f.slice(f.indexOf(from) + 1, f.indexOf('recap'))
+      const pending = rest.find(s => !done.current.has(s))
+      if (pending) return go(pending, 'f')
+      fromRecap.current = false
+      return go('recap', 'f')
+    }
+    const to = f[f.indexOf(from) + 1]
+    if (to) go(to, 'f')
+    else busy.current = false
+  }
+
+  // Réponse à un choix simple : la sélection s'affiche un instant, puis écran suivant.
+  function choose(p: Partial<Answers>) {
+    if (busy.current) return
+    busy.current = true
+    const from = step
+    const prev = aRef.current
+    if (p.account !== undefined && p.account !== prev.account) (['firm', 'phase', 'propinfo'] as StepId[]).forEach(s => done.current.delete(s))
+    if (p.firm !== undefined && p.firm !== prev.firm) (['phase', 'propinfo'] as StepId[]).forEach(s => done.current.delete(s))
+    const n = update(p)
+    done.current.add(from)
+    window.setTimeout(() => advance(from, n), 300)
+  }
+
+  function proceed() {
+    if (busy.current) return
+    busy.current = true
+    done.current.add(step)
+    advance(step, aRef.current)
+  }
+
+  function back() {
+    if (busy.current || step === 'welcome') return
+    if (fromRecap.current) { fromRecap.current = false; return go('recap', 'b') }
+    const prev = flow[idx - 1]
+    if (prev) go(prev, 'b')
+  }
+
+  function edit(target: StepId) {
+    fromRecap.current = true
+    if (target === 'hours') setCustomHours(aRef.current.hours === 'custom')
+    go(target, 'b')
+  }
+
+  function togglePain(p: Pain) {
+    const cur = aRef.current.pains
+    update({ pains: cur.includes(p) ? cur.filter(x => x !== p) : [...cur, p] })
+  }
+
+  const customSizeNum = Number(customSize)
+  const customSizeOk = customSize !== '' && customSizeNum >= 100 && customSizeNum <= 100000000
+
+  function validateHours() {
+    const { start, end } = aRef.current
+    if (!start || !end || start >= end) { setHoursErr("L'heure de fin doit être après l'heure de début."); return }
+    setHoursErr('')
+    update({ hours: 'custom' })
+    proceed()
   }
 
   async function saveRules() {
-    setSaving(true); setError('')
+    if (saving) return
+    const ans = aRef.current
+    const r = rulesOf(ans)
+    const pf = presetOf(ans)
+    const usePF = !!(pf && isMax)
+    const phase: 'p1' | 'p2' | 'funded' = ans.account === 'funded' ? 'funded' : ans.phase
+    const snap = JSON.stringify([r, usePF ? pf!.id : null, phase, tz])
+    if (savedSnap.current === snap) return proceed()   // retour arrière sans changement
+    setSaving(true)
+    setSaveErr('')
     try {
-      const result = await saveRulesAction({ ...rules, timezone: detectTz() } as unknown as Record<string, unknown>)
+      if (preview) {
+        await new Promise(res => setTimeout(res, 450))
+      } else {
+        const now = new Date().toISOString()
+        const res = await saveRulesAction({
+          ...r,
+          timezone: tz,
+          slack_webhook_url: null,
+          prop_firm: usePF ? pf!.id : null,
+          prop_firm_active: usePF,
+          prop_firm_phase: phase,
+          prop_firm_started_at: usePF ? now : null,
+          prop_firm_phase_started_at: usePF ? now : null,
+        })
+        if ('error' in res) {
+          setSaving(false)
+          setSaveErr(`Enregistrement impossible (${res.error}). Réessaie dans un instant.`)
+          return
+        }
+      }
+      savedSnap.current = snap
       setSaving(false)
-      if ('error' in result) { setError(result.error); return false }
-      return true
-    } catch (e: unknown) {
-      setSaving(false)
-      setError(e instanceof Error ? e.message : 'Erreur inconnue')
-      return false
-    }
-  }
-
-  async function goToStep4() {
-    const ok = await saveRules()
-    if (!ok) return
-    setStep(4)
-    try {
-      const res = await fetch('/api/api-key', { method: 'POST' })
-      const data = await res.json()
-      if (data.key) setApiKey(data.key)
-      else setGenError('Impossible de générer la clé — réessaie.')
+      proceed()
     } catch {
-      setGenError('Erreur réseau.')
+      setSaving(false)
+      setSaveErr('Enregistrement impossible. Vérifie ta connexion et réessaie.')
     }
   }
 
-  function copyKey() {
-    if (!apiKey) return
-    navigator.clipboard.writeText(apiKey)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+  async function askNotif() {
+    if (notif === 'asking') return
+    if (preview) { setNotif('granted'); window.setTimeout(proceed, 900); return }
+    setNotif('asking')
+    const r = await requestNotifications()
+    setNotif(r)
+    if (r === 'granted') window.setTimeout(proceed, 900)
   }
+
+  function leave(href: string) {
+    if (leaving) return
+    setLeaving(true)
+    window.location.href = href
+  }
+
+  // ── Écrans ──
+  function screen(): Screen {
+    switch (step) {
+      case 'welcome':
+        return {
+          kicker: <span className="ob-badge"><i />{preview ? 'Aperçu, rien ne sera enregistré' : 'Compte créé'}</span>,
+          title: <>{userName ? `Bienvenue ${userName}.` : 'Bienvenue sur Caldra.'}<span className="ob-h1-2">On règle Caldra sur ta façon de trader.</span></>,
+          sub: 'Une dizaine de questions rapides, environ une minute. Tout reste modifiable ensuite dans Règles.',
+          body: (
+            <div className="ob-notifs" aria-hidden="true">
+              <Notification1 i={0} time="il y a 3 min" title="Re-entrée impulsive" body="Nouveau trade 40 s après ta dernière sortie. Ton délai minimum est de 2 min." />
+              <Notification1 i={1} time="maintenant" title="Perte max du jour à 80 %" body="Tu es à 800 € de pertes sur une limite de 1 000 €." />
+            </div>
+          ),
+          cta: { label: 'Commencer', onClick: proceed },
+        }
+
+      case 'how':
+        return {
+          kicker: 'Comment ça marche',
+          title: 'Caldra regarde chaque trade, pas seulement ton P&L.',
+          body: (
+            <ol className="ob-how">
+              <li style={{ '--i': 0 } as CSSProperties}>
+                <span className="ob-how-ic"><Ico d={P.chart} /></span>
+                <div><b>Tu trades comme d'habitude</b><p>Sur ta plateforme, sans rien changer à ta méthode.</p></div>
+              </li>
+              <li style={{ '--i': 1 } as CSSProperties}>
+                <span className="ob-how-ic"><Ico d={P.pulse} /></span>
+                <div><b>Caldra lit chaque trade en direct</b><p>Taille, timing, séries de pertes, horaires : {isMax ? 23 : 14} comportements comparés à tes règles.</p></div>
+              </li>
+              <li style={{ '--i': 2 } as CSSProperties}>
+                <span className="ob-how-ic"><Ico d={P.bell} /></span>
+                <div><b>Une alerte au moment où ça compte</b><p>Dès que tu sors de tes règles, pendant la session. Pas le lendemain.</p></div>
+              </li>
+            </ol>
+          ),
+          cta: { label: 'Compris', onClick: proceed },
+        }
+
+      case 'account':
+        return {
+          kicker: 'Ton compte',
+          title: 'Sur quel compte tu trades ?',
+          sub: 'Un challenge prop firm a ses propres limites : Caldra les reprend.',
+          body: (
+            <div className="ob-opts">
+              {ACCOUNTS.map((o, i) => <Opt key={o.id} i={i} on={a.account === o.id} label={o.label} sub={o.sub} onClick={() => choose({ account: o.id })} />)}
+            </div>
+          ),
+          options: ACCOUNTS.map(o => () => choose({ account: o.id })),
+          cta: a.account ? { label: 'Continuer', onClick: proceed } : undefined,
+          kbd: true,
+        }
+
+      case 'firm': {
+        const firms = [
+          ...PROPFIRM_PRESETS.map(p => ({ id: p.id, label: p.name, sub: `Jour ${pct(p.daily)} · total ${pct(p.total)}` })),
+          { id: 'other', label: 'Une autre firme', sub: 'Tu fixeras tes limites toi-même.' },
+        ]
+        return {
+          kicker: 'Ta prop firm',
+          title: 'Avec quelle firme ?',
+          sub: isMax
+            ? 'Caldra reprend ses règles officielles : perte du jour, perte totale, objectif.'
+            : 'Caldra reprend sa limite de perte du jour. Le suivi complet du challenge est inclus dans le plan Max.',
+          body: (
+            <div className="ob-opts two">
+              {firms.map((f, i) => <Opt key={f.id} i={i} on={a.firm === f.id} label={f.label} sub={f.sub} onClick={() => choose({ firm: f.id })} />)}
+            </div>
+          ),
+          options: firms.map(f => () => choose({ firm: f.id })),
+          cta: a.firm ? { label: 'Continuer', onClick: proceed } : undefined,
+        }
+      }
+
+      case 'phase': {
+        const phases: { id: 'p1' | 'p2'; label: string; target: number }[] = preset
+          ? [{ id: 'p1', label: 'Phase 1', target: preset.target1 }, { id: 'p2', label: 'Phase 2', target: preset.target2 }]
+          : []
+        return {
+          kicker: 'Ta prop firm',
+          title: 'Tu en es où dans le challenge ?',
+          sub: "L'objectif de profit change d'une phase à l'autre.",
+          body: (
+            <div className="ob-opts">
+              {phases.map((p, i) => (
+                <Opt key={p.id} i={i} on={done.current.has('phase') && a.phase === p.id} label={p.label}
+                  sub={`Objectif +${pct(p.target)}`} aside={`+${eur(size * p.target / 100)}`} onClick={() => choose({ phase: p.id })} />
+              ))}
+            </div>
+          ),
+          options: phases.map(p => () => choose({ phase: p.id })),
+          cta: done.current.has('phase') ? { label: 'Continuer', onClick: proceed } : undefined,
+        }
+      }
+
+      case 'size':
+        return {
+          kicker: 'Ton compte',
+          title: 'Quelle est la taille de ton compte ?',
+          sub: isProp(a) ? 'La taille du challenge ou du compte financé. Sert à traduire tes limites en euros.' : 'Sert à traduire tes limites en euros.',
+          body: (
+            <>
+              <div className="ob-tiles">
+                {SIZES.map((v, i) => (
+                  <button key={v} type="button" className={`ob-tile${a.size === v ? ' on' : ''}`} style={{ '--i': i } as CSSProperties}
+                    aria-pressed={a.size === v} onClick={() => { setCustomSize(''); choose({ size: v }) }}>{eur(v)}</button>
+                ))}
+              </div>
+              <form className="ob-custom" onSubmit={e => { e.preventDefault(); if (customSizeOk) choose({ size: customSizeNum }) }}>
+                <input className="ob-in" inputMode="numeric" placeholder="Autre montant" aria-label="Autre montant, en euros"
+                  value={customSize ? nf.format(customSizeNum) : (a.size && !SIZES.includes(a.size) ? nf.format(a.size) : '')}
+                  onChange={e => setCustomSize(e.target.value.replace(/\D/g, '').slice(0, 9))} />
+                <span className="ob-unit">€</span>
+                <button type="submit" className="ob-btn sm" disabled={!customSizeOk}>Valider</button>
+              </form>
+            </>
+          ),
+          options: SIZES.map(v => () => { setCustomSize(''); choose({ size: v }) }),
+          cta: a.size ? { label: 'Continuer', onClick: proceed } : undefined,
+        }
+
+      case 'propinfo': {
+        if (!preset) return { title: '' }
+        const phase = a.account === 'funded' ? 'funded' : a.phase
+        const target = targetForPhase(preset, phase)
+        return {
+          kicker: preset.name,
+          title: `Caldra se cale sur les règles ${preset.name}.`,
+          sub: 'Tu es prévenu à 80 % de la limite du jour, avant que la firme ne coupe le compte.',
+          body: (
+            <>
+              <div className="ob-facts">
+                <div style={{ '--i': 0 } as CSSProperties}><small>Perte max du jour</small><b>{pct(preset.daily)}</b><span>{eur(size * preset.daily / 100)}</span></div>
+                <div style={{ '--i': 1 } as CSSProperties}><small>Perte max totale</small><b>{pct(preset.total)}</b><span>{eur(size * preset.total / 100)}</span></div>
+                <div style={{ '--i': 2 } as CSSProperties}>
+                  <small>{phase === 'funded' ? 'Objectif' : `Objectif ${phase === 'p1' ? 'Phase 1' : 'Phase 2'}`}</small>
+                  <b>{target ? `+${pct(target)}` : 'Aucun'}</b><span>{target ? eur(size * target / 100) : 'on protège tes gains'}</span>
+                </div>
+                <div style={{ '--i': 3 } as CSSProperties}>
+                  <small>Jours de trading minimum</small><b>{preset.minDays || 'Aucun'}</b><span>{preset.minDays ? 'jours' : 'pas de minimum'}</span>
+                </div>
+              </div>
+              <p className="ob-note">Valeurs du challenge 2-step principal de la firme. Si ta variante diffère, tu ajustes dans Règles.</p>
+            </>
+          ),
+          cta: { label: 'Parfait', onClick: proceed },
+        }
+      }
+
+      case 'style':
+        return {
+          kicker: 'Ta façon de trader',
+          title: 'Comment tu trades ?',
+          sub: 'Caldra en déduit un rythme normal pour toi : nombre de trades et délai entre deux entrées.',
+          body: (
+            <div className="ob-opts">
+              {STYLES.map((o, i) => <Opt key={o.id} i={i} on={a.style === o.id} label={o.label} sub={o.sub} onClick={() => choose({ style: o.id })} />)}
+            </div>
+          ),
+          options: STYLES.map(o => () => choose({ style: o.id })),
+          cta: a.style ? { label: 'Continuer', onClick: proceed } : undefined,
+        }
+
+      case 'pains':
+        return {
+          kicker: 'Ta façon de trader',
+          title: "Qu'est-ce qui te coûte le plus ?",
+          sub: 'Choisis tout ce qui te ressemble. Caldra resserre la surveillance sur ces points.',
+          body: (
+            <div className="ob-opts">
+              {PAINS.map((p, i) => <Opt key={p.id} i={i} multi on={a.pains.includes(p.id)} label={p.label} onClick={() => togglePain(p.id)} />)}
+            </div>
+          ),
+          options: PAINS.map(p => () => togglePain(p.id)),
+          cta: { label: a.pains.length ? 'Continuer' : 'Rien de tout ça', onClick: proceed },
+        }
+
+      case 'daily':
+        return {
+          kicker: 'Ton risque',
+          title: 'Combien tu acceptes de perdre sur une journée, au maximum ?',
+          sub: 'Caldra te prévient à 80 % de cette limite, puis quand elle est atteinte.',
+          body: (
+            <div className="ob-opts">
+              {DAILY.map((o, i) => <Opt key={o.v} i={i} on={a.daily === o.v} label={pct(o.v)} sub={o.sub} aside={eur(size * o.v / 100)} onClick={() => choose({ daily: o.v })} />)}
+            </div>
+          ),
+          options: DAILY.map(o => () => choose({ daily: o.v })),
+          cta: a.daily ? { label: 'Continuer', onClick: proceed } : undefined,
+        }
+
+      case 'risk':
+        return {
+          kicker: 'Ton risque',
+          title: 'Et sur un seul trade ?',
+          sub: 'Le risque entre ton entrée et ton stop. Au-delà, Caldra signale un risque dépassé ou un stop non tenu.',
+          body: (
+            <div className="ob-opts">
+              {RISK.map((o, i) => <Opt key={o.v} i={i} on={a.risk === o.v} label={pct(o.v)} sub={o.sub} aside={eur(size * o.v / 100)} onClick={() => choose({ risk: o.v })} />)}
+            </div>
+          ),
+          options: RISK.map(o => () => choose({ risk: o.v })),
+          cta: a.risk ? { label: 'Continuer', onClick: proceed } : undefined,
+        }
+
+      case 'losses':
+        return {
+          kicker: 'Ta discipline',
+          title: "Après combien de pertes d'affilée veux-tu une alerte ?",
+          sub: 'Une série de pertes pousse souvent à forcer le trade suivant. Caldra te le signale à ce moment-là.',
+          body: (
+            <div className="ob-tiles four">
+              {LOSSES.map((n, i) => (
+                <button key={n} type="button" className={`ob-tile big${a.losses === n ? ' on' : ''}`} style={{ '--i': i } as CSSProperties}
+                  aria-pressed={a.losses === n} onClick={() => choose({ losses: n })}>{n}<small>pertes</small></button>
+              ))}
+            </div>
+          ),
+          options: LOSSES.map(n => () => choose({ losses: n })),
+          cta: a.losses ? { label: 'Continuer', onClick: proceed } : undefined,
+        }
+
+      case 'hours': {
+        const presets = HOURS.map(h => ({ ...h, ...hoursRange(h, tz) }))
+        const openCustom = () => { setHoursErr(''); setCustomHours(true) }
+        return {
+          kicker: 'Ta session',
+          title: 'Quand est-ce que tu trades ?',
+          sub: <>Un trade pris en dehors de cette fenêtre déclenche une alerte. Heures de {tzCity(tz)}.</>,
+          body: (
+            <>
+              <div className="ob-opts">
+                {presets.map((h, i) => (
+                  <Opt key={h.id} i={i} on={!customHours && a.hours === h.id} label={h.label} aside={`${h.start} – ${h.end}`}
+                    onClick={() => { setCustomHours(false); choose({ hours: h.id, start: h.start, end: h.end }) }} />
+                ))}
+                <Opt i={presets.length} on={customHours} label="Mes propres horaires" sub="Tu choisis le début et la fin." onClick={openCustom} />
+              </div>
+              {customHours && (
+                <form className="ob-times-wrap" onSubmit={e => { e.preventDefault(); validateHours() }}>
+                  <div className="ob-times">
+                    <label className="ob-time"><small>Début</small>
+                      <input type="time" value={a.start} onChange={e => { setHoursErr(''); update({ start: e.target.value }) }} />
+                    </label>
+                    <label className="ob-time"><small>Fin</small>
+                      <input type="time" value={a.end} onChange={e => { setHoursErr(''); update({ end: e.target.value }) }} />
+                    </label>
+                  </div>
+                  {hoursErr && <p className="ob-err">{hoursErr}</p>}
+                  <button type="submit" className="ob-btn sm ob-times-ok">Valider ces horaires</button>
+                </form>
+              )}
+            </>
+          ),
+          options: [
+            ...presets.map(h => () => { setCustomHours(false); choose({ hours: h.id, start: h.start, end: h.end }) }),
+            openCustom,
+          ],
+          cta: !customHours && a.hours ? { label: 'Continuer', onClick: proceed } : undefined,
+        }
+      }
+
+      case 'recap': {
+        const phaseLabel = a.account === 'funded' ? 'Financé' : (a.phase === 'p2' ? 'Phase 2' : 'Phase 1')
+        const accLabel = a.account === 'perso' ? 'Capital personnel'
+          : preset ? `${preset.name} · ${phaseLabel}`
+          : a.account === 'funded' ? 'Compte financé' : 'Challenge prop firm'
+        const rows: { label: string; value: string; extra?: string; to: StepId }[] = [
+          { label: 'Compte', value: accLabel, to: 'account' },
+          { label: 'Taille du compte', value: eur(rules.account_size), to: 'size' },
+          { label: 'Perte max par jour', value: pct(rules.max_daily_drawdown_pct), extra: eur(rules.account_size * rules.max_daily_drawdown_pct / 100), to: preset ? 'firm' : 'daily' },
+          { label: 'Risque max par trade', value: pct(rules.max_risk_per_trade_pct), extra: eur(rules.account_size * rules.max_risk_per_trade_pct / 100), to: 'risk' },
+          { label: "Pertes d'affilée avant alerte", value: String(rules.max_consecutive_losses), to: 'losses' },
+          { label: 'Trades max par session', value: String(rules.max_trades_per_session), to: 'style' },
+          { label: 'Délai entre deux trades', value: gapLabel(rules.min_time_between_entries_sec), to: 'style' },
+          { label: 'Horaires', value: `${a.start} – ${a.end}`, extra: tzCity(tz), to: 'hours' },
+        ]
+        if (rules.require_stop_loss) rows.push({ label: 'Stop-loss exigé', value: 'Oui', to: 'pains' })
+        const watch: Record<Pain, string> = {
+          reentry: `Re-entrée impulsive : ${gapLabel(rules.min_time_between_entries_sec)} minimum entre deux trades.`,
+          sizing: 'Sizing de revanche : alerte si ta taille augmente après une perte.',
+          overtrade: `Overtrading : ${rules.max_trades_per_session} trades max par session.`,
+          stop: 'Stop-loss : alerte pour chaque trade fermé sans stop.',
+          streak: `Série de pertes : alerte dès ${rules.max_consecutive_losses} pertes d'affilée.`,
+        }
+        return {
+          kicker: 'Récapitulatif',
+          title: 'Tes garde-fous sont prêts.',
+          sub: 'Caldra les applique à chaque trade. Touche une ligne pour la modifier.',
+          body: (
+            <>
+              <div className="ob-sum">
+                {rows.map((r, i) => (
+                  <button key={r.label} type="button" className="ob-row" style={{ '--i': i } as CSSProperties} onClick={() => edit(r.to)} aria-label={`Modifier : ${r.label}`}>
+                    <span>{r.label}</span>
+                    <b>{r.value}{r.extra && <small>{r.extra}</small>}</b>
+                    <Ico d={P.chev} />
+                  </button>
+                ))}
+              </div>
+              {a.pains.length > 0 && (
+                <div className="ob-watch">
+                  <h2>Surveillance renforcée</h2>
+                  <ul>{a.pains.map(p => <li key={p}><Ico d={P.check} />{watch[p]}</li>)}</ul>
+                </div>
+              )}
+              {saveErr && <p className="ob-err">{saveErr}</p>}
+            </>
+          ),
+          cta: { label: saving ? 'Enregistrement…' : 'Enregistrer mes règles', onClick: saveRules, disabled: saving },
+        }
+      }
+
+      case 'notif':
+        return {
+          kicker: 'Notifications',
+          title: 'Sois prévenu même quand Caldra est fermé.',
+          sub: "Une notification par trade quand une règle saute, sur ce téléphone ou cet ordinateur. Rien d'autre.",
+          body: (
+            <>
+              <div className="ob-notifs one" aria-hidden="true">
+                <Notification1 i={0} time="maintenant" title="Sizing de revanche" body="Taille ×2,5 juste après une perte. Ton risque sur ce trade : 2,4 %." />
+              </div>
+              {notif === 'granted' && <p className="ob-ok"><Ico d={P.check} />Notifications activées.</p>}
+              {notif === 'ios' && <p className="ob-hint">Sur iPhone, ajoute d'abord Caldra à ton écran d'accueil (bouton Partager, puis « Sur l'écran d'accueil »). Tu activeras ensuite les notifications depuis l'app.</p>}
+              {notif === 'denied' && <p className="ob-hint">Les notifications sont bloquées pour ce site. Tu pourras les autoriser plus tard dans les réglages du navigateur, puis avec la cloche du dashboard.</p>}
+              {notif === 'unsupported' && <p className="ob-hint">Ce navigateur ne gère pas les notifications. Les alertes restent visibles dans le dashboard, et sur Discord ou Telegram si tu les connectes.</p>}
+            </>
+          ),
+          cta: notif === 'idle' || notif === 'asking'
+            ? { label: notif === 'asking' ? 'En attente de ta réponse…' : 'Activer les notifications', onClick: askNotif, disabled: notif === 'asking' }
+            : { label: 'Continuer', onClick: proceed, disabled: notif === 'granted' },
+          secondary: notif === 'idle' ? { label: 'Plus tard', onClick: proceed } : undefined,
+        }
+
+      case 'platform':
+        return {
+          kicker: 'Dernière étape',
+          title: "D'où viennent tes trades ?",
+          sub: 'Connecte ta plateforme une fois : chaque trade arrive ensuite tout seul dans Caldra.',
+          body: (
+            <div className="ob-opts">
+              {PLATFORMS.map((p, i) => (
+                <Opt key={p.id} i={i} nav lead={<span className="ob-lg">{p.logo}</span>} label={p.label} sub={p.sub} onClick={() => leave(p.href)} />
+              ))}
+              <Opt i={PLATFORMS.length} soon lead={<span className="ob-lg">TRD</span>} label="Tradovate" sub="Bientôt disponible." />
+            </div>
+          ),
+          options: PLATFORMS.map(p => () => leave(p.href)),
+          cta: { label: leaving ? 'Ouverture…' : 'Je connecterai plus tard', onClick: () => leave('/dashboard'), ghost: true, disabled: leaving },
+        }
+    }
+  }
+
+  const s = screen()
+  keys.current = { options: s.options ?? [], primary: s.cta && !s.cta.disabled ? s.cta.onClick : undefined, back }
 
   return (
     <>
-      <style dangerouslySetInnerHTML={{ __html: `
-        *{box-sizing:border-box;margin:0;padding:0}
-        html,body{background:${BG};font-family:${SANS};color:${TX}}
-        input:focus{border-color:${RB}!important;background:rgba(124,58,237,.03)!important}
-        input[type=number]::-webkit-inner-spin-button,
-        input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-        input[type=number]{-moz-appearance:textfield}
-        input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.4)}
-        @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-        @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
-        @keyframes shimmer{0%{opacity:.5}50%{opacity:1}100%{opacity:.5}}
-        .ob-step{animation:fadeUp .3s ease}
-        .ob-pill-btn{transition:all .18s;border-radius:9px!important}
-        .ob-pill-btn:hover{box-shadow:0 2px 12px rgba(0,0,0,.2)}
-      ` }} />
-
-      <div style={{ minHeight: '100vh', background: BG, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', position: 'relative', overflow: 'hidden' }}>
-        {/* Grid background */}
-        <div style={{ position: 'absolute', inset: 0, backgroundImage: `linear-gradient(${B} 1px,transparent 1px),linear-gradient(90deg,${B} 1px,transparent 1px)`, backgroundSize: '52px 52px', opacity: .22, pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', top: '15%', left: '50%', transform: 'translateX(-50%)', width: 900, height: 900, borderRadius: '50%', background: 'radial-gradient(circle, rgba(124,58,237,.045) 0%, transparent 55%)', pointerEvents: 'none' }} />
-
-        {/* Logo */}
-        <div style={{ marginBottom: 44, display: 'flex', alignItems: 'center', gap: 12, position: 'relative', zIndex: 1 }}>
-          <div style={{ width: 2.5, height: 38, background: `linear-gradient(180deg, ${RED}, ${RED}20)`, borderRadius: 2 }} />
+      <style dangerouslySetInnerHTML={{ __html: css }} />
+      <main className="ob">
+        <header className="ob-top">
           <div>
-            <div style={{ fontSize: 21, fontFamily: DISPLAY, fontWeight: 700, letterSpacing: 8, textTransform: 'uppercase' as const, color: TX }}>Cald<span style={{ color: RED }}>ra</span></div>
-            <div style={{ fontSize: 8.5, letterSpacing: 3.5, textTransform: 'uppercase' as const, color: TE, marginTop: 4, fontFamily: SANS }}>Session Monitor</div>
+            {step !== 'welcome' && (
+              <button type="button" className="ob-back" onClick={back} aria-label="Revenir à la question précédente"><Ico d={P.back} /></button>
+            )}
           </div>
+          <div className="ob-logo"><b>CALDRA</b><span>SESSION</span></div>
+          <div className="ob-top-r">{preview && <span className="ob-pill">Aperçu</span>}</div>
+        </header>
+        <div className="ob-prog" role="progressbar" aria-label="Progression" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+          <i style={{ width: `${Math.max(3, progress * 100)}%` }} />
         </div>
-
-        <div style={{ width: '100%', maxWidth: 1060, position: 'relative', zIndex: 1 }}>
-          <StepBar step={step} />
-
-          {/* ── Step 1 — Bienvenue ── */}
-          {step === 1 && (
-            <div className="ob-step">
-              <div style={{ marginBottom: 28 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: G, display: 'inline-block', flexShrink: 0, boxShadow: `0 0 8px ${G}` }} />
-                  <span style={{ fontSize: 10, letterSpacing: 2, color: TE, textTransform: 'uppercase' as const, fontFamily: SANS }}>
-                    {userName ? `Bienvenue, ${userName} — compte activé` : 'Compte activé'}
-                  </span>
-                </div>
-                <h1 style={{ fontSize: 32, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.8, lineHeight: 1.15, color: TX, marginBottom: 14 }}>
-                  Tu ne vois pas<br />quand tu dérailles.
-                  <span style={{ color: RED }}> Lui si.</span>
-                </h1>
-              </div>
-
-              {/* Fake live alert */}
-              <div style={{ background: SF, border: `.5px solid ${B}`, borderRadius: 12, padding: '16px 18px', marginBottom: 24, position: 'relative', overflow: 'hidden' }}>
-                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, ${RED}80, ${RED}20, transparent)` }} />
-                <div style={{ fontSize: 9, letterSpacing: 1.5, color: TE, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 10 }}>Exemple — Alerte en temps réel</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {[
-                    { lvl: 3, type: 'revenge_sizing',    msg: 'Sizing ×2.8 après une perte. Pattern de revenge trading détecté.', col: RED },
-                    { lvl: 2, type: 'drawdown_alert',    msg: 'Drawdown journalier à 78% du seuil. Ralentis.',                    col: O   },
-                    { lvl: 1, type: 'immediate_reentry', msg: 'Re-entrée 40s après la clôture. Délai minimum : 2 min.',           col: O   },
-                  ].map((a, i) => (
-                    <div key={i} style={{ padding: '9px 10px 9px 12px', borderLeft: `2px solid ${a.col}`, background: `${a.col}08`, borderRadius: '0 6px 6px 0' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                        <span style={{ fontSize: 8.5, fontFamily: SANS, padding: '2px 6px', borderRadius: 3, background: `${a.col}15`, border: `.5px solid ${a.col}40`, color: a.col }}>L{a.lvl}</span>
-                        <span style={{ fontSize: 10, color: TE, fontFamily: SANS, letterSpacing: .3 }}>{a.type.replace(/_/g, ' ')}</span>
-                        {i === 0 && <span style={{ marginLeft: 'auto', fontSize: 8, color: a.col, fontFamily: SANS, animation: 'pulse 1.8s infinite' }}>● LIVE</span>}
-                      </div>
-                      <div style={{ fontSize: 12, color: TX, fontWeight: 300, lineHeight: 1.4 }}>{a.msg}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Features */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 28 }}>
-                {[
-                  { n: '6',   label: 'patterns détectés',  sub: 'revenge, drawdown, overtrading…' },
-                  { n: '<1s', label: 'temps de réaction',   sub: 'alerte dès la clôture du trade' },
-                  { n: '100', label: 'score de session',    sub: 'ton état comportemental en live' },
-                ].map(f => (
-                  <div key={f.label} style={{ background: SF, border: `.5px solid ${B}`, borderRadius: 9, padding: '13px 14px' }}>
-                    <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: -.5, color: TX, fontFamily: MONO, marginBottom: 3, fontVariantNumeric: 'tabular-nums' }}>{f.n}</div>
-                    <div style={{ fontSize: 11.5, color: TD, marginBottom: 3, fontWeight: 500 }}>{f.label}</div>
-                    <div style={{ fontSize: 11.5, color: TE, lineHeight: 1.45 }}>{f.sub}</div>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                onClick={() => setStep(2)}
-                style={{ width: '100%', padding: '14px', background: RED, border: 'none', borderRadius: 8, color: '#fff', fontSize: 14, fontWeight: 500, cursor: 'pointer', fontFamily: SANS, letterSpacing: .5, transition: 'opacity .2s' }}
-                onMouseEnter={e => (e.currentTarget.style.opacity = '.88')}
-                onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
-              >
-                Démarrer la configuration → <span style={{ opacity: .6, fontSize: 12 }}>2 min</span>
-              </button>
-            </div>
-          )}
-
-          {/* ── Step 2 — Profil ── */}
-          {step === 2 && (
-            <div className="ob-step">
-              <div style={{ marginBottom: 28 }}>
-                <h2 style={{ fontSize: 24, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.5, color: TX, marginBottom: 8 }}>Ton profil de trading</h2>
-                <p style={{ fontSize: 13, color: TD }}>Ces informations servent à pré-configurer tes règles. Tu pourras tout modifier ensuite.</p>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-
-                {/* Account size */}
-                <Field label="Taille du compte" hint="Sert à calculer le drawdown en valeur réelle" suffix="€">
-                  <input
-                    type="number" min={100} max={10000000} step={100}
-                    value={rules.account_size}
-                    onChange={e => setRule('account_size', e.target.value)}
-                    style={numInput}
-                  />
-                </Field>
-
-                {/* Plateforme */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <label style={{ fontSize: 11, letterSpacing: .8, textTransform: 'uppercase' as const, color: TD, fontFamily: SANS }}>Plateforme de trading</label>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' as const }}>
-                    {([
-                      { value: 'ctrader' as Platform, label: 'cTrader' },
-                      { value: 'mt5'     as Platform, label: 'MetaTrader 5' },
-                      { value: 'ibkr'    as Platform, label: 'Interactive Brokers' },
-                    ] as { value: Platform; label: string }[]).map(o => {
-                      const active = platform === o.value
-                      return (
-                        <button key={o.value} onClick={() => setPlatform(o.value)} style={{ padding: '11px 18px', borderRadius: 8, cursor: 'pointer', background: active ? RD : 'transparent', border: `.5px solid ${active ? RB : B}`, color: active ? RED : TD, fontFamily: SANS, fontSize: 13, fontWeight: active ? 500 : 400, transition: 'all .18s' }}>
-                          {o.label}
-                        </button>
-                      )
-                    })}
-                    {/* Tradovate — prochainement */}
-                    <div style={{ padding: '11px 18px', borderRadius: 8, background: 'transparent', border: `.5px solid ${B}`, color: TE, fontFamily: SANS, fontSize: 13, opacity: .5, cursor: 'not-allowed' }}>
-                      Tradovate · prochainement
-                    </div>
-                  </div>
-                </div>
-
-                {/* Expérience */}
-                <Field label="Expérience" hint="Pré-configure les règles — ajustables à tout moment dans Paramètres">
-                  <Pills<Level>
-                    value={level}
-                    onChange={applyLevel}
-                    options={[
-                      { value: 'beginner',  label: 'Conservateur', sub: 'Règles strictes' },
-                      { value: 'confirmed', label: 'Standard',     sub: 'Règles équilibrées' },
-                      { value: 'expert',    label: 'Flexible',     sub: 'Règles souples' },
-                    ]}
-                  />
-                </Field>
-
-                {/* Session window */}
-                <Field label="Fenêtre de session" hint="Alerte si tu trades en dehors de ces horaires">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <input type="time" value={rules.session_start} onChange={e => setRule('session_start', e.target.value)} style={{ ...numInput, width: 110 }} />
-                    <span style={{ color: TE, fontFamily: SANS }}>–</span>
-                    <input type="time" value={rules.session_end} onChange={e => setRule('session_end', e.target.value)} style={{ ...numInput, width: 110 }} />
-                  </div>
-                </Field>
-              </div>
-
-              <div style={{ display: 'flex', gap: 10, marginTop: 30 }}>
-                <button onClick={() => setStep(1)} style={{ padding: '11px 20px', background: 'transparent', border: `.5px solid ${B}`, borderRadius: 7, color: TD, cursor: 'pointer', fontFamily: SANS, fontSize: 13 }}>← Retour</button>
-                <button
-                  onClick={() => setStep(3)}
-                  style={{ flex: 1, padding: '12px', background: RED, border: 'none', borderRadius: 8, color: '#fff', fontSize: 14, fontWeight: 500, cursor: 'pointer', fontFamily: SANS, transition: 'opacity .2s' }}
-                  onMouseEnter={e => (e.currentTarget.style.opacity = '.88')}
-                  onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
-                >
-                  Continuer →
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── Step 3 — Règles ── */}
-          {step === 3 && (
-            <div className="ob-step">
-              <div style={{ marginBottom: 24 }}>
-                <h2 style={{ fontSize: 24, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.5, color: TX, marginBottom: 8 }}>Tes garde-fous</h2>
-                <p style={{ fontSize: 13, color: TD }}>Pré-configurés selon ton profil. Modifiables à tout moment dans Paramètres.</p>
-              </div>
-
-              <div style={{ background: SF, border: `.5px solid ${B}`, borderRadius: 12, overflow: 'hidden' }}>
-
-                <div style={{ padding: '20px 24px', borderBottom: `.5px solid ${B}` }}>
-                  <div style={{ fontSize: 10, letterSpacing: 1.2, color: TE, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 16 }}>Risk management</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                    <Field label="Drawdown max / jour" suffix="%">
-                      <input type="number" min={0.1} max={20} step={0.1} value={rules.max_daily_drawdown_pct} onChange={e => setRule('max_daily_drawdown_pct', e.target.value)} style={numInput} />
-                    </Field>
-                    <Field label="Risk max / trade" suffix="%">
-                      <input type="number" min={0.1} max={10} step={0.1} value={rules.max_risk_per_trade_pct} onChange={e => setRule('max_risk_per_trade_pct', e.target.value)} style={numInput} />
-                    </Field>
-                  </div>
-                </div>
-
-                <div style={{ padding: '20px 24px', borderBottom: `.5px solid ${B}` }}>
-                  <div style={{ fontSize: 10, letterSpacing: 1.2, color: TE, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 16 }}>Discipline</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16 }}>
-                    <Field label="Max trades / session">
-                      <input type="number" min={1} max={100} step={1} value={rules.max_trades_per_session} onChange={e => setRule('max_trades_per_session', e.target.value)} style={numInput} />
-                    </Field>
-                    <Field label="Pertes consécutives max">
-                      <input type="number" min={1} max={20} step={1} value={rules.max_consecutive_losses} onChange={e => setRule('max_consecutive_losses', e.target.value)} style={numInput} />
-                    </Field>
-                    <Field label="Délai entre trades" suffix="sec">
-                      <input type="number" min={0} max={3600} step={10} value={rules.min_time_between_entries_sec} onChange={e => setRule('min_time_between_entries_sec', e.target.value)} style={numInput} />
-                    </Field>
-                  </div>
-                </div>
-
-                <div style={{ padding: '14px 24px', background: `${RED}05` }}>
-                  <div style={{ fontSize: 11, color: TD, fontFamily: SANS }}>
-                    Drawdown max = <span style={{ color: TX }}>{rules.max_daily_drawdown_pct}%</span> de <span style={{ color: TX }}>{Number(rules.account_size).toLocaleString('fr-FR')}€</span> = <span style={{ color: TX, fontWeight: 500 }}>−{((Number(rules.max_daily_drawdown_pct) / 100) * Number(rules.account_size)).toFixed(0)}€</span> / jour
-                  </div>
-                </div>
-              </div>
-
-              {error && <p style={{ color: RED, fontSize: 12, marginTop: 10, fontFamily: SANS }}>{error}</p>}
-
-              <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-                <button onClick={() => setStep(2)} style={{ padding: '11px 20px', background: 'transparent', border: `.5px solid ${B}`, borderRadius: 7, color: TD, cursor: 'pointer', fontFamily: SANS, fontSize: 13 }}>← Retour</button>
-                <button
-                  onClick={goToStep4}
-                  disabled={saving}
-                  style={{ flex: 1, padding: '12px', background: RED, border: 'none', borderRadius: 8, color: '#fff', fontSize: 14, fontWeight: 500, cursor: saving ? 'not-allowed' : 'pointer', fontFamily: SANS, opacity: saving ? .65 : 1, transition: 'opacity .2s' }}
-                >
-                  {saving ? 'Enregistrement…' : 'Enregistrer et continuer →'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── Step 4 — Connexion ── */}
-          {step === 4 && (
-            <div className="ob-step">
-              <div style={{ marginBottom: 24 }}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', background: `${G}10`, border: `.5px solid ${G}40`, borderRadius: 99, fontSize: 10, color: G, fontFamily: SANS, marginBottom: 14 }}>
-                  <span style={{ width: 5, height: 5, borderRadius: '50%', background: G, display: 'inline-block' }} />
-                  Règles enregistrées
-                </div>
-                <h2 style={{ fontSize: 24, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: -.5, color: TX, marginBottom: 8 }}>Connecte ta plateforme</h2>
-                <p style={{ fontSize: 13, color: TD }}>Une clé API unique a été générée. Elle identifie tous tes trades entrants.</p>
-              </div>
-
-              {/* API Key */}
-              <div style={{ background: SF, border: `.5px solid ${B}`, borderRadius: 12, padding: '18px 20px', marginBottom: 16, position: 'relative', overflow: 'hidden' }}>
-                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, ${RED}80, ${RED}20, transparent)` }} />
-                <div style={{ fontSize: 9, letterSpacing: 1.5, color: TE, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 10 }}>Ta clé API</div>
-
-                {apiKey ? (
-                  <>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                      <div
-                        onClick={() => setKeyRevealed(true)}
-                        style={{ flex: 1, fontFamily: SANS, fontSize: 13, color: TX, background: SF2, border: `.5px solid ${B2}`, borderRadius: 7, padding: '10px 14px', filter: keyRevealed ? 'none' : 'blur(7px)', cursor: keyRevealed ? 'default' : 'pointer', userSelect: keyRevealed ? 'all' : 'none', transition: 'filter .25s', letterSpacing: .5 }}
-                      >{apiKey}</div>
-                      <button
-                        onClick={copyKey}
-                        style={{ padding: '10px 14px', background: copied ? `${G}12` : RD, border: `.5px solid ${copied ? `${G}40` : RB}`, borderRadius: 7, color: copied ? G : RED, cursor: 'pointer', fontSize: 11, fontFamily: SANS, flexShrink: 0, transition: 'all .2s', whiteSpace: 'nowrap' as const }}
-                      >{copied ? '✓ Copié' : 'Copier'}</button>
-                    </div>
-                    {!keyRevealed && <div style={{ fontSize: 11, color: TE, fontFamily: SANS }}>Clique pour révéler · affichée une seule fois</div>}
-                    <div style={{ fontSize: 11, color: TE, marginTop: 6 }}>Cette clé ne sera plus affichée. Copie-la maintenant.</div>
-                  </>
-                ) : genError ? (
-                  <div style={{ color: RED, fontSize: 13, fontFamily: SANS }}>{genError}</div>
-                ) : (
-                  <div style={{ color: TE, fontSize: 12, fontFamily: SANS, animation: 'shimmer 1.5s infinite' }}>Génération en cours…</div>
+        <div className="ob-stage">
+          <section key={step} className={`ob-col ob-screen ${dir}`} aria-labelledby="ob-h1">
+            {s.kicker && <div className="ob-kick">{s.kicker}</div>}
+            <h1 id="ob-h1" ref={h1Ref} tabIndex={-1} className="ob-h1">{s.title}</h1>
+            {s.sub && <p className="ob-sub">{s.sub}</p>}
+            {s.body && <div className="ob-body">{s.body}</div>}
+            {(s.cta || s.secondary) && (
+              <div className="ob-foot">
+                {s.cta && (
+                  <button type="button" className={`ob-btn${s.cta.ghost ? ' ghost' : ''}`} onClick={s.cta.onClick} disabled={s.cta.disabled}>{s.cta.label}</button>
                 )}
+                {s.secondary && <button type="button" className="ob-link" onClick={s.secondary.onClick}>{s.secondary.label}</button>}
               </div>
-
-              {/* Platform instructions */}
-              <div style={{ background: SF, border: `.5px solid ${B}`, borderRadius: 12, padding: '18px 20px', marginBottom: 20 }}>
-                <div style={{ fontSize: 9, letterSpacing: 1.5, color: TE, fontFamily: SANS, textTransform: 'uppercase' as const, marginBottom: 14 }}>
-                  {`Connexion ${platform === 'ctrader' ? 'cTrader' : platform === 'mt5' ? 'MetaTrader 5' : 'Interactive Brokers'}`}
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {([
-                    ['1', "Dans le dashboard, ouvre l'onglet Intégrations."],
-                    ['2', `Ouvre la carte ${platform === 'ctrader' ? 'cTrader' : platform === 'mt5' ? 'MetaTrader 5' : 'Interactive Brokers'} et connecte ton compte.`],
-                    ['3', 'Tes trades remontent automatiquement, en temps réel, dans le dashboard.'],
-                  ] as [string, string][]).map(([n, t]) => (
-                    <div key={n} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                      <div style={{ width: 22, height: 22, borderRadius: '50%', background: RD, border: `.5px solid ${RB}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: RED, fontFamily: SANS, flexShrink: 0, marginTop: 1 }}>{n}</div>
-                      <div style={{ fontSize: 12.5, color: TD, lineHeight: 1.55 }}>{t}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <button
-                onClick={() => router.push('/dashboard')}
-                style={{ width: '100%', padding: '14px', background: RED, border: 'none', borderRadius: 8, color: '#fff', fontSize: 14, fontWeight: 500, cursor: 'pointer', fontFamily: SANS, letterSpacing: .5, transition: 'opacity .2s' }}
-                onMouseEnter={e => (e.currentTarget.style.opacity = '.88')}
-                onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
-              >
-                Accéder au dashboard →
-              </button>
-              <div style={{ textAlign: 'center' as const, marginTop: 12, fontSize: 11, color: TE }}>
-                Tu peux configurer la connexion plus tard dans l'onglet Intégrations.
-              </div>
-            </div>
-          )}
+            )}
+            {s.kbd && <p className="ob-kbd">Astuce : réponds avec les touches <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Entrée</kbd> pour continuer.</p>}
+          </section>
         </div>
-      </div>
+      </main>
     </>
   )
 }
+
+// ── Styles ─────────────────────────────────────────────────────────────────────
+const EASE = 'cubic-bezier(.2,.8,.2,1)'
+const css = `
+  html,body{background:#000;margin:0}
+  .ob,.ob *,.ob *::before,.ob *::after{box-sizing:border-box}
+  .ob{position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:#000;color:#fff;font-family:${SANS};-webkit-font-smoothing:antialiased}
+  .ob::before{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(60% 40% at 50% -6%,rgba(255,255,255,.07),transparent 70%)}
+  .ob svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+  .ob-top{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:60px;padding:0 18px;background:rgba(0,0,0,.8);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+  .ob-top-r{display:flex;justify-content:flex-end}
+  .ob-back{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid ${C.b};background:transparent;color:${C.td};cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+  .ob-back:hover{border-color:${C.b3};color:#fff;background:${C.sf2}}
+  .ob-back svg{width:16px;height:16px}
+  .ob-logo{display:flex;align-items:baseline;gap:9px}
+  .ob-logo b{font-size:13px;letter-spacing:8px;font-weight:600;color:#fff}
+  .ob-logo span{font-size:7px;letter-spacing:3px;color:${C.v};font-weight:600}
+  .ob-pill{font-size:11.5px;color:${C.td};border:1px solid ${C.b};border-radius:999px;padding:5px 10px;white-space:nowrap}
+  .ob-prog{position:sticky;top:60px;z-index:5;height:2px;background:rgba(255,255,255,.07)}
+  .ob-prog i{display:block;height:100%;background:#fff;border-radius:0 2px 2px 0;transition:width .5s ${EASE}}
+
+  .ob-stage{position:relative;flex:1;display:flex;justify-content:center;padding:clamp(32px,9vh,92px) 20px 56px}
+  .ob-col{width:100%;max-width:540px;display:flex;flex-direction:column}
+  .ob-screen.f{animation:obInF .45s ${EASE} both}
+  .ob-screen.b{animation:obInB .45s ${EASE} both}
+  @keyframes obInF{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+  @keyframes obInB{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+  @keyframes obUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .ob-kick{font-size:13px;color:${C.te};margin-bottom:12px}
+  .ob-badge{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:${C.tm};border:1px solid ${C.b};border-radius:999px;padding:5px 12px 5px 10px;background:${C.sf}}
+  .ob-badge i{width:7px;height:7px;border-radius:50%;background:${C.g};box-shadow:0 0 0 3px rgba(63,203,127,.15)}
+  .ob-h1{font-size:31px;line-height:1.16;letter-spacing:-.022em;font-weight:600;margin:0;color:#fff;outline:none}
+  .ob-h1-2{display:block;color:${C.td}}
+  .ob-sub{font-size:15.5px;line-height:1.55;color:${C.td};margin:12px 0 0}
+  .ob-body{margin-top:28px}
+
+  .ob-opts{display:flex;flex-direction:column;gap:10px}
+  .ob-opts.two{display:grid;grid-template-columns:1fr 1fr}
+  .ob-opts>*,.ob-tiles>*,.ob-facts>*,.ob-sum>*{animation:obUp .45s ${EASE} both;animation-delay:calc(var(--i,0) * 40ms + 70ms)}
+  .ob-opt{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:15px 16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};color:#fff;font:inherit;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+  .ob-opt:hover{border-color:${C.b3};background:${C.sf2}}
+  .ob-opt:active{transform:scale(.99)}
+  .ob-opt:focus-visible,.ob-tile:focus-visible,.ob-row:focus-visible,.ob-btn:focus-visible,.ob-back:focus-visible,.ob-link:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
+  .ob-opt.on{border-color:#fff;background:rgba(255,255,255,.045)}
+  .ob-k{flex-shrink:0;width:24px;height:24px;border-radius:7px;border:1px solid ${C.b2};display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:500;color:${C.te};transition:all .15s}
+  .ob-opt.on .ob-k{background:#fff;border-color:#fff;color:#000}
+  .ob-ot{flex:1;min-width:0}
+  .ob-ot b{display:block;font-size:15px;font-weight:500;line-height:1.3}
+  .ob-ot small{display:block;font-size:13px;line-height:1.45;color:${C.td};margin-top:3px}
+  .ob-oa{flex-shrink:0;font-size:14px;font-weight:500;color:${C.v};font-variant-numeric:tabular-nums;white-space:nowrap}
+  .ob-ck{flex-shrink:0;width:20px;height:20px;border-radius:50%;border:1px solid ${C.b2};display:inline-flex;align-items:center;justify-content:center;transition:all .15s}
+  .ob-opt.multi .ob-ck{border-radius:6px}
+  .ob-ck svg{width:12px;height:12px;stroke:#000;stroke-width:2.8;opacity:0;transform:scale(.6);transition:all .18s}
+  .ob-opt.on .ob-ck{background:#fff;border-color:#fff}
+  .ob-opt.on .ob-ck svg{opacity:1;transform:none}
+  .ob-go{flex-shrink:0;width:16px;height:16px;color:${C.te};transition:transform .15s,color .15s}
+  .ob-opt:hover .ob-go{color:#fff;transform:translateX(2px)}
+  .ob-lg{flex-shrink:0;width:42px;height:42px;border-radius:11px;border:1px solid ${C.b2};background:${C.sf2};display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;letter-spacing:.03em;color:${C.tm}}
+  .ob-opt.soon{cursor:default;opacity:.45}
+  .ob-opt.soon:hover{border-color:${C.b};background:${C.sf}}
+
+  .ob-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .ob-tiles.four{grid-template-columns:repeat(4,1fr)}
+  .ob-tile{padding:18px 10px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};color:#fff;font:inherit;font-size:16px;font-weight:500;font-variant-numeric:tabular-nums;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+  .ob-tile:hover{border-color:${C.b3};background:${C.sf2}}
+  .ob-tile:active{transform:scale(.98)}
+  .ob-tile.on{border-color:#fff;background:rgba(255,255,255,.045)}
+  .ob-tile.big{font-size:30px;font-weight:600;letter-spacing:-.02em;padding:20px 8px 16px}
+  .ob-tile small{display:block;font-size:12px;font-weight:400;letter-spacing:0;color:${C.te};margin-top:4px}
+  .ob-custom{display:flex;align-items:center;gap:10px;margin-top:12px;padding:6px 6px 6px 16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};transition:border-color .15s}
+  .ob-custom:focus-within{border-color:${C.b3}}
+  .ob-in{flex:1;min-width:0;padding:9px 0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:15px;font-variant-numeric:tabular-nums}
+  .ob-in::placeholder{color:${C.te}}
+  .ob-unit{font-size:14px;color:${C.te}}
+  .ob-times-wrap{margin-top:12px;display:flex;flex-direction:column;gap:10px;animation:obUp .35s ${EASE} both}
+  .ob-times{display:flex;gap:10px}
+  .ob-time{flex:1;display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};cursor:text}
+  .ob-time:focus-within{border-color:${C.b3}}
+  .ob-time small{font-size:12px;color:${C.te}}
+  .ob-time input{padding:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:20px;font-weight:500;font-variant-numeric:tabular-nums;color-scheme:dark}
+  .ob-times-ok{align-self:flex-start}
+
+  .ob-notifs{display:flex;flex-direction:column;gap:10px}
+  .ob-nt{display:flex;gap:12px;padding:14px 16px;border:1px solid ${C.b2};border-radius:18px;background:rgba(22,23,28,.92);box-shadow:0 18px 50px rgba(0,0,0,.5);animation:obDrop .7s ${EASE} both;animation-delay:calc(var(--i,0) * 700ms + 350ms)}
+  .ob-notifs .ob-nt:first-child:not(:last-child){opacity:.62}
+  @keyframes obDrop{from{opacity:0;transform:translateY(-14px) scale(.97)}to{transform:none}}
+  .ob-nt-ic{flex-shrink:0;width:36px;height:36px;border-radius:10px;background:#fff;color:#000;display:inline-flex;align-items:center;justify-content:center;font-size:16px;font-weight:700}
+  .ob-nt-tx{flex:1;min-width:0}
+  .ob-nt-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .ob-nt-h b{font-size:12.5px;font-weight:500;color:${C.td}}
+  .ob-nt-h small{font-size:11.5px;color:${C.te}}
+  .ob-nt strong{display:block;font-size:14px;font-weight:600;margin-top:2px}
+  .ob-nt p{margin:2px 0 0;font-size:13.5px;line-height:1.45;color:${C.tm}}
+
+  .ob-how{list-style:none;margin:0;padding:0;border:1px solid ${C.b};border-radius:16px;background:${C.sf};overflow:hidden}
+  .ob-how li{display:flex;gap:14px;padding:18px;border-top:1px solid ${C.b};animation:obUp .5s ${EASE} both;animation-delay:calc(var(--i,0) * 140ms + 120ms)}
+  .ob-how li:first-child{border-top:0}
+  .ob-how-ic{flex-shrink:0;width:38px;height:38px;border-radius:11px;border:1px solid ${C.b2};display:inline-flex;align-items:center;justify-content:center;color:#fff}
+  .ob-how-ic svg{width:18px;height:18px;stroke-width:1.7}
+  .ob-how b{display:block;font-size:15px;font-weight:500}
+  .ob-how p{margin:4px 0 0;font-size:13.5px;line-height:1.5;color:${C.td}}
+
+  .ob-facts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ob-facts>div{padding:16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf}}
+  .ob-facts small{display:block;font-size:12.5px;color:${C.te}}
+  .ob-facts b{display:block;margin-top:8px;font-size:26px;font-weight:600;letter-spacing:-.02em;color:${C.v};font-variant-numeric:tabular-nums}
+  .ob-facts span{display:block;margin-top:2px;font-size:13px;color:${C.td};font-variant-numeric:tabular-nums}
+  .ob-note{margin:14px 0 0;font-size:12.5px;line-height:1.5;color:${C.te}}
+
+  .ob-sum{border:1px solid ${C.b};border-radius:16px;background:${C.sf};overflow:hidden}
+  .ob-row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 16px;border:0;border-top:1px solid ${C.b};background:transparent;color:#fff;font:inherit;text-align:left;cursor:pointer;transition:background .15s}
+  .ob-row:first-child{border-top:0}
+  .ob-row:hover{background:${C.sf2}}
+  .ob-row>span{flex:1;min-width:0;font-size:14px;color:${C.td}}
+  .ob-row b{font-size:14.5px;font-weight:500;color:${C.v};font-variant-numeric:tabular-nums;text-align:right}
+  .ob-row b small{margin-left:8px;font-size:13px;font-weight:400;color:${C.te}}
+  .ob-row svg{flex-shrink:0;width:14px;height:14px;color:${C.te};transition:transform .15s,color .15s}
+  .ob-row:hover svg{color:#fff;transform:translateX(2px)}
+  .ob-watch{margin-top:14px;padding:16px;border:1px solid ${C.b};border-radius:16px;background:${C.sf};animation:obUp .45s ${EASE} .4s both}
+  .ob-watch h2{margin:0 0 10px;font-size:13px;font-weight:500;color:${C.te}}
+  .ob-watch ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+  .ob-watch li{display:flex;gap:10px;font-size:14px;line-height:1.45;color:${C.tm}}
+  .ob-watch li svg{flex-shrink:0;width:16px;height:16px;margin-top:2px;color:${C.g};stroke-width:2.4}
+
+  .ob-err{margin:12px 0 0;font-size:13.5px;line-height:1.5;color:${C.danger}}
+  .ob-hint{margin:14px 0 0;padding:12px 14px;border:1px solid ${C.b};border-radius:12px;background:${C.sf};font-size:13.5px;line-height:1.5;color:${C.td}}
+  .ob-ok{display:flex;align-items:center;gap:8px;margin:14px 0 0;font-size:14px;color:${C.g}}
+  .ob-ok svg{width:16px;height:16px;stroke-width:2.4}
+
+  .ob-foot{margin-top:28px;display:flex;flex-direction:column;align-items:stretch;gap:4px}
+  .ob-btn{height:50px;padding:0 22px;border:0;border-radius:13px;background:#fff;color:#000;font:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:opacity .15s,transform .15s}
+  .ob-btn:hover{opacity:.9}
+  .ob-btn:active{transform:scale(.99)}
+  .ob-btn:disabled{opacity:.45;cursor:default;transform:none}
+  .ob-btn.sm{height:38px;padding:0 16px;border-radius:10px;font-size:13.5px}
+  .ob-btn.ghost{background:transparent;color:${C.td};border:1px solid ${C.b2};font-weight:500}
+  .ob-btn.ghost:hover{color:#fff;border-color:${C.b3};opacity:1}
+  .ob-link{height:44px;border:0;background:transparent;color:${C.td};font:inherit;font-size:14px;cursor:pointer}
+  .ob-link:hover{color:#fff}
+  .ob-kbd{margin:18px 0 0;font-size:12px;color:${C.te};text-align:center}
+  .ob-kbd kbd{font:inherit;padding:1px 6px;border:1px solid ${C.b2};border-radius:5px;color:${C.td}}
+
+  @media (max-width:640px){
+    .ob-top{height:56px;padding:0 14px}
+    .ob-prog{top:56px}
+    .ob-stage{padding:26px 18px 0}
+    .ob-col{min-height:calc(100dvh - 58px - 26px)}
+    .ob-h1{font-size:25px}
+    .ob-sub{font-size:15px}
+    .ob-body{margin-top:22px}
+    .ob-opts.two{grid-template-columns:1fr}
+    .ob-tiles{grid-template-columns:repeat(2,1fr)}
+    .ob-tiles.four{grid-template-columns:repeat(4,1fr)}
+    .ob-tile.big{font-size:26px;padding:16px 4px 13px}
+    .ob-opt{padding:14px}
+    .ob-facts b{font-size:22px}
+    .ob-foot{position:sticky;bottom:0;z-index:4;margin-top:auto;padding:18px 0 calc(16px + env(safe-area-inset-bottom));background:linear-gradient(to top,#000 74%,rgba(0,0,0,0))}
+    .ob-body + .ob-foot,.ob-sub + .ob-foot{margin-top:auto}
+  }
+  @media (hover:none){.ob-k{display:none}.ob-kbd{display:none}}
+  @media (prefers-reduced-motion:reduce){.ob *,.ob *::before,.ob *::after{animation:none!important;transition:none!important}}
+`

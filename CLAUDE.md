@@ -32,10 +32,13 @@ caldra/
 │   ├── auth/callback/route.ts        # Échange code Supabase → session → redirect
 │   ├── onboarding/
 │   │   ├── page.tsx                  # Server Component — skip si règles existent
-│   │   └── OnboardingWizard.tsx      # Wizard 3 étapes (Client Component)
+│   │   └── OnboardingWizard.tsx      # Parcours « une question par écran » (compte, prop firm, capital,
+│   │                                 #   style, difficultés, risque, horaires, récap, notifications,
+│   │                                 #   plateforme) → trading_rules ; ?preview=1 = aperçu sans enregistrement
 │   ├── dashboard/
 │   │   ├── page.tsx                  # Server Component — charge alertes/trades du jour
-│   │   └── DashboardClient.tsx       # Shell (barre latérale NAV_GROUPS + shellCss), écran SessionLive
+│   │   └── DashboardClient.tsx       # Shell (barre latérale NAV_GROUPS + shellCss ; sur mobile : barre
+│   │                                 #   d'icônes flottante en bas + bouton Configuration), écran SessionLive
 │   │                                 #   (ScoreDial, garde-fous, courbe, alertes, trades), Realtime Supabase,
 │   │                                 #   SessionLine (rAF), PnlChart, grille 9 détecteurs
 │   │                                 #   ⚠️ alertes + analytics sont intégrés ICI (plus de
