@@ -23,6 +23,28 @@ param(
 $ErrorActionPreference = "Stop"
 $TaskName = "CaldraTradovateWorker"
 
+# 0. Verifications d'abord : ce script s'execute sur le VPS Caldra (dossier C:\caldra-ctrader
+# avec son .env, ou C:\caldra-worker\.env pour y prendre les cles). Ailleurs, il s'arrete
+# ici sans rien telecharger ni installer.
+function Get-EnvValue([string]$text, [string]$name) {
+  foreach ($line in ($text -split "`r?`n")) {
+    if ($line -match "^\s*$name\s*=\s*(.+?)\s*$") { return $Matches[1] }
+  }
+  return $null
+}
+$envFile = Join-Path $WorkerDir ".env"
+$envText = ""
+if (Test-Path $envFile) { $envText = Get-Content $envFile -Raw -ErrorAction SilentlyContinue; if ($null -eq $envText) { $envText = "" } }
+$mt5Text = ""
+if (Test-Path $Mt5Env) { $mt5Text = Get-Content $Mt5Env -Raw -ErrorAction SilentlyContinue; if ($null -eq $mt5Text) { $mt5Text = "" } }
+$toAdd = @()
+foreach ($name in @("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "MT5_ENC_KEY")) {
+  if (Get-EnvValue $envText $name) { continue }
+  $val = Get-EnvValue $mt5Text $name
+  if (-not $val) { throw "$name introuvable dans $envFile ni dans $Mt5Env. Ce script s'execute sur le VPS Caldra ; sinon ajoute $name=... (meme valeur que Vercel) dans $envFile puis relance." }
+  $toAdd += "$name=$val"
+}
+
 if (-not (Test-Path $WorkerDir)) { New-Item -ItemType Directory -Force $WorkerDir | Out-Null }
 Set-Location $WorkerDir
 
@@ -54,34 +76,11 @@ if (-not (Test-Path (Join-Path $WorkerDir "node_modules\@supabase\supabase-js"))
   npm install --omit=dev
 }
 
-# 3. .env : variables requises (les valeurs ne sont jamais affichees).
-$envFile = Join-Path $WorkerDir ".env"
+# 3. .env complete (les valeurs ne sont jamais affichees).
 if (-not (Test-Path $envFile)) { New-Item -ItemType File $envFile | Out-Null }
-$envText = Get-Content $envFile -Raw -ErrorAction SilentlyContinue
-if ($null -eq $envText) { $envText = "" }
-
-function Get-EnvValue([string]$text, [string]$name) {
-  foreach ($line in ($text -split "`r?`n")) {
-    if ($line -match "^\s*$name\s*=\s*(.+?)\s*$") { return $Matches[1] }
-  }
-  return $null
-}
-
-if (-not (Get-EnvValue $envText "MT5_ENC_KEY")) {
-  $key = $null
-  if (Test-Path $Mt5Env) { $key = Get-EnvValue (Get-Content $Mt5Env -Raw) "MT5_ENC_KEY" }
-  if (-not $key) { throw "MT5_ENC_KEY absent de $envFile et de $Mt5Env. Ajoute la ligne MT5_ENC_KEY=... (meme valeur que sur Vercel) dans $envFile puis relance." }
-  Add-Content -Path $envFile -Value "`r`nMT5_ENC_KEY=$key" -Encoding ASCII
-  Write-Host "MT5_ENC_KEY copie depuis $Mt5Env."
-}
-foreach ($name in @("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")) {
-  if (-not (Get-EnvValue (Get-Content $envFile -Raw) $name)) {
-    $val = $null
-    if (Test-Path $Mt5Env) { $val = Get-EnvValue (Get-Content $Mt5Env -Raw) $name }
-    if (-not $val) { throw "$name absent de $envFile. Ajoute-le (meme valeur que .env.local) puis relance." }
-    Add-Content -Path $envFile -Value "`r`n$name=$val" -Encoding ASCII
-    Write-Host "$name copie depuis $Mt5Env."
-  }
+foreach ($line in $toAdd) {
+  Add-Content -Path $envFile -Value "`r`n$line" -Encoding ASCII
+  Write-Host ("{0} copie depuis {1}." -f ($line.Split("=")[0]), $Mt5Env)
 }
 if (-not (Get-EnvValue (Get-Content $envFile -Raw) "CALDRA_INGEST_URL")) {
   Add-Content -Path $envFile -Value "`r`nCALDRA_INGEST_URL=https://caldra-sable.vercel.app/api/ingest" -Encoding ASCII
