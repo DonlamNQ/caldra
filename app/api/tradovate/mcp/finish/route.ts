@@ -96,9 +96,13 @@ export async function POST(req: NextRequest) {
       ? `le compte NinjaTrader « ${probe.identity} »${probe.identityProvider ? ` (connexion ${probe.identityProvider})` : ''}`
       : null
     const head = who ? `NinjaTrader t'a connecté avec ${who}, qui n'a` : 'Connexion acceptée, mais NinjaTrader ne donne accès à'
-    return fail(env === 'demo'
-      ? `${head} aucun compte démo ni prop firm. Ton compte est en argent réel ? Choisis « Compte réel » à l'étape 1 et recommence. Ta prop firm t'a donné un identifiant Tradovate ? Recommence avec le bouton « Copier le lien pour une fenêtre privée » et connecte-toi avec cet identifiant. Sinon, vérifie que les accès en lecture sont cochés, ou utilise l'extension Chrome.`
-      : `${head} aucun compte réel. Compte prop firm, évaluation ou démo ? Choisis « Prop firm, évaluation ou démo » à l'étape 1 et recommence. Sinon, recommence avec le bouton « Copier le lien pour une fenêtre privée » et connecte-toi avec l'identifiant de ton compte réel, en laissant les accès en lecture cochés.`, 422)
+    const other = env === 'demo'
+      ? 'Ton compte est en argent réel ? Choisis « Compte réel » à l\'étape 1 et recommence.'
+      : 'Compte de prop firm, d\'évaluation ou de démo ? Choisis « Compte démo » à l\'étape 1 et recommence.'
+    const then = who
+      ? 'Pas le bon compte NinjaTrader ? Déconnecte-toi de NinjaTrader, puis recommence.'
+      : 'Vérifie aussi que les accès en lecture sont cochés.'
+    return fail(`${head} aucun compte ${env === 'demo' ? 'démo' : 'réel'}. ${other} ${then}`, 422)
   }
 
   // Clé d'ingest dédiée à cette connexion (une par environnement).

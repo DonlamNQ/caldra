@@ -5,16 +5,16 @@ import { createClient } from '@/lib/supabase/client'
 import { ConnectShell, Trust, P, Ico, C } from '../ConnectShell'
 
 // ── Connexion directe Tradovate / NinjaTrader (serveur MCP officiel de NinjaTrader) ──
-// 1) type de compte (démo et prop firm, ou réel), 2) autorisation sur la page NinjaTrader,
+// 1) type de compte (démo, prop firms et évaluations compris, ou réel), 2) autorisation sur la page NinjaTrader,
 // 3) le trader colle l'adresse de la page d'arrivée (127.0.0.1…?code=…) : NinjaTrader
 // n'accepte le retour automatique que vers une application installée, pas vers un site.
-// Ensuite le worker lit les exécutions côté serveur. L'extension Chrome reste proposée en
-// secours (/connect/tradovate/extension).
+// Ensuite le worker lit les exécutions côté serveur. L'extension Chrome n'est plus proposée
+// ici (2026-12-12) ; sa page /connect/tradovate/extension reste pour qui l'utilise déjà.
 
 type Env = 'demo' | 'live'
 type Row = { environment: Env; status: string; account_names: string[] | null; last_sync_at: string | null; last_error: string | null }
 
-const ENV_LABEL: Record<Env, string> = { demo: 'Démo, évaluation et prop firm', live: 'Compte réel' }
+const ENV_LABEL: Record<Env, string> = { demo: 'Compte démo', live: 'Compte réel' }
 
 export default function ConnectTradovate() {
   const supabase = useRef(createClient()).current
@@ -23,8 +23,6 @@ export default function ConnectTradovate() {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [opening, setOpening] = useState(false)
   const [authUrl, setAuthUrl] = useState<string | null>(null)
-  const [via, setVia] = useState<'tab' | 'copy'>('tab')
-  const [copy, setCopy] = useState<null | 'ok' | 'manual'>(null)
   const [pasted, setPasted] = useState('')
   const [checking, setChecking] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -74,8 +72,6 @@ export default function ConnectTradovate() {
     if (opening) return
     setErr(null)
     setDone(null)
-    setCopy(null)
-    setVia('tab')
     setOpening(true)
     // Onglet ouvert pendant le clic (sinon le navigateur le bloque comme pop-up), puis
     // dirigé vers NinjaTrader une fois l'adresse prête. Sans lien vers cette page.
@@ -85,32 +81,6 @@ export default function ConnectTradovate() {
       const url = await startAuth()
       if (url && w) w.location.href = url
       else if (!url) w?.close()
-    } finally {
-      setOpening(false)
-    }
-  }
-
-  // Fenêtre privée : NinjaTrader réutilise sans rien demander le compte déjà connecté dans
-  // le navigateur (souvent un compte perso ouvert avec Google, sans compte de trading). Ouvert
-  // dans une fenêtre privée, le lien force la page de connexion.
-  async function privateLink() {
-    if (opening) return
-    // Lien déjà prêt : on le recopie tel quel. En demander un nouveau rendrait caduc celui
-    // que le trader a peut-être déjà ouvert dans sa fenêtre privée.
-    if (authUrl && via === 'copy') {
-      try { await navigator.clipboard.writeText(authUrl); setCopy('ok') } catch { setCopy('manual') }
-      return
-    }
-    setErr(null)
-    setDone(null)
-    setCopy(null)
-    setVia('copy')
-    setOpening(true)
-    try {
-      const url = await startAuth()
-      if (url) {
-        try { await navigator.clipboard.writeText(url); setCopy('ok') } catch { setCopy('manual') }
-      }
     } finally {
       setOpening(false)
     }
@@ -128,7 +98,7 @@ export default function ConnectTradovate() {
       const j = await r.json().catch(() => ({}))
       if (!r.ok) {
         // Lien NinjaTrader devenu caduc (déjà utilisé, expiré…) : retour à l'étape 2.
-        if (j.restart) { setAuthUrl(null); setPasted(''); setCopy(null) }
+        if (j.restart) { setAuthUrl(null); setPasted('') }
         setErr(r.status === 401 ? 'Ta session Caldra a expiré. Reconnecte-toi puis recommence.'
           : r.status === 429 ? 'Trop de tentatives. Réessaie dans une minute.'
           : j.error || 'Connexion impossible, recommence à l\'étape 2.')
@@ -200,42 +170,24 @@ export default function ConnectTradovate() {
         <>
           {/* 1. Type de compte */}
           <section className="cn-card">
-            <StepHead n={1} title="Choisis le type de compte" state="ok" label={env === 'demo' ? 'Prop firm, démo' : 'Compte réel'} />
+            <StepHead n={1} title="Choisis le type de compte" state="ok" label={ENV_LABEL[env]} />
             <div className="tv-opts" role="radiogroup" aria-label="Type de compte">
-              <EnvOpt on={env === 'demo'} onClick={() => setEnv('demo')} title="Prop firm, évaluation ou démo"
-                text="Argent fictif : Tradeify, Lucid, My Funded Futures, Take Profit Trader… et comptes démo Tradovate." />
-              <EnvOpt on={env === 'live'} onClick={() => setEnv('live')} title="Compte réel"
-                text="Argent réel : ton propre compte Tradovate ou NinjaTrader." />
+              <EnvOpt on={env === 'demo'} onClick={() => setEnv('demo')} title={ENV_LABEL.demo} />
+              <EnvOpt on={env === 'live'} onClick={() => setEnv('live')} title={ENV_LABEL.live} />
             </div>
           </section>
 
           {/* 2. Autorisation NinjaTrader */}
           <section className="cn-card">
-            <StepHead n={2} title="Autorise Caldra sur NinjaTrader" state={authUrl ? 'ok' : 'todo'} label={authUrl ? (via === 'copy' ? 'Lien prêt' : 'Page ouverte') : 'À faire'} />
+            <StepHead n={2} title="Autorise Caldra sur NinjaTrader" state={authUrl ? 'ok' : 'todo'} label={authUrl ? 'Page ouverte' : 'À faire'} />
             <ol className="cn-steps">
               <li><span>Connecte-toi avec tes identifiants Tradovate{env === 'demo' ? <> (pour une prop firm, <b>ceux qu'elle t'a donnés</b>)</> : null}.</span></li>
               <li><span>Si NinjaTrader le demande, signe l'accord d'utilisation de l'API.</span></li>
               <li><span>Laisse les accès en lecture cochés et <b>décoche les trois actions</b> : Trade, Manage Alerts, Manage Risk Settings. La page indique « NinjaTrader MCP » : c'est le nom du service officiel.</span></li>
               <li><span>Clique <b>Approve</b>.</span></li>
             </ol>
-            <button type="button" className="cn-btn" onClick={open} disabled={opening}>{opening && via === 'tab' ? 'Ouverture…' : authUrl && via === 'tab' ? 'Rouvrir la page NinjaTrader' : 'Ouvrir la page NinjaTrader'}</button>
-            {authUrl && via === 'tab' && <p className="tv-small">La page ne s'est pas ouverte ? <a className="tv-link" href={authUrl} target="_blank" rel="noopener noreferrer">Ouvre-la ici</a>.</p>}
-            <div className="tv-private">
-              <p className="tv-p2">
-                <b>NinjaTrader saute la connexion et affiche tout de suite «&nbsp;Ce site est inaccessible&nbsp;»&nbsp;?</b> Il reprend le compte déjà connecté dans ce navigateur{env === 'demo' ? ', souvent ton compte NinjaTrader perso au lieu de celui de ta prop firm' : ''}.
-                Copie le lien, ouvre une fenêtre privée (Ctrl+Maj+N dans Chrome, Cmd+Maj+N sur Mac), colle-le dans la barre d'adresse et connecte-toi avec le bon identifiant.
-                Colle ensuite à l'étape 3 l'adresse de la page d'arrivée de cette fenêtre.
-              </p>
-              <button type="button" className="tv-ghost" onClick={privateLink} disabled={opening}>
-                {opening && via === 'copy' ? 'Préparation…' : copy === 'ok' ? 'Lien copié' : 'Copier le lien pour une fenêtre privée'}
-              </button>
-              {copy === 'manual' && authUrl && (
-                <div className="cn-field tv-field">
-                  <label htmlFor="tv-link">Lien à copier dans la fenêtre privée</label>
-                  <input id="tv-link" className="cn-input" type="text" readOnly value={authUrl} onFocus={e => e.currentTarget.select()} />
-                </div>
-              )}
-            </div>
+            <button type="button" className="cn-btn" onClick={open} disabled={opening}>{opening ? 'Ouverture…' : authUrl ? 'Rouvrir la page NinjaTrader' : 'Ouvrir la page NinjaTrader'}</button>
+            {authUrl && <p className="tv-small">La page ne s'est pas ouverte ? <a className="tv-link" href={authUrl} target="_blank" rel="noopener noreferrer">Ouvre-la ici</a>.</p>}
           </section>
 
           {/* 3. Adresse de la page d'arrivée */}
@@ -276,7 +228,7 @@ export default function ConnectTradovate() {
       </details>
       <details className="cn-help">
         <summary>Ma prop firm est-elle compatible ?<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>Les comptes prop firm Tradovate tournent sur l'environnement de démo : choisis « Prop firm, évaluation ou démo » et connecte-toi avec l'identifiant Tradovate que ta prop firm t'a donné, dans une fenêtre privée si ton navigateur est déjà connecté à un autre compte NinjaTrader. NinjaTrader ne les annonce pas encore officiellement. Si la connexion est refusée ou si aucun compte n'apparaît, utilise l'extension Chrome (lien en bas de page).</p></div>
+        <div className="cn-help-b"><p>Les comptes prop firm et d'évaluation Tradovate sont des comptes démo : choisis « Compte démo » et connecte-toi avec l'identifiant Tradovate que ta prop firm t'a donné.</p></div>
       </details>
       <details className="cn-help">
         <summary>J'ai un compte réel et un compte prop firm<Ico d={P.chev} /></summary>
@@ -289,7 +241,6 @@ export default function ConnectTradovate() {
         { icon: P.power, title: 'Révocable', text: 'Déconnecte ici ou depuis Tradovate.' },
       ]} />
 
-      <p className="tv-foot">Autre méthode : <a className="tv-link" href="/connect/tradovate/extension">l'extension Chrome</a>, qui lit la plateforme web Tradovate dans ton navigateur.</p>
     </ConnectShell>
   )
 }
@@ -303,11 +254,11 @@ function statusText(r: Row): string {
   return `${acc}. Dernière lecture ${new Date(r.last_sync_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`
 }
 
-function EnvOpt({ on, onClick, title, text }: { on: boolean; onClick: () => void; title: string; text: string }) {
+function EnvOpt({ on, onClick, title }: { on: boolean; onClick: () => void; title: string }) {
   return (
     <button type="button" role="radio" aria-checked={on} className={`tv-opt${on ? ' on' : ''}`} onClick={onClick}>
       <i aria-hidden="true" />
-      <span><b>{title}</b><small>{text}</small></span>
+      <b>{title}</b>
     </button>
   )
 }
@@ -338,14 +289,13 @@ const css = `
   .tv-small{margin:12px 0 0;font-size:12.5px;color:${C.te}}
   .tv-off{opacity:.5}
   .tv-field{margin-top:16px}
-  .tv-opts{display:flex;flex-direction:column;gap:8px;margin-top:16px}
-  .tv-opt{display:flex;align-items:flex-start;gap:12px;width:100%;padding:13px 14px;border-radius:12px;border:1px solid ${C.b2};background:#000;color:#fff;font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+  .tv-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+  .tv-opt{display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;border-radius:12px;border:1px solid ${C.b2};background:#000;color:#fff;font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
   .tv-opt:hover{border-color:${C.b3}}
   .tv-opt.on{border-color:${C.v};background:rgba(153,132,216,.07)}
-  .tv-opt i{flex-shrink:0;width:16px;height:16px;margin-top:2px;border-radius:50%;border:1.5px solid ${C.b3}}
+  .tv-opt i{flex-shrink:0;width:16px;height:16px;border-radius:50%;border:1.5px solid ${C.b3}}
   .tv-opt.on i{border:5px solid ${C.v}}
-  .tv-opt b{display:block;font-size:14px;font-weight:500}
-  .tv-opt small{display:block;margin-top:3px;font-size:12.5px;line-height:1.45;color:${C.td}}
+  .tv-opt b{font-size:14px;font-weight:500}
   .tv-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
   .tv-row+.tv-row{margin-top:12px;padding-top:12px;border-top:1px solid ${C.b}}
   .tv-row b{display:block;font-size:14px;font-weight:500;color:#fff}
@@ -353,13 +303,5 @@ const css = `
   .tv-link{padding:0;border:0;background:none;color:${C.tm};font:inherit;font-size:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:nowrap}
   .tv-link:hover{color:#fff}
   .tv-note{margin-top:20px;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.08);color:#f5c26b}
-  .tv-private{margin-top:18px;padding-top:16px;border-top:1px solid ${C.b}}
-  .tv-p2{margin:0;font-size:13px;line-height:1.55;color:${C.td}}
-  .tv-p2 b{color:#fff;font-weight:500}
-  .tv-ghost{width:100%;height:46px;margin-top:14px;border:1px solid ${C.b2};border-radius:13px;background:transparent;color:#fff;font:inherit;font-size:14px;font-weight:500;cursor:pointer;transition:border-color .15s,background .15s}
-  .tv-ghost:hover{border-color:${C.b3};background:rgba(255,255,255,.03)}
-  .tv-ghost:disabled{opacity:.5;cursor:default}
-  .tv-ghost:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
-  .tv-foot{margin:18px 0 0;text-align:center;font-size:13px;line-height:1.5;color:${C.te}}
   .tv-opt:focus-visible,.tv-link:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
 `

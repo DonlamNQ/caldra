@@ -586,9 +586,9 @@ const evHTML = (lane: string) => TL_EVENTS.filter(e => e.lane === lane).map(e =>
 const TL_LIST = TL_EVENTS.map(e => `<li data-at="${(e.x - 0.002).toFixed(4)}"><b>${e.time}</b><span>${e.lane === 'c' ? 'Caldra' : 'Journal'}&nbsp;: ${e.title}. ${e.text}</span></li>`).join('')
 
 const FAQ = [
-  ['Avec quelles plateformes ça marche&nbsp;?', 'cTrader, MetaTrader 5, Interactive Brokers et Tradovate. Pour les trois premiers, tu te connectes depuis ton compte, rien à installer. Pour Tradovate (futures et prop firms), une extension Chrome légère lit ta plateforme dans ton navigateur.'],
+  ['Avec quelles plateformes ça marche&nbsp;?', 'cTrader, MetaTrader 5, Interactive Brokers et Tradovate (futures). Tu te connectes depuis ton compte, rien à installer. Pour Tradovate, tu autorises Caldra sur la page officielle de NinjaTrader.'],
   ['Caldra peut-il passer des ordres sur mon compte&nbsp;?', 'Non. La connexion est en lecture seule&nbsp;: Caldra lit tes trades pour les analyser, il ne peut ni ouvrir, ni modifier, ni fermer une position.'],
-  ['Mes identifiants sont-ils en sécurité&nbsp;?', 'Pour MetaTrader 5, tu donnes ton mot de passe investisseur, qui ne permet que la lecture, chiffré en AES-256-GCM avant stockage. Pour cTrader et Interactive Brokers, tu passes par leur autorisation officielle&nbsp;: ton mot de passe principal ne transite jamais par Caldra. Pour Tradovate, tu te connectes à ta plateforme comme d\'habitude&nbsp;: l\'extension n\'a jamais ton mot de passe.'],
+  ['Mes identifiants sont-ils en sécurité&nbsp;?', 'Pour MetaTrader 5, tu donnes ton mot de passe investisseur, qui ne permet que la lecture, chiffré en AES-256-GCM avant stockage. Pour cTrader et Interactive Brokers, tu passes par leur autorisation officielle&nbsp;: ton mot de passe principal ne transite jamais par Caldra. Pour Tradovate, tu autorises Caldra sur la page officielle de NinjaTrader, en lecture seule&nbsp;: ton mot de passe ne transite jamais par Caldra.'],
   ["Qu'est-ce que Caldra fait qu'un journal ne fait pas&nbsp;?", "Un journal t'aide à comprendre une session passée. Caldra intervient pendant la session, quand l'écart vient d'arriver et que tu peux encore agir. Et il tient aussi ton journal, avec toutes ses statistiques."],
 ]
 const FAQ_HTML = FAQ.map(([q, a]) => `
