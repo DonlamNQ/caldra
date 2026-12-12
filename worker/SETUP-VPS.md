@@ -216,6 +216,9 @@ NinjaTrader). Node pur, comme le cTrader : il vit dans `C:\caldra-ctrader` et r�
 son `node_modules` et son `.env`, avec sa propre tâche planifiée et ses propres logs.
 
 ### 10.1 Installer ou mettre à jour (une seule commande, PowerShell sur le VPS)
+Fenêtre PowerShell normale : créer la tâche planifiée exige les droits administrateur, le
+script se relance donc dans une fenêtre administrateur (confirmation Windows : **Oui**), puis
+affiche le journal de l'installation (`C:\caldra-ctrader\install-tradovate.log`).
 ```powershell
 irm https://raw.githubusercontent.com/DonlamNQ/caldra/main/worker/install-tradovate-task.ps1 -OutFile $env:TEMP\tv.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\tv.ps1
 ```
