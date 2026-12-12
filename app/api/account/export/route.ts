@@ -22,7 +22,7 @@ export async function GET() {
     try { const { data } = await p; return (data ?? []) as T } catch { return [] }
   }
 
-  const [profile, rules, trades, alerts, apiKeys, mt5, ctrader, ibkr, tradovate] = await Promise.all([
+  const [profile, rules, trades, alerts, apiKeys, mt5, ctrader, ibkr, tradovate, tradovateDirect] = await Promise.all([
     safe(db.from('user_profiles').select('plan, subscription_status, created_at').eq('user_id', uid)),
     safe(db.from('trading_rules').select('*').eq('user_id', uid)),
     safe(db.from('trades').select('symbol, direction, size, entry_price, exit_price, pnl, entry_time, exit_time, stop_loss, status, created_at').eq('user_id', uid).order('entry_time')),
@@ -32,6 +32,7 @@ export async function GET() {
     safe(db.from('ctrader_accounts').select('environment, ctid_trader_account_id, status, created_at').eq('user_id', uid)),
     safe(db.from('ibkr_accounts').select('status, created_at').eq('user_id', uid)),
     safe(db.from('tradovate_accounts').select('mode, environment, status, last_sync_at, account_names, extension_version, created_at').eq('user_id', uid)),
+    safe(db.from('tradovate_mcp_connections').select('environment, status, account_names, connected_at, last_sync_at, last_trade_at, created_at').eq('user_id', uid)),
   ])
 
   // Les règles peuvent contenir un bot token Telegram (secret) → on le retire.
@@ -49,7 +50,7 @@ export async function GET() {
     },
     profile: (profile as any[])[0] ?? null,
     trading_rules: cleanRules[0] ?? null,
-    connected_platforms: { mt5, ctrader, ibkr, tradovate },
+    connected_platforms: { mt5, ctrader, ibkr, tradovate, tradovate_direct: tradovateDirect },
     api_keys: apiKeys,
     trades,
     alerts,

@@ -78,6 +78,7 @@ export default async function DashboardPage() {
     { data: allAlertTypes },
     { data: ibkrAccounts },
     { data: olderTrades },
+    { data: tradovateMcp },
   ] = await Promise.all([
     todayAlertsQuery,
     service.from('trades').select('*').eq('user_id', user.id).gte('entry_time', dayFloor)
@@ -101,6 +102,7 @@ export default async function DashboardPage() {
     // P&L réalisé avant la fenêtre de 30 jours (départ de la courbe de capital).
     service.from('trades').select('pnl, entry_time').eq('user_id', user.id)
       .lt('entry_time', thirtyDaysAgo).not('pnl', 'is', null).limit(20000),
+    service.from('tradovate_mcp_connections').select('status').eq('user_id', user.id),
   ])
 
   // Compteurs de patterns sur TOUTE la durée (pour Analytics → Comportement)
@@ -198,8 +200,9 @@ export default async function DashboardPage() {
   // "Plateforme connectée" = au moins une intégration active (cTrader/MT5/Tradovate)
   // OU au moins un trade déjà reçu. Sert à masquer l'invite "connectez votre plateforme".
   const mt5Connected = (mt5Accounts ?? []).some((r: { status?: string }) => r.status === 'connected')
-  // Tradovate (extension) : connecté dès que l'extension a envoyé un premier signal.
+  // Tradovate : extension connectée dès son premier signal, connexion directe dès l'autorisation.
   const tvConnected = (tradovateAccounts ?? []).some((r: { last_sync_at?: string | null }) => r.last_sync_at != null)
+    || (tradovateMcp ?? []).some((r: { status?: string }) => r.status === 'connected')
   const ibkrConnected = (ibkrAccounts ?? []).some((r: { status?: string }) => r.status === 'connected')
   const platformConnected = ctraderConnected || mt5Connected || tvConnected || ibkrConnected || !!lastTrade
 

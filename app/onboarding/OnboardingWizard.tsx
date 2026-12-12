@@ -94,7 +94,7 @@ const PLATFORMS = [
   { id: 'mt5', logo: 'MT5', label: 'MetaTrader 5', sub: 'Ton numéro de compte, ton mot de passe investisseur et ton serveur.', href: '/connect/mt5' },
   { id: 'ctrader', logo: 'CT', label: 'cTrader', sub: 'Connexion en un clic avec ton compte cTrader.', href: '/api/ctrader/connect' },
   { id: 'ibkr', logo: 'IBKR', label: 'Interactive Brokers', sub: 'Un token Flex en lecture seule. Gratuit, rien à installer.', href: '/connect/ibkr' },
-  { id: 'tradovate', logo: 'TRD', label: 'Tradovate', sub: 'Futures et prop firms, par une extension Chrome légère. Aucun mot de passe partagé.', href: '/connect/tradovate' },
+  { id: 'tradovate', logo: 'TRD', label: 'Tradovate', sub: 'Futures et prop firms : tu autorises Caldra sur la page officielle NinjaTrader. Aucun mot de passe partagé.', href: '/connect/tradovate' },
 ]
 
 // ── Outils ─────────────────────────────────────────────────────────────────────

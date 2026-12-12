@@ -4,236 +4,255 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { ConnectShell, Trust, P, Ico, C } from '../ConnectShell'
 
-// ── Connexion Tradovate par l'extension Chrome « Caldra pour Tradovate » ────────
-// L'extension lit le flux de la plateforme web Tradovate (trader.tradovate.com) dans le
-// navigateur du trader : comptes réels, démo et prop firm, sans mot de passe partagé ni
-// abonnement API. Cette page : 1) installe, 2) relie l'extension au compte Caldra (clé
-// d'ingest dédiée remise par postMessage au pont de l'extension), 3) vérifie que le flux
-// arrive (heartbeat → tradovate_accounts.last_sync_at).
+// ── Connexion directe Tradovate / NinjaTrader (serveur MCP officiel de NinjaTrader) ──
+// 1) type de compte (démo et prop firm, ou réel), 2) autorisation sur la page NinjaTrader,
+// 3) le trader colle l'adresse de la page d'arrivée (127.0.0.1…?code=…) : NinjaTrader
+// n'accepte le retour automatique que vers une application installée, pas vers un site.
+// Ensuite le worker lit les exécutions côté serveur. L'extension Chrome reste proposée en
+// secours (/connect/tradovate/extension).
 
-type Ext = { version: string; paired: boolean; email: string | null; live: boolean; accounts: { key: string; name: string; env: string }[] }
-type Row = { status: string | null; last_sync_at: string | null; account_names: string[] | null; extension_version: string | null }
+type Env = 'demo' | 'live'
+type Row = { environment: Env; status: string; account_names: string[] | null; last_sync_at: string | null; last_error: string | null }
 
-const STORE_URL = process.env.NEXT_PUBLIC_TRADOVATE_EXTENSION_URL || ''
-const ZIP_URL = '/downloads/caldra-tradovate.zip'
-const LIVE_MS = 3 * 60_000
-
-const say = (msg: Record<string, unknown>) => window.postMessage({ source: 'caldra-app', ...msg }, window.location.origin)
+const ENV_LABEL: Record<Env, string> = { demo: 'Démo, évaluation et prop firm', live: 'Compte réel' }
 
 export default function ConnectTradovate() {
   const supabase = useRef(createClient()).current
-  const [ext, setExt] = useState<Ext | null | 'missing'>(null)
-  const [row, setRow] = useState<Row | null | undefined>(undefined)
-  const [userEmail, setUserEmail] = useState<string | null>(null)
-  const [linking, setLinking] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [mobile, setMobile] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
   const uid = useRef<string | null>(null)
+  const [env, setEnv] = useState<Env>('demo')
+  const [rows, setRows] = useState<Row[] | null>(null)
+  const [opening, setOpening] = useState(false)
+  const [authUrl, setAuthUrl] = useState<string | null>(null)
+  const [pasted, setPasted] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [done, setDone] = useState<{ env: Env; accounts: string[] } | null>(null)
+  const [mobile, setMobile] = useState(false)
 
-  // Présence de l'extension : le pont répond « tv:hello » à chaque « tv:ping ».
-  useEffect(() => {
-    setMobile(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))
-    const onMsg = (ev: MessageEvent) => {
-      if (ev.source !== window) return
-      const m = ev.data
-      if (!m || m.source !== 'caldra-ext') return
-      if (m.type === 'tv:hello') setExt({ version: m.version, paired: !!m.paired, email: m.email || null, live: !!m.live, accounts: m.accounts || [] })
-    }
-    window.addEventListener('message', onMsg)
-    say({ type: 'tv:ping' })
-    const miss = setTimeout(() => setExt(e => e ?? 'missing'), 2500)
-    const t = setInterval(() => say({ type: 'tv:ping' }), 4000)
-    return () => { window.removeEventListener('message', onMsg); clearTimeout(miss); clearInterval(t) }
-  }, [])
-
-  // État côté Caldra (dernier signal reçu de l'extension).
-  const loadRow = useCallback(async () => {
+  const load = useCallback(async () => {
     if (!uid.current) {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
       uid.current = user.id
-      setUserEmail(user.email ?? null)
     }
     const { data, error } = await supabase
-      .from('tradovate_accounts')
-      .select('status, last_sync_at, account_names, extension_version')
+      .from('tradovate_mcp_connections')
+      .select('environment, status, account_names, last_sync_at, last_error')
       .eq('user_id', uid.current)
-      .maybeSingle()
-    if (!error) setRow((data as Row) ?? null)
+    if (!error) setRows((data as Row[]) ?? [])
   }, [supabase])
 
   useEffect(() => {
-    loadRow()
-    const t = setInterval(() => { if (document.visibilityState === 'visible') { loadRow(); setNow(Date.now()) } }, 4000)
-    return () => clearInterval(t)
-  }, [loadRow])
+    setMobile(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))
+    load()
+  }, [load])
 
-  async function link() {
-    if (linking) return
+  async function open() {
+    if (opening) return
     setErr(null)
-    setLinking(true)
+    setDone(null)
+    setOpening(true)
+    // Onglet ouvert pendant le clic (sinon le navigateur le bloque comme pop-up), puis
+    // dirigé vers NinjaTrader une fois l'adresse prête. Sans lien vers cette page.
+    const w = window.open('', '_blank')
+    if (w) { try { w.opener = null } catch {} }
     try {
-      const r = await fetch('/api/tradovate/link', { method: 'POST' })
-      const j = await r.json().catch(() => ({}))
-      if (!r.ok || !j.key) {
-        setErr(r.status === 401 ? 'Ta session a expiré. Reconnecte-toi à Caldra puis réessaie.'
-          : r.status === 429 ? 'Trop de tentatives. Réessaie dans une minute.'
-          : j.error || 'Liaison impossible, réessaie.')
-        return
-      }
-      const res = await new Promise<true | string>(resolve => {
-        const done = (v: true | string) => { clearTimeout(t); window.removeEventListener('message', on); resolve(v) }
-        const t = setTimeout(() => done('timeout'), 6000)
-        function on(ev: MessageEvent) {
-          if (ev.source !== window) return
-          const m = ev.data
-          if (m && m.source === 'caldra-ext' && m.type === 'tv:paired') done(m.ok ? true : String(m.error || 'refus'))
-        }
-        window.addEventListener('message', on)
-        say({ type: 'tv:pair', key: j.key, apiBase: j.apiBase, email: j.email })
+      const r = await fetch('/api/tradovate/mcp/start', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ env }),
       })
-      if (res !== true) {
-        setErr(res === 'timeout'
-          ? 'L\'extension ne répond pas. Recharge cette page puis réessaie.'
-          : 'L\'extension a refusé la liaison. Mets-la à jour puis réessaie.')
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok || !j.url) {
+        w?.close()
+        setErr(r.status === 401 ? 'Ta session Caldra a expiré. Reconnecte-toi puis réessaie.'
+          : r.status === 429 ? 'Trop de tentatives. Réessaie dans une minute.'
+          : j.error || 'Impossible de préparer la connexion, réessaie.')
         return
       }
-      say({ type: 'tv:ping' })
-      await loadRow()
+      setAuthUrl(j.url)
+      if (w) w.location.href = j.url
     } catch {
+      w?.close()
       setErr('Erreur réseau, réessaie.')
     } finally {
-      setLinking(false)
+      setOpening(false)
     }
   }
 
-  async function disconnect() {
-    if (!confirm('Déconnecter Tradovate ? Caldra ne recevra plus tes trades futures.')) return
-    await fetch('/api/tradovate/disconnect', { method: 'POST' }).catch(() => {})
-    say({ type: 'tv:unpair' })
-    setTimeout(() => say({ type: 'tv:ping' }), 300)
-    await loadRow()
+  async function finish(text: string) {
+    const value = text.trim()
+    if (!value || checking) return
+    setErr(null)
+    setChecking(true)
+    try {
+      const r = await fetch('/api/tradovate/mcp/finish', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: value }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) {
+        setErr(r.status === 401 ? 'Ta session Caldra a expiré. Reconnecte-toi puis recommence.'
+          : r.status === 429 ? 'Trop de tentatives. Réessaie dans une minute.'
+          : j.error || 'Connexion impossible, recommence à l\'étape 2.')
+        return
+      }
+      setDone({ env: j.env, accounts: j.accounts || [] })
+      setPasted('')
+      setAuthUrl(null)
+      await load()
+    } catch {
+      setErr('Erreur réseau, réessaie.')
+    } finally {
+      setChecking(false)
+    }
   }
 
-  function copy() {
-    navigator.clipboard?.writeText('chrome://extensions').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800) }).catch(() => {})
+  async function disconnect(which: Env) {
+    if (!confirm(`Déconnecter le type de compte « ${ENV_LABEL[which]} » ? Caldra ne recevra plus ces trades.`)) return
+    await fetch('/api/tradovate/mcp/disconnect', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ env: which }),
+    }).catch(() => {})
+    setDone(null)
+    await load()
   }
 
-  const extOk = ext && ext !== 'missing' ? ext : null
-  const otherAccount = !!(extOk?.paired && extOk.email && userEmail && extOk.email.toLowerCase() !== userEmail.toLowerCase())
-  const linked = !!(extOk?.paired && row && !otherAccount)
-  const lastSync = row?.last_sync_at ? new Date(row.last_sync_at).getTime() : 0
-  const flowing = linked && lastSync > 0 && now - lastSync < LIVE_MS
-  const accounts = (row?.account_names?.length ? row.account_names : extOk?.accounts.map(a => a.name)) || []
+  const active = (rows ?? []).filter(r => r.status !== 'pending')
 
   return (
     <ConnectShell
       logo="TRD"
-      kicker="Tradovate · futures"
+      kicker="Tradovate · NinjaTrader · futures"
       title="Connecte Tradovate"
-      sub={<>Par l'extension Chrome Caldra : elle lit tes exécutions sur la plateforme web Tradovate et les envoie à Caldra en temps réel. Comptes réels, démo et <b>prop firm</b>, sans mot de passe partagé ni abonnement API. Environ deux minutes.</>}
+      sub={<>Connexion directe par le service officiel de NinjaTrader : Caldra lit tes exécutions depuis ses serveurs, <b>ordinateur éteint compris</b>. Tu autorises Caldra sur la page NinjaTrader, sans lui donner ton mot de passe. Environ une minute.</>}
     >
       <style dangerouslySetInnerHTML={{ __html: css }} />
 
       {mobile && (
         <div className="cn-err tv-note" role="note">
-          L'extension fonctionne sur ordinateur (Chrome, Edge, Brave ou Arc). Ouvre cette page sur ton ordinateur pour la connexion.
+          L'autorisation NinjaTrader se fait sur ordinateur. Ouvre cette page sur ton ordinateur pour la connexion.
         </div>
       )}
 
-      {/* 1. Extension */}
-      <section className="cn-card">
-        <StepHead n={1} title="Installe l'extension" state={ext === null ? 'wait' : extOk ? 'ok' : 'todo'}
-          label={ext === null ? 'Vérification…' : extOk ? `Installée · v${extOk.version}` : 'À faire'} />
-        {!extOk && ext !== null && (
-          STORE_URL ? (
-            <>
-              <p className="tv-p">Ajoute « Caldra pour Tradovate » à ton navigateur depuis le Chrome Web Store, puis reviens ici.</p>
-              <a className="cn-btn tv-a" href={STORE_URL} target="_blank" rel="noopener noreferrer">Ajouter à Chrome</a>
-            </>
-          ) : (
-            <>
-              <ol className="cn-steps">
-                <li><span><b>Télécharge</b> l'extension puis décompresse le fichier (clic droit, Extraire tout).</span></li>
-                <li><span>Ouvre <b>chrome://extensions</b> dans un nouvel onglet <button type="button" className="tv-copy" onClick={copy}>{copied ? 'Copié' : 'Copier'}</button> et active le <b>Mode développeur</b> en haut à droite.</span></li>
-                <li><span>Clique <b>Charger l'extension non empaquetée</b> et choisis le dossier décompressé.</span></li>
-                <li><span>Reviens sur cette page : elle détecte l'extension toute seule.</span></li>
-              </ol>
-              <a className="cn-btn tv-a" href={ZIP_URL} download>Télécharger l'extension (22 Ko)</a>
-            </>
-          )
-        )}
-        {!extOk && ext !== null && <p className="tv-small">Déjà installée ? Recharge cette page. Fonctionne sur Chrome, Edge, Brave et Arc.</p>}
-      </section>
+      {active.length > 0 && !done && (
+        <section className="cn-card">
+          <p className="cn-card-h">Déjà connecté</p>
+          {active.map(r => (
+            <div className="tv-row" key={r.environment}>
+              <div style={{ minWidth: 0 }}>
+                <b>{ENV_LABEL[r.environment]}</b>
+                <span>{statusText(r)}</span>
+              </div>
+              <button type="button" className="tv-link" onClick={() => disconnect(r.environment)}>Déconnecter</button>
+            </div>
+          ))}
+        </section>
+      )}
 
-      {/* 2. Liaison */}
-      <section className={`cn-card${extOk ? '' : ' tv-off'}`}>
-        <StepHead n={2} title="Relie-la à ton compte Caldra" state={linked ? 'ok' : 'todo'}
-          label={linked ? 'Reliée' : 'À faire'} />
-        {extOk && !linked && (
-          <>
+      {done ? (
+        <section className="cn-card">
+          <StepHead n={3} title="Tradovate est connecté" state="ok" label="Connecté" />
+          <p className="tv-p">
+            {done.accounts.length} compte{done.accounts.length > 1 ? 's' : ''} : <b>{done.accounts.slice(0, 5).join(', ')}{done.accounts.length > 5 ? '…' : ''}</b>.
+            Caldra lit tes exécutions toutes les 15 secondes et analyse chaque trade à l'ouverture et à la clôture. Les trades d'avant la connexion ne sont pas importés.
+          </p>
+          <a className="cn-btn tv-a" href="/dashboard?tradovate=connected">Aller au tableau de bord</a>
+          <p className="tv-small">Un autre type de compte à relier ? <button type="button" className="tv-link" onClick={() => setDone(null)}>Ajouter un compte</button></p>
+        </section>
+      ) : (
+        <>
+          {/* 1. Type de compte */}
+          <section className="cn-card">
+            <StepHead n={1} title="Choisis le type de compte" state="ok" label={env === 'demo' ? 'Prop firm, démo' : 'Compte réel'} />
+            <div className="tv-opts" role="radiogroup" aria-label="Type de compte">
+              <EnvOpt on={env === 'demo'} onClick={() => setEnv('demo')} title="Prop firm, évaluation ou démo"
+                text="Tradeify, Lucid, My Funded Futures, Take Profit Trader… et les comptes démo Tradovate." />
+              <EnvOpt on={env === 'live'} onClick={() => setEnv('live')} title="Compte réel"
+                text="Ton propre compte Tradovate ou NinjaTrader, en argent réel." />
+            </div>
+          </section>
+
+          {/* 2. Autorisation NinjaTrader */}
+          <section className="cn-card">
+            <StepHead n={2} title="Autorise Caldra sur NinjaTrader" state={authUrl ? 'ok' : 'todo'} label={authUrl ? 'Page ouverte' : 'À faire'} />
+            <ol className="cn-steps">
+              <li><span>Connecte-toi avec tes identifiants Tradovate{env === 'demo' ? <> (pour une prop firm, <b>ceux qu'elle t'a donnés</b>)</> : null}.</span></li>
+              <li><span>Si NinjaTrader le demande, signe l'accord d'utilisation de l'API.</span></li>
+              <li><span>Laisse les accès en lecture cochés et <b>décoche les trois actions</b> : Trade, Manage Alerts, Manage Risk Settings. La page indique « NinjaTrader MCP » : c'est le nom du service officiel.</span></li>
+              <li><span>Clique <b>Approve</b>.</span></li>
+            </ol>
+            <button type="button" className="cn-btn" onClick={open} disabled={opening}>{opening ? 'Ouverture…' : authUrl ? 'Rouvrir la page NinjaTrader' : 'Ouvrir la page NinjaTrader'}</button>
+            {authUrl && <p className="tv-small">La page ne s'est pas ouverte ? <a className="tv-link" href={authUrl} target="_blank" rel="noopener noreferrer">Ouvre-la ici</a>.</p>}
+          </section>
+
+          {/* 3. Adresse de la page d'arrivée */}
+          <section className={`cn-card${authUrl ? '' : ' tv-off'}`}>
+            <StepHead n={3} title="Colle l'adresse de la page d'arrivée" state={checking ? 'wait' : 'todo'} label={checking ? 'Vérification…' : 'À faire'} />
             <p className="tv-p">
-              {otherAccount
-                ? <>L'extension est reliée à un autre compte Caldra ({extOk.email}). Relie-la à celui-ci.</>
-                : <>Un clic : Caldra remet à l'extension une clé qui ne sert qu'à envoyer tes trades sur ton compte.</>}
+              Après Approve, ton navigateur affiche <b>« Ce site est inaccessible »</b> à l'adresse 127.0.0.1 : c'est normal, rien n'est installé sur ton ordinateur.
+              Clique dans la barre d'adresse de cet onglet, copie l'adresse entière et colle-la ici, tout de suite (le code expire en quelques minutes).
             </p>
-            <button type="button" className="cn-btn" onClick={link} disabled={linking}>{linking ? 'Liaison…' : 'Relier l\'extension'}</button>
-          </>
-        )}
-        {linked && <p className="tv-p">Reliée à {extOk?.email || 'ton compte'}. <button type="button" className="tv-link" onClick={link} disabled={linking}>Relier à nouveau</button></p>}
-        {err && <div className="cn-err" role="alert">{err}</div>}
-      </section>
-
-      {/* 3. Flux Tradovate */}
-      <section className={`cn-card${linked ? '' : ' tv-off'}`}>
-        <StepHead n={3} title="Ouvre Tradovate" state={flowing ? 'ok' : linked ? 'wait' : 'todo'}
-          label={flowing ? 'Flux reçu' : linked ? 'En attente' : 'À faire'} />
-        {linked && !flowing && (
-          <>
-            <p className="tv-p">Connecte-toi à Tradovate dans ce navigateur, comme d'habitude. Dès que la plateforme est chargée, l'étape passe au vert. Onglet déjà ouvert ? Recharge-le (F5).</p>
-            <a className="cn-btn tv-a" href="https://trader.tradovate.com/" target="_blank" rel="noopener noreferrer">Ouvrir Tradovate</a>
-          </>
-        )}
-        {flowing && (
-          <>
-            <p className="tv-p">
-              Caldra reçoit ton flux Tradovate{accounts.length ? <> : <b>{accounts.length} compte{accounts.length > 1 ? 's' : ''}</b> ({accounts.slice(0, 4).join(', ')}{accounts.length > 4 ? '…' : ''})</> : null}.
-              Chaque trade est analysé à l'ouverture et à la clôture. Garde un onglet Tradovate ouvert pendant tes sessions.
-            </p>
-            <a className="cn-btn tv-a" href="/dashboard?tradovate=connected">Aller au tableau de bord</a>
-          </>
-        )}
-      </section>
+            <div className="cn-field tv-field">
+              <label htmlFor="tv-url">Adresse de la page d'arrivée</label>
+              <input
+                id="tv-url" className="cn-input" type="text" inputMode="url" autoComplete="off" spellCheck={false}
+                value={pasted}
+                onChange={e => setPasted(e.target.value)}
+                onPaste={e => {
+                  const t = e.clipboardData.getData('text')
+                  if (/[?&]code=/.test(t)) { e.preventDefault(); setPasted(t); finish(t) }
+                }}
+                onKeyDown={e => { if (e.key === 'Enter') finish(pasted) }}
+              />
+            </div>
+            <button type="button" className="cn-btn" onClick={() => finish(pasted)} disabled={checking || !pasted.trim()}>
+              {checking ? 'Vérification…' : 'Valider la connexion'}
+            </button>
+            {err && <div className="cn-err" role="alert">{err}</div>}
+          </section>
+        </>
+      )}
 
       <details className="cn-help">
-        <summary>Je passe mes ordres depuis TradingView, le mobile ou l'appli de bureau<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>Aucun souci. Tradovate envoie toutes les exécutions de tes comptes à la plateforme web, d'où qu'elles viennent. Garde simplement un onglet trader.tradovate.com ouvert sur ton ordinateur pendant ta session. S'il était fermé, les trades de la journée sont rattrapés à sa réouverture (les alertes arrivent alors en différé).</p></div>
+        <summary>Pourquoi coller une adresse ?<Ico d={P.chev} /></summary>
+        <div className="cn-help-b"><p>NinjaTrader ne renvoie automatiquement vers une application que si elle est installée sur ton ordinateur. Copier l'adresse remplace ce retour, une seule fois. Le code qu'elle contient expire en quelques minutes et ne sert à rien sans la clé que Caldra garde de son côté.</p></div>
       </details>
       <details className="cn-help">
-        <summary>J'ai plusieurs comptes ou un copieur de trades<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>Par défaut, Caldra suit tous tes comptes et ignore les copies simultanées (même contrat, même sens, à 5 secondes près) : un trade copié sur 5 comptes compte une seule fois. Pour suivre un seul compte, clique l'icône Caldra en haut de Chrome et choisis-le dans « Comptes suivis ».</p></div>
+        <summary>Caldra peut-il passer des ordres ?<Ico d={P.chev} /></summary>
+        <div className="cn-help-b"><p>Non. Caldra lit seulement tes comptes, ordres et exécutions. En décochant Trade sur la page NinjaTrader, l'écriture n'est même pas autorisée. Tu peux retirer l'accès à tout moment dans Tradovate : Classic Web Trader, Application Settings, App Permissions.</p></div>
       </details>
       <details className="cn-help">
-        <summary>Quelles prop firms sont compatibles ?<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>Toutes celles dont les comptes s'ouvrent dans la plateforme Tradovate, par exemple Tradeify, My Funded Futures, Lucid Trading ou Take Profit Trader : évaluation, compte financé, démo et réel. NinjaTrader Web (même plateforme) fonctionne aussi.</p></div>
+        <summary>Ma prop firm est-elle compatible ?<Ico d={P.chev} /></summary>
+        <div className="cn-help-b"><p>Les comptes prop firm Tradovate tournent sur l'environnement de démo : choisis « Prop firm, évaluation ou démo ». NinjaTrader ne les annonce pas encore officiellement. Si la connexion est refusée ou si aucun compte n'apparaît, utilise l'extension Chrome (lien en bas de page).</p></div>
       </details>
       <details className="cn-help">
-        <summary>L'extension peut-elle passer des ordres ?<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>Non. Elle lit uniquement les exécutions que ta plateforme reçoit déjà et n'envoie à Caldra que les trades (symbole, sens, taille, prix, heures, P&amp;L). Ton mot de passe Tradovate n'est jamais saisi ni transmis : tu te connectes à Tradovate comme d'habitude.</p></div>
+        <summary>J'ai un compte réel et un compte prop firm<Ico d={P.chev} /></summary>
+        <div className="cn-help-b"><p>Relie-les l'un après l'autre : choisis un type de compte, termine les trois étapes, puis recommence avec l'autre. Avec plusieurs comptes du même type (copieur de trades), Caldra les suit tous et compte une seule fois un trade copié à l'identique.</p></div>
       </details>
 
       <Trust items={[
         { icon: P.eye, title: 'Lecture seule', text: 'Aucun ordre passé, aucun accès aux retraits.' },
-        { icon: P.lock, title: 'Aucun mot de passe', text: 'Tu te connectes à Tradovate comme d\'habitude.' },
-        { icon: P.power, title: 'Révocable', text: 'Déconnecte ici ou désinstalle l\'extension.' },
+        { icon: P.lock, title: 'Aucun mot de passe', text: 'Tu te connectes sur la page officielle NinjaTrader.' },
+        { icon: P.power, title: 'Révocable', text: 'Déconnecte ici ou depuis Tradovate.' },
       ]} />
 
-      {row && (
-        <p className="tv-foot"><button type="button" className="tv-link" onClick={disconnect}>Déconnecter Tradovate</button></p>
-      )}
+      <p className="tv-foot">Autre méthode : <a className="tv-link" href="/connect/tradovate/extension">l'extension Chrome</a>, qui lit la plateforme web Tradovate dans ton navigateur.</p>
     </ConnectShell>
+  )
+}
+
+function statusText(r: Row): string {
+  const n = r.account_names?.length ?? 0
+  const acc = n ? `${n} compte${n > 1 ? 's' : ''} : ${r.account_names!.slice(0, 3).join(', ')}${n > 3 ? '…' : ''}` : 'aucun compte lu'
+  if (r.status === 'auth_failed') return 'Autorisation expirée : refais les trois étapes.'
+  if (r.status === 'error') return r.last_error || 'Erreur de lecture : refais les trois étapes.'
+  if (!r.last_sync_at) return `${acc}. Première lecture en cours.`
+  return `${acc}. Dernière lecture ${new Date(r.last_sync_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`
+}
+
+function EnvOpt({ on, onClick, title, text }: { on: boolean; onClick: () => void; title: string; text: string }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} className={`tv-opt${on ? ' on' : ''}`} onClick={onClick}>
+      <i aria-hidden="true" />
+      <span><b>{title}</b><small>{text}</small></span>
+    </button>
   )
 }
 
@@ -262,12 +281,22 @@ const css = `
   .tv-a{display:flex;align-items:center;justify-content:center;text-decoration:none}
   .tv-small{margin:12px 0 0;font-size:12.5px;color:${C.te}}
   .tv-off{opacity:.5}
-  .tv-copy{margin:0 2px;height:24px;padding:0 9px;border-radius:7px;border:1px solid ${C.b2};background:transparent;color:${C.tm};font:inherit;font-size:12px;cursor:pointer}
-  .tv-copy:hover{border-color:${C.b3};color:#fff}
-  .tv-link{padding:0;border:0;background:none;color:${C.tm};font:inherit;font-size:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+  .tv-field{margin-top:16px}
+  .tv-opts{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+  .tv-opt{display:flex;align-items:flex-start;gap:12px;width:100%;padding:13px 14px;border-radius:12px;border:1px solid ${C.b2};background:#000;color:#fff;font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+  .tv-opt:hover{border-color:${C.b3}}
+  .tv-opt.on{border-color:${C.v};background:rgba(153,132,216,.07)}
+  .tv-opt i{flex-shrink:0;width:16px;height:16px;margin-top:2px;border-radius:50%;border:1.5px solid ${C.b3}}
+  .tv-opt.on i{border:5px solid ${C.v}}
+  .tv-opt b{display:block;font-size:14px;font-weight:500}
+  .tv-opt small{display:block;margin-top:3px;font-size:12.5px;line-height:1.45;color:${C.td}}
+  .tv-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .tv-row+.tv-row{margin-top:12px;padding-top:12px;border-top:1px solid ${C.b}}
+  .tv-row b{display:block;font-size:14px;font-weight:500;color:#fff}
+  .tv-row span{display:block;margin-top:3px;font-size:12.5px;line-height:1.45;color:${C.td}}
+  .tv-link{padding:0;border:0;background:none;color:${C.tm};font:inherit;font-size:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:nowrap}
   .tv-link:hover{color:#fff}
-  .tv-link:disabled{opacity:.5;cursor:default}
   .tv-note{margin-top:20px;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.08);color:#f5c26b}
-  .tv-foot{margin:18px 0 0;text-align:center;font-size:13px;color:${C.te}}
-  .tv-copy:focus-visible,.tv-link:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
+  .tv-foot{margin:18px 0 0;text-align:center;font-size:13px;line-height:1.5;color:${C.te}}
+  .tv-opt:focus-visible,.tv-link:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
 `

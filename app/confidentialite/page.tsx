@@ -33,7 +33,7 @@ export default function Confidentialite() {
           <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Coordonnées</strong> — nom, adresse, ville, pays, téléphone (inscription et facturation)</li>
           <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Données de trading</strong> — symbole, direction, taille, prix, PnL, horodatage (envoyées via l'API)</li>
           <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Règles de session</strong> — drawdown max, horaires, seuils de risque configurés par l'utilisateur</li>
-          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Identifiants de connexion broker</strong> — token en lecture seule (IBKR, cTrader) ou identifiants MetaTrader 5 (mot de passe investisseur). Toujours chiffrés (AES-256-GCM), jamais en clair, révocables à tout moment. Aucun identifiant n'est demandé pour Tradovate (voir section 9)</li>
+          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Identifiants de connexion broker</strong> — token en lecture seule (IBKR, cTrader) ou identifiants MetaTrader 5 (mot de passe investisseur). Toujours chiffrés (AES-256-GCM), jamais en clair, révocables à tout moment. Pour Tradovate, aucun identifiant n'est demandé : autorisation OAuth donnée sur la page NinjaTrader (jetons chiffrés, section 10) ou extension Chrome (section 9)</li>
         </ul>
 
         <h2>2. Finalités du traitement</h2>
@@ -82,6 +82,15 @@ export default function Confidentialite() {
           <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Stockage local</strong> : la clé de liaison Caldra et la liste des trades déjà envoyés (10 jours), dans le stockage de l'extension sur votre ordinateur.</li>
         </ul>
         <p style={{ marginTop: '.75rem' }}>Ces données servent uniquement aux finalités de la section 2 ; elles ne sont ni vendues, ni transmises à des tiers, ni utilisées à des fins publicitaires ou d'évaluation de solvabilité, conformément aux règles « Limited Use » du Chrome Web Store. L'extension ne passe aucun ordre. La déconnexion depuis Caldra ou la désinstallation de l'extension arrête immédiatement toute collecte.</p>
+
+        <h2>10. Connexion directe Tradovate (NinjaTrader)</h2>
+        <p>La connexion directe passe par le service officiel de NinjaTrader (protocole OAuth 2.1). Vous vous connectez sur la page NinjaTrader et choisissez les accès accordés ; Caldra ne voit jamais votre mot de passe.</p>
+        <ul style={{ marginTop: '.75rem' }}>
+          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Conservé par Caldra</strong> : les jetons d'accès délivrés par NinjaTrader, chiffrés en AES-256-GCM, le nom des comptes de trading et la liste des trades déjà importés (10 jours).</li>
+          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Données lues</strong> : la liste des comptes et l'historique des exécutions (contrat, sens, quantité, prix, horaires), depuis les serveurs de NinjaTrader, toutes les 15 secondes. Seuls les trades postérieurs à la connexion sont importés.</li>
+          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Jamais utilisé</strong> : passage, modification ou annulation d'ordres, réglages de risque, alertes. Caldra n'appelle que des fonctions de lecture, et vous pouvez refuser l'écriture sur la page NinjaTrader.</li>
+        </ul>
+        <p style={{ marginTop: '.75rem' }}>La déconnexion depuis Caldra efface les jetons. Vous pouvez aussi retirer l'accès à tout moment depuis Tradovate (Application Settings, App Permissions).</p>
 
         <div style={{ marginTop: '3rem', paddingTop: '2rem', borderTop: '.5px solid rgba(255,255,255,.07)', fontSize: 13, color: 'rgba(226,232,240,.25)' }}>
           Dernière mise à jour : décembre 2026

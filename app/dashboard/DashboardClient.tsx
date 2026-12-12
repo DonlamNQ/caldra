@@ -1629,21 +1629,28 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
     setCtDisconnecting(false)
   }
 
-  // ── Tradovate par l'extension Chrome « Caldra pour Tradovate » ──────────────────
-  // L'extension lit la plateforme web Tradovate et envoie un heartbeat (last_sync_at) au plus
-  // une fois par minute tant qu'un onglet Tradovate est ouvert : lecture toutes les 15 s.
+  // ── Tradovate : connexion directe (serveur MCP de NinjaTrader, lu par le worker) ou
+  // extension Chrome « Caldra pour Tradovate » (secours). Une seule méthode à la fois : la
+  // connexion directe délie l'extension, relier l'extension retire la connexion directe.
+  // Extension : heartbeat (last_sync_at) au plus une fois par minute tant qu'un onglet
+  // Tradovate est ouvert. Directe : last_sync_at écrit par le worker au moins chaque minute.
   // Colonnes listées une à une : seules les colonnes d'état sont lisibles côté client.
   const [tvRow, setTvRow] = useState<{ status: string | null; last_sync_at: string | null; account_names: string[] | null } | null>(null)
+  const [tvMcp, setTvMcp] = useState<{ environment: string; status: string; last_sync_at: string | null; account_names: string[] | null; last_error: string | null }[]>([])
   const [tvChecked, setTvChecked] = useState(false)
   const [tvSaving, setTvSaving] = useState(false)
   useEffect(() => {
     const supabase = createClient()
     let alive = true
     const poll = async () => {
-      const { data, error } = await supabase.from('tradovate_accounts').select('status, last_sync_at, account_names').eq('user_id', userId)
-      if (!alive || error || !data) return
-      setTvRow(data.length > 0 ? (data[0] as any) : null)
-      setTvChecked(true)
+      const [ext, mcp] = await Promise.all([
+        supabase.from('tradovate_accounts').select('status, last_sync_at, account_names').eq('user_id', userId),
+        supabase.from('tradovate_mcp_connections').select('environment, status, last_sync_at, account_names, last_error').eq('user_id', userId),
+      ])
+      if (!alive) return
+      if (!ext.error && ext.data) setTvRow(ext.data.length > 0 ? (ext.data[0] as any) : null)
+      if (!mcp.error && mcp.data) setTvMcp((mcp.data as any[]).filter(r => r.status !== 'pending'))
+      if (!ext.error || !mcp.error) setTvChecked(true)
     }
     poll()
     const id = setInterval(poll, 15000)
@@ -1651,11 +1658,16 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
   }, [userId])
 
   async function disconnectTradovate() {
+    if (!confirm('Déconnecter Tradovate ? Caldra ne recevra plus ces trades.')) return
     setTvSaving(true)
-    await fetch('/api/tradovate/disconnect', { method: 'POST' })
-    // Délie aussi l'extension si elle est installée dans ce navigateur.
-    try { window.postMessage({ source: 'caldra-app', type: 'tv:unpair' }, window.location.origin) } catch {}
+    if (tvMcp.length) await fetch('/api/tradovate/mcp/disconnect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
+    if (tvRow) {
+      await fetch('/api/tradovate/disconnect', { method: 'POST' }).catch(() => {})
+      // Délie aussi l'extension si elle est installée dans ce navigateur.
+      try { window.postMessage({ source: 'caldra-app', type: 'tv:unpair' }, window.location.origin) } catch {}
+    }
     setTvRow(null)
+    setTvMcp([])
     setTvSaving(false)
   }
 
@@ -1849,13 +1861,34 @@ namespace CaldraBot
     : badge('En attente', 'wait', true)
 
   const tvLive = !!(tvRow?.last_sync_at && Date.now() - new Date(tvRow.last_sync_at).getTime() < 3 * 60_000)
-  const tvBadge = !tvChecked || !tvRow ? null
+  const tvDirect = tvMcp.length > 0
+  const tvMcpBroken = tvMcp.find(r => r.status !== 'connected') ?? null
+  const tvMcpLive = tvMcp.some(r => r.status === 'connected' && r.last_sync_at && Date.now() - new Date(r.last_sync_at).getTime() < 5 * 60_000)
+  const tvMcpSync = tvMcp.map(r => r.last_sync_at).filter(Boolean).sort().pop() ?? null
+  const tvBadge = !tvChecked ? null
+    : tvDirect ? (tvMcpBroken ? badge('Reconnexion requise', 'err') : tvMcpLive ? badge('Connecté', 'ok') : badge('En attente', 'wait', true))
+    : !tvRow ? null
     : tvLive ? badge('Connecté', 'ok')
     : !tvRow.last_sync_at ? badge('En attente', 'wait', true)
     : badge('En pause', 'off')
-  const tvAccounts = tvRow?.account_names ?? []
+  const tvAccounts = tvDirect ? Array.from(new Set(tvMcp.flatMap(r => r.account_names ?? []))) : (tvRow?.account_names ?? [])
+  const tvText = tvDirect
+    ? (tvMcpBroken
+      ? `${tvMcpBroken.environment === 'live' ? 'Compte réel' : 'Démo et prop firm'} : ${tvMcpBroken.last_error || 'autorisation NinjaTrader expirée ou retirée.'}`
+      : tvMcpLive
+      ? `Connexion directe${tvAccounts.length ? ` sur ${tvAccounts.length} compte${tvAccounts.length > 1 ? 's' : ''}` : ''}. Exécutions lues toutes les 15 secondes depuis les serveurs NinjaTrader, ordinateur éteint compris.`
+      : tvMcpSync
+      ? `Dernière lecture ${relTime(tvMcpSync)}. La lecture reprend automatiquement, les trades manqués sont rattrapés.`
+      : 'Autorisation NinjaTrader enregistrée. Première lecture des comptes en cours.')
+    : !tvRow
+    ? 'Connexion par le service officiel de NinjaTrader, en lecture seule, comptes prop firm compris. Les exécutions sont lues depuis ses serveurs, sans mot de passe partagé ni abonnement API.'
+    : tvLive
+    ? `Extension Chrome : flux reçu${tvAccounts.length ? ` sur ${tvAccounts.length} compte${tvAccounts.length > 1 ? 's' : ''}` : ''}. Chaque trade est analysé à l’ouverture et à la clôture.`
+    : !tvRow.last_sync_at
+    ? 'Extension reliée. La carte passe au vert dès que Tradovate est ouvert et chargé dans ce navigateur.'
+    : `Dernier signal de l’extension ${relTime(tvRow.last_sync_at)}. Un onglet Tradovate doit rester ouvert pendant la session ; à sa réouverture, les trades de la journée sont rattrapés.`
 
-  const connectedCount = (mt5Status === 'connected' ? 1 : 0) + (ctLive.connected ? 1 : 0) + (ibkrStatus === 'connected' ? 1 : 0) + (tvRow?.last_sync_at ? 1 : 0)
+  const connectedCount = (mt5Status === 'connected' ? 1 : 0) + (ctLive.connected ? 1 : 0) + (ibkrStatus === 'connected' ? 1 : 0) + ((tvDirect && !tvMcpBroken) || tvRow?.last_sync_at ? 1 : 0)
   const healthTone: Tone = !lastTradeAt ? 'off' : (Date.now() - new Date(lastTradeAt).getTime() < 86_400_000) ? 'ok' : 'wait'
 
   return (
@@ -1971,28 +2004,22 @@ namespace CaldraBot
           </div>
         </div>
 
-        {/* Tradovate — extension Chrome qui lit la plateforme web Tradovate (prop firms comprises) */}
+        {/* Tradovate — connexion directe NinjaTrader (MCP) ou extension Chrome en secours */}
         <div className="sl-card int-card">
           <div className="int-h">
             <div className="int-logo">TRD</div>
             <div style={{ minWidth: 0 }}><h3>Tradovate</h3><small>Futures · comptes prop firm, démo et réels</small></div>
             {tvBadge}
           </div>
-          <p className="int-p">
-            {!tvRow
-              ? 'Une extension Chrome lit les exécutions sur la plateforme web Tradovate, comptes prop firm compris. Aucun mot de passe partagé, aucun abonnement API.'
-              : tvLive
-              ? `Flux reçu${tvAccounts.length ? ` sur ${tvAccounts.length} compte${tvAccounts.length > 1 ? 's' : ''}` : ''}. Chaque trade est analysé à l’ouverture et à la clôture.`
-              : !tvRow.last_sync_at
-              ? 'Extension reliée. La carte passe au vert dès que Tradovate est ouvert et chargé dans ce navigateur.'
-              : `Dernier signal de Tradovate ${relTime(tvRow.last_sync_at)}. Un onglet Tradovate doit rester ouvert pendant la session ; à sa réouverture, les trades de la journée sont rattrapés.`}
-          </p>
+          <p className="int-p">{tvText}</p>
           {tvAccounts.length > 0 && <div className="int-meta">{tvAccounts.slice(0, 3).join(' · ')}{tvAccounts.length > 3 ? ` · +${tvAccounts.length - 3}` : ''}</div>}
           <div className="int-act">
-            {tvRow ? (
+            {tvDirect || tvRow ? (
               <>
-                {!tvRow.last_sync_at && <a className="btn btn-p btn-sm" href="/connect/tradovate">Reprendre l’assistant</a>}
-                {tvRow.last_sync_at && !tvLive && <a className="btn btn-p btn-sm" href="https://trader.tradovate.com/" target="_blank" rel="noopener noreferrer">Ouvrir Tradovate</a>}
+                {tvDirect && tvMcpBroken && <a className="btn btn-p btn-sm" href="/connect/tradovate">Se reconnecter</a>}
+                {!tvDirect && tvRow && !tvRow.last_sync_at && <a className="btn btn-p btn-sm" href="/connect/tradovate/extension">Reprendre l’assistant</a>}
+                {!tvDirect && tvRow?.last_sync_at && !tvLive && <a className="btn btn-p btn-sm" href="https://trader.tradovate.com/" target="_blank" rel="noopener noreferrer">Ouvrir Tradovate</a>}
+                {tvDirect && !tvMcpBroken && <a className="btn btn-s btn-sm" href="/connect/tradovate">Gérer</a>}
                 <button className="btn btn-s btn-sm" onClick={disconnectTradovate} disabled={tvSaving}>{tvSaving ? 'Déconnexion…' : 'Déconnecter'}</button>
               </>
             ) : tvChecked ? (
@@ -3038,8 +3065,8 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
   }
 
   const faq: Array<{ q: string; a: string }> = [
-    { q: 'Mes trades n’apparaissent pas, que faire ?', a: "Commence par l'onglet Intégrations : la carte de ta plateforme doit indiquer Connecté, et le haut de l'onglet donne l'heure du dernier trade reçu. Avec MetaTrader 5, un refus vient presque toujours du mot de passe ou du nom exact du serveur. Avec Tradovate, l'extension ne lit tes trades que si un onglet Tradovate est ouvert dans Chrome. Avec Interactive Brokers, compte quelques minutes, le temps qu'IBKR publie la confirmation. Si rien ne bouge, écris-nous avec le formulaire de cette page." },
-    { q: 'Caldra peut-il passer des ordres sur mon compte ?', a: "Non. Toutes les connexions sont en lecture seule : mot de passe investisseur pour MetaTrader 5 (stocké chiffré), autorisation en lecture pour cTrader, token Flex pour Interactive Brokers, extension qui lit la plateforme web pour Tradovate. Caldra lit tes trades, il ne peut ni ouvrir ni fermer une position. Tes données ne sont visibles que par toi, et tu peux les exporter ou tout supprimer depuis l'onglet Profil." },
+    { q: 'Mes trades n’apparaissent pas, que faire ?', a: "Commence par l'onglet Intégrations : la carte de ta plateforme doit indiquer Connecté, et le haut de l'onglet donne l'heure du dernier trade reçu. Avec MetaTrader 5, un refus vient presque toujours du mot de passe ou du nom exact du serveur. Avec Tradovate en connexion directe, la première lecture arrive dans la minute qui suit l'autorisation ; avec l'extension, un onglet Tradovate doit être ouvert dans Chrome. Avec Interactive Brokers, compte quelques minutes, le temps qu'IBKR publie la confirmation. Si rien ne bouge, écris-nous avec le formulaire de cette page." },
+    { q: 'Caldra peut-il passer des ordres sur mon compte ?', a: "Non. Toutes les connexions sont en lecture seule : mot de passe investisseur pour MetaTrader 5 (stocké chiffré), autorisation en lecture pour cTrader, token Flex pour Interactive Brokers, autorisation en lecture chez NinjaTrader pour Tradovate. Caldra lit tes trades, il ne peut ni ouvrir ni fermer une position. Tes données ne sont visibles que par toi, et tu peux les exporter ou tout supprimer depuis l'onglet Profil." },
     { q: 'Pourquoi mon score baisse alors que je suis en gain ?', a: "Parce que le score mesure ta discipline, pas ton résultat. Un trade gagnant pris en revenge sizing ou hors de ta fenêtre reste un écart, et il coûte des points. Chaque jour tu repars de 100 : une alerte de niveau 1 retire 3 points, une de niveau 2 en retire 8, une de niveau 3 en retire 18." },
     { q: 'Que faire quand une alerte tombe ?', a: "L'alerte dit ce qui vient de se passer, chiffres à l'appui. Au niveau 1, ralentis et relis ton plan avant la prochaine entrée. Au niveau 2, fais une vraie pause de quelques minutes. Au niveau 3, arrête la session pour aujourd'hui. Les alertes du jour restent dans Session live, celles des jours passés dans le Calendrier." },
     { q: 'Comment régler mes limites ?', a: "Dans l'onglet Règles : perte maximale du jour, nombre de trades, pertes d'affilée, risque par trade, horaires de session et capital. Les garde-fous de Session live et les alertes suivent ces réglages dès l'enregistrement, à partir du trade suivant. Avec le plan Max, tu peux aussi activer ou couper chaque détecteur et régler ses seuils." },

@@ -60,5 +60,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Impossible de créer la liaison, réessaie.' }, { status: 500 })
   }
 
+  // Une seule méthode à la fois : l'extension remplace la connexion directe (sinon chaque
+  // trade arriverait deux fois). Silencieux si la table n'existe pas encore.
+  await db.from('tradovate_mcp_connections').delete().eq('user_id', user.id).then(() => {}, () => {})
+  await db.from('api_keys').delete().eq('user_id', user.id).in('label', ['Tradovate-MCP-demo', 'Tradovate-MCP-live']).then(() => {}, () => {})
+
   return NextResponse.json({ key: plain, apiBase: apiBase(req), email: user.email ?? null })
 }

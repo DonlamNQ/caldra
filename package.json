@@ -7,8 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:tradovate": "node scripts/test-tradovate-core.mjs && node scripts/test-tradovate-extension.mjs",
-    "ext:tradovate": "node scripts/pack-tradovate-extension.mjs"
+    "test:tradovate": "node scripts/test-tradovate-core.mjs && node scripts/test-tradovate-extension.mjs && node scripts/test-tradovate-mcp.mjs",
+    "ext:tradovate": "node scripts/pack-tradovate-extension.mjs",
+    "start:tradovate": "node worker/tradovate-mcp-worker.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.21.1",

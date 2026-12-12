@@ -120,8 +120,11 @@ export async function GET(req: NextRequest) {
   // passés depuis le mobile n'arrivent qu'à la réouverture de l'onglet).
   const tvRes = await service.from('tradovate_accounts').select('user_id, status, last_sync_at')
   const tvRows = tvRes.error ? [] : ((tvRes.data as any) ?? [])
+  // Tradovate en connexion directe : le worker écrit last_sync_at au moins chaque minute.
+  const tvmRes = await service.from('tradovate_mcp_connections').select('user_id, status, last_sync_at').neq('status', 'pending')
+  const tvmRows = tvmRes.error ? [] : ((tvmRes.data as any) ?? [])
   const acctsByUser = new Map<string, { status?: string; last_sync_at?: string | null }[]>()
-  for (const a of [...(mt5Res.data ?? []), ...(ibkrRes.data ?? []), ...ctrRows, ...tvRows] as any[]) {
+  for (const a of [...(mt5Res.data ?? []), ...(ibkrRes.data ?? []), ...ctrRows, ...tvRows, ...tvmRows] as any[]) {
     if (!acctsByUser.has(a.user_id)) acctsByUser.set(a.user_id, [])
     acctsByUser.get(a.user_id)!.push(a)
   }

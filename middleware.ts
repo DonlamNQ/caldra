@@ -12,6 +12,9 @@ const RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   '/api/api-key':  { max: 10,  windowMs: 60_000 },
   '/api/tradovate/heartbeat': { max: 30, windowMs: 60_000 },
   '/api/tradovate/link':      { max: 10, windowMs: 60_000 },
+  '/api/tradovate/mcp/start':      { max: 10, windowMs: 60_000 },
+  '/api/tradovate/mcp/finish':     { max: 10, windowMs: 60_000 },
+  '/api/tradovate/mcp/disconnect': { max: 10, windowMs: 60_000 },
 }
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>()
 

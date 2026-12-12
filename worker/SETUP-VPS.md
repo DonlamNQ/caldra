@@ -207,3 +207,40 @@ au dashboard. Chaque envoi est journalisé : `[ingest:…] … pnl=…`.
 
 > Les tokens OAuth cTrader stockés avant l'arrêt sont expirés/révoqués → il faut
 > **reconnecter** chaque compte via l'onglet Intégrations (normal, aucun client réel).
+
+## 10. Worker Tradovate / NinjaTrader (connexion directe MCP), MÊME VPS
+
+Le worker `tradovate-mcp-worker.js` lit les exécutions des comptes Tradovate reliés par
+la connexion directe (page `/connect/tradovate`, autorisation OAuth sur la page
+NinjaTrader). Node pur, comme le cTrader : il vit dans `C:\caldra-ctrader` et réutilise
+son `node_modules` et son `.env`, avec sa propre tâche planifiée et ses propres logs.
+
+### 10.1 Installer ou mettre à jour (une seule commande, PowerShell sur le VPS)
+```powershell
+irm https://raw.githubusercontent.com/DonlamNQ/caldra/main/worker/install-tradovate-task.ps1 -OutFile $env:TEMP\tv.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\tv.ps1
+```
+Le script arrête l'ancien worker s'il tourne, télécharge `tradovate-mcp-worker.js`,
+`tradovate-core.js` (copie de `extension/tradovate/core.js`, la reconstruction des
+trades partagée avec l'extension) et `run-tradovate.bat`, complète le `.env`
+(`MT5_ENC_KEY` copiée depuis `C:\caldra-worker\.env` si elle manque : même valeur que
+Vercel, elle déchiffre les jetons NinjaTrader), crée la tâche `CaldraTradovateWorker`
+et la lance. La même commande sert de mise à jour après un push.
+
+> **Un seul exemplaire** : deux workers Tradovate renouvelleraient le même jeton et
+> NinjaTrader retirerait l'autorisation (refresh token à usage unique). Le script tue
+> les anciens processus avant de relancer ; ne pas lancer `node tradovate-mcp-worker.js`
+> à la main pendant que la tâche tourne.
+
+### 10.2 Journal
+```powershell
+Get-Content C:\caldra-ctrader\tradovate.log -Wait -Tail 20
+```
+Au démarrage : `[tradovate] worker MCP démarré, passage toutes les 15 s`. Chaque envoi :
+`[tradovate] demo 1a2b3c4d ouverture MNQ long 2` puis `… clôture MNQ long 2 pnl=54`.
+
+### 10.3 Validation
+Intégrations → Tradovate → « Se connecter » → page NinjaTrader → Approve → coller
+l'adresse 127.0.0.1. La carte passe à **« CONNECTÉ »** dès la première lecture (≤ 30 s).
+Fais un trade sur le compte relié : ouverture puis clôture remontent au dashboard. En cas
+de souci, la colonne `diag` de `tradovate_mcp_connections` garde la réponse brute de
+NinjaTrader (outils disponibles, échantillon d'exécutions).

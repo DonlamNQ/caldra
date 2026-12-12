@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   const keyHash = createHash('sha256').update(rawKey).digest('hex')
   const { data: apiKey } = await supabase
     .from('api_keys')
-    .select('user_id')
+    .select('user_id, label')
     .eq('key_hash', keyHash)
     .single()
 
@@ -179,6 +179,28 @@ export async function POST(req: NextRequest) {
       trade = inserted
     }
   } else {
+    // Anti-doublon des ouvertures Tradovate (extension et connexion directe) : une même
+    // ouverture peut être ré-émise (retry réseau, redémarrage du worker). Ces sources
+    // reconstruisent un aller-retour par position, donc même actif + même sens + même heure
+    // d'entrée = même trade. Pas appliqué à MT5/cTrader, où deux positions distinctes
+    // peuvent s'ouvrir à la même seconde (prises de bénéfices partielles).
+    const dedupeOpens = typeof (apiKey as any).label === 'string' && (apiKey as any).label.startsWith('Tradovate')
+    const { data: openDupe } = !dedupeOpens ? { data: null } : await supabase
+      .from('trades')
+      .select('id')
+      .eq('user_id', user_id)
+      .eq('symbol', symbol as string)
+      .eq('direction', direction as string)
+      .eq('entry_time', entry_time as string)
+      .limit(1)
+      .maybeSingle()
+    if (openDupe) {
+      return NextResponse.json(
+        { success: true, trade_id: openDupe.id, duplicate: true, alerts_generated: 0, alerts: [] },
+        { headers: CORS_HEADERS }
+      )
+    }
+
     // Trade ouvert — insertion avec status open
     const { data: inserted, error } = await supabase
       .from('trades')
