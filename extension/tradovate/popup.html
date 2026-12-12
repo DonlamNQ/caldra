@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Caldra pour Tradovate</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="logo"><b>CALDRA</b><span>SESSION</span></div>
+    <small id="ver"></small>
+  </header>
+  <p class="kick">pour Tradovate</p>
+
+  <section class="card">
+    <div class="row">
+      <span class="dot" id="link-dot"></span>
+      <div class="txt"><b>Caldra</b><span id="link-txt">Vérification…</span></div>
+    </div>
+    <button class="btn" id="link-btn" hidden>Relier mon compte Caldra</button>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <span class="dot" id="feed-dot"></span>
+      <div class="txt"><b>Tradovate</b><span id="feed-txt">Vérification…</span></div>
+    </div>
+    <button class="btn ghost" id="feed-btn" hidden>Ouvrir Tradovate</button>
+  </section>
+
+  <section class="card" id="follow-card" hidden>
+    <label for="follow">Comptes suivis</label>
+    <select id="follow"></select>
+    <small id="follow-help">Les copies simultanées d'un compte à l'autre sont ignorées : un trade copié sur plusieurs comptes ne compte qu'une fois.</small>
+  </section>
+
+  <section class="card" id="last-card" hidden>
+    <label>Dernier envoi</label>
+    <p id="last-txt"></p>
+  </section>
+
+  <p class="err" id="err" hidden></p>
+
+  <footer>
+    <p>Lecture seule : l'extension ne passe jamais d'ordre et ne voit pas ton mot de passe Tradovate.</p>
+    <div class="links">
+      <a href="#" id="open-caldra">Ouvrir Caldra</a>
+      <a href="#" id="unlink" hidden>Délier</a>
+    </div>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>

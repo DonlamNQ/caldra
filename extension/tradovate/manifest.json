@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Caldra pour Tradovate",
+  "short_name": "Caldra",
+  "version": "1.0.0",
+  "description": "Relie ton compte Tradovate à Caldra : chaque trade est analysé en temps réel. Lecture seule, aucun ordre passé.",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": [
+    "https://caldra-sable.vercel.app/*",
+    "https://getcaldra.com/*",
+    "https://www.getcaldra.com/*",
+    "http://localhost:3000/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://trader.tradovate.com/*", "https://web.ninjatrader.com/*", "https://web-trader.ninjatrader.com/*"],
+      "js": ["inject.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://trader.tradovate.com/*", "https://web.ninjatrader.com/*", "https://web-trader.ninjatrader.com/*"],
+      "js": ["core.js", "content.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://getcaldra.com/*", "https://www.getcaldra.com/*", "https://caldra-sable.vercel.app/*", "http://localhost:3000/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Caldra pour Tradovate",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

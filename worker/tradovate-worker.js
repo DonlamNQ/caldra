@@ -14,6 +14,13 @@
 // ⚠️ Les champs marqués « VÉRIFIER » doivent être confirmés sur un vrai compte
 //    Tradovate (schéma fillPair / contract / product). Tant que ce n'est pas
 //    validé, garder ce worker en environnement demo.
+//
+// ⚠️ EN ATTENTE (2026-12-12) : ce worker ne sert qu'à la voie OAuth (mode 'oauth'), qui
+//    exige des identifiants partenaire NinjaTrader / Tradovate (pas encore obtenus, voir
+//    docs/tradovate.md). La voie active est l'extension Chrome (extension/tradovate), qui
+//    poste directement à /api/ingest. Avant de déployer ce worker, corriger : fillPair/deps
+//    attend l'id de POSITION (pas l'accountId) et le contrat porte contractMaturityId
+//    (productId est sur contractMaturity) ; le refresh_token est à rotation unique.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const { createClient } = require('@supabase/supabase-js')
@@ -211,6 +218,8 @@ async function loop() {
   const { data, error } = await supabase
     .from('tradovate_accounts')
     .select('user_id, access_token, token_expires_at, ingest_key, tradovate_account_id')
+    .eq('mode', 'oauth')               // les lignes 'extension' n'ont pas de jeton : rien à lire ici
+    .not('access_token', 'is', null)
   if (error) { console.error('[supabase]', error.message); return }
 
   if (!data || data.length === 0) {

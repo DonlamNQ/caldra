@@ -33,7 +33,7 @@ export default function Confidentialite() {
           <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Coordonnées</strong> — nom, adresse, ville, pays, téléphone (inscription et facturation)</li>
           <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Données de trading</strong> — symbole, direction, taille, prix, PnL, horodatage (envoyées via l'API)</li>
           <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Règles de session</strong> — drawdown max, horaires, seuils de risque configurés par l'utilisateur</li>
-          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Identifiants de connexion broker</strong> — token en lecture seule (IBKR, cTrader) ou identifiants MetaTrader 5 (mot de passe investisseur). Toujours chiffrés (AES-256-GCM), jamais en clair, révocables à tout moment</li>
+          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Identifiants de connexion broker</strong> — token en lecture seule (IBKR, cTrader) ou identifiants MetaTrader 5 (mot de passe investisseur). Toujours chiffrés (AES-256-GCM), jamais en clair, révocables à tout moment. Aucun identifiant n'est demandé pour Tradovate (voir section 9)</li>
         </ul>
 
         <h2>2. Finalités du traitement</h2>
@@ -73,8 +73,18 @@ export default function Confidentialite() {
         <h2>8. Sécurité</h2>
         <p>Les données sensibles (mots de passe broker, tokens de connexion) sont chiffrées au repos en AES-256-GCM ; elles ne sont jamais stockées en clair. L'accès aux données est cloisonné par utilisateur (Row Level Security) et toutes les communications sont chiffrées en transit (HTTPS).</p>
 
+        <h2>9. Extension Chrome « Caldra pour Tradovate »</h2>
+        <p>Cette extension facultative relie un compte Tradovate à Caldra. Elle ne s'exécute que sur la plateforme de trading Tradovate (trader.tradovate.com, web.ninjatrader.com) et sur getcaldra.com, pour la liaison au compte.</p>
+        <ul style={{ marginTop: '.75rem' }}>
+          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Données lues</strong> : les exécutions et positions que la plateforme affiche déjà (contrat, sens, quantité, prix, horaires) et le nom des comptes de trading.</li>
+          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Données envoyées à Caldra</strong> : pour chaque trade, le symbole, le sens, la taille, les prix d'entrée et de sortie, les horaires et le P&amp;L ; le nom des comptes suivis et la version de l'extension (signal de présence, une fois par minute au plus).</li>
+          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Jamais collectées</strong> : identifiants et mot de passe Tradovate, jeton de session (il reste dans la page et sert seulement à lire la fiche d'un contrat auprès de Tradovate), soldes, historique de navigation, contenu des autres sites.</li>
+          <li><strong style={{ color: 'rgba(226,232,240,.65)' }}>Stockage local</strong> : la clé de liaison Caldra et la liste des trades déjà envoyés (10 jours), dans le stockage de l'extension sur votre ordinateur.</li>
+        </ul>
+        <p style={{ marginTop: '.75rem' }}>Ces données servent uniquement aux finalités de la section 2 ; elles ne sont ni vendues, ni transmises à des tiers, ni utilisées à des fins publicitaires ou d'évaluation de solvabilité, conformément aux règles « Limited Use » du Chrome Web Store. L'extension ne passe aucun ordre. La déconnexion depuis Caldra ou la désinstallation de l'extension arrête immédiatement toute collecte.</p>
+
         <div style={{ marginTop: '3rem', paddingTop: '2rem', borderTop: '.5px solid rgba(255,255,255,.07)', fontSize: 13, color: 'rgba(226,232,240,.25)' }}>
-          Dernière mise à jour : juin 2026
+          Dernière mise à jour : décembre 2026
         </div>
       </main>
 

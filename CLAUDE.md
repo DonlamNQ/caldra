@@ -40,7 +40,8 @@ caldra/
 │   ├── connect/
 │   │   ├── ConnectShell.tsx          # Coque commune des pages de connexion (même style que l'onboarding)
 │   │   ├── mt5/page.tsx              # Connexion MT5 (numéro, serveur, mot de passe investisseur)
-│   │   └── ibkr/page.tsx             # Connexion IBKR (token Flex + ID de requête)
+│   │   ├── ibkr/page.tsx             # Connexion IBKR (token Flex + ID de requête)
+│   │   └── tradovate/page.tsx        # Connexion Tradovate par extension Chrome (installer, relier, flux)
 │   ├── dashboard/
 │   │   ├── page.tsx                  # Server Component — charge alertes/trades du jour
 │   │   └── DashboardClient.tsx       # Shell (barre latérale NAV_GROUPS + shellCss ; sur mobile : barre
@@ -69,6 +70,8 @@ caldra/
 │       ├── report/weekly/route.ts    # GET — rapport hebdo (PDF)
 │       ├── cron/weekly-report/route.ts # POST — cron rapport hebdo
 │       ├── ctrader/                  # connect / callback / disconnect (OAuth cTrader)
+│       ├── tradovate/                # link (clé pour l'extension) / heartbeat (présence du flux) /
+│       │                             #   disconnect ; connect + callback = OAuth partenaire (inactif)
 │       └── billing/
 │           ├── checkout/route.ts     # POST — crée Stripe Checkout Session
 │           ├── portal/route.ts       # POST — lien Stripe Customer Portal
@@ -99,6 +102,10 @@ caldra/
 │   ├── detector.js                   # (legacy — utilisé par /api/detect)
 │   ├── ai-analyzer.js                # (legacy — analyse IA pour alertes critiques)
 │   └── supabase.js                   # (legacy — utilisé par /api/detect)
+├── extension/tradovate/              # Extension Chrome MV3 « Caldra pour Tradovate » : lit le flux WebSocket
+│                                     #   de trader.tradovate.com, reconstruit les trades (core.js) → /api/ingest.
+│                                     #   npm run test:tradovate | npm run ext:tradovate (zip → public/downloads)
+│                                     #   Doc complète + publication Chrome Web Store : docs/tradovate.md
 ├── middleware.ts                     # Auth guard + session refresh Supabase
 ├── .env.local                        # Variables d'env (ne JAMAIS committer)
 ├── .env.local.example                # Template variables d'env
@@ -443,3 +450,10 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - **Chantier 2 — 5 nouvelles alertes négatives** : `profit_giveback` (Max), `last_cartridge` (Pro), `hot_reversal` (Pro), `daily_target_reached` (Max), `position_stacking` (Max). Détecteurs totaux 18→23 (Pro 14 / Max 23). `position_stacking` indisponible sur IBKR (pas d'état position ouverte) → silencieux, pas de faux positif.
 - **Chantier 3 — notifications positives** : cron `daily-nudges` restructuré, AU MAX 1 positif/jour (session propre, série de discipline jalons 3/5/10/20, garde-fou respecté/sang-froid, bilan hebdo). Rien sans trade ou un jour d'alerte L3. « Session propre » exige une surveillance CONTINUE (via `last_sync_at`). Toggle utilisateur `detector_config.__prefs.positive_nudges` (tous plans, défaut on). Bilan hebdo reste en règles (pas d'IA, clé Anthropic absente).
 - **⚠️ Migration en attente (NON appliquée)** : `lib/migrations/ctrader_last_sync_at.sql` ajoute `last_sync_at` à `ctrader_accounts`. Tant qu'elle n'est pas exécutée + worker cTrader redéployé (heartbeat ajouté dans `worker/ctrader-worker.js`), « session propre » est retenue pour les comptes cTrader (MT5/IBKR OK).
+
+### ✅ Tradovate / futures par extension Chrome (2026-12-12)
+- **Problème** : l'API Tradovate n'est ouverte qu'aux partenaires NinjaTrader validés ; la clé perso exige un compte réel financé + 25 $/mois et **exclut les comptes prop firm**.
+- **Solution** : extension Chrome « Caldra pour Tradovate » (`extension/tradovate`). Elle lit le flux WebSocket que la plateforme web reçoit déjà (tous les comptes, prop firms comprises, ordres passés d'où que ce soit), reconstruit les allers-retours et poste ouverture + clôture à `/api/ingest` (clé label `Tradovate`). Aucun mot de passe, lecture seule.
+- Liaison : `/connect/tradovate` → `POST /api/tradovate/link` → clé remise à l'extension par `postMessage` (pont `bridge.js`). Présence : `POST /api/tradovate/heartbeat` → `tradovate_accounts.last_sync_at` (table v2.25, appliquée en prod ; client = colonnes d'état seulement, jamais `select('*')`).
+- `/api/ingest` : une clôture met aussi à jour `size` et `entry_price` (position renforcée après l'ouverture).
+- Reste côté fondateur : publier sur le Chrome Web Store (guide dans `docs/tradovate.md`), puis renseigner `NEXT_PUBLIC_TRADOVATE_EXTENSION_URL`. En attendant, la page propose le zip (`/downloads/caldra-tradovate.zip`, mode développeur). Voie OAuth officielle : demande partenaire à envoyer (modèle dans la doc).

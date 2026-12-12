@@ -115,8 +115,13 @@ export async function GET(req: NextRequest) {
     if (r.error) { const r2 = await service.from('ctrader_accounts').select('user_id, status'); ctrRows = (r2.data as any) ?? [] }
     else ctrRows = (r.data as any) ?? []
   }
+  // Tradovate (extension) : last_sync_at avance tant qu'un onglet Tradovate est ouvert. Un
+  // onglet fermé en cours de journée compte comme une interruption (prudent : des trades
+  // passés depuis le mobile n'arrivent qu'à la réouverture de l'onglet).
+  const tvRes = await service.from('tradovate_accounts').select('user_id, status, last_sync_at')
+  const tvRows = tvRes.error ? [] : ((tvRes.data as any) ?? [])
   const acctsByUser = new Map<string, { status?: string; last_sync_at?: string | null }[]>()
-  for (const a of [...(mt5Res.data ?? []), ...(ibkrRes.data ?? []), ...ctrRows] as any[]) {
+  for (const a of [...(mt5Res.data ?? []), ...(ibkrRes.data ?? []), ...ctrRows, ...tvRows] as any[]) {
     if (!acctsByUser.has(a.user_id)) acctsByUser.set(a.user_id, [])
     acctsByUser.get(a.user_id)!.push(a)
   }

@@ -1,0 +1,35 @@
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:#000}
+body{width:320px;padding:16px;color:#fff;font:13px/1.45 'Geist',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+header{display:flex;align-items:baseline;justify-content:space-between}
+.logo{display:flex;align-items:baseline;gap:8px}
+.logo b{font-size:12px;letter-spacing:8px;font-weight:600}
+.logo span{font-size:7px;letter-spacing:3px;color:#9984d8;font-weight:600}
+header small{color:rgba(255,255,255,.4);font-size:11px}
+.kick{margin:4px 0 14px;color:rgba(255,255,255,.58);font-size:12.5px}
+.card{padding:12px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:#050607}
+.card+.card{margin-top:8px}
+.row{display:flex;gap:10px;align-items:flex-start}
+.dot{flex-shrink:0;width:8px;height:8px;margin-top:5px;border-radius:50%;background:rgba(255,255,255,.24)}
+.dot.ok{background:#3fcb7f;box-shadow:0 0 0 3px rgba(63,203,127,.15)}
+.dot.wait{background:#f59e0b}
+.txt{display:flex;flex-direction:column;min-width:0}
+.txt b{font-weight:500}
+.txt span{color:rgba(255,255,255,.58);word-break:break-word}
+.btn{width:100%;height:34px;margin-top:10px;border:0;border-radius:9px;background:#fff;color:#000;font:inherit;font-weight:600;cursor:pointer}
+.btn:hover{opacity:.9}
+.btn.ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.13)}
+.btn.ghost:hover{border-color:rgba(255,255,255,.24);opacity:1}
+label{display:block;margin-bottom:6px;color:rgba(255,255,255,.4);font-size:12px}
+select{width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid rgba(255,255,255,.13);background:#000;color:#fff;font:inherit;outline:none}
+select:focus{border-color:#9984d8;box-shadow:0 0 0 3px rgba(153,132,216,.18)}
+.card small{display:block;margin-top:6px;color:rgba(255,255,255,.4);font-size:11.5px}
+#last-txt{margin:0;color:#e2e8f0}
+.err{margin:8px 0 0;padding:8px 10px;border-radius:9px;border:1px solid rgba(239,111,94,.35);background:rgba(239,111,94,.08);color:#ef6f5e;font-size:12px}
+footer{margin-top:12px}
+footer p{margin:0;color:rgba(255,255,255,.4);font-size:11.5px}
+.links{display:flex;gap:14px;margin-top:8px}
+.links a{color:rgba(255,255,255,.72);text-decoration:none;font-size:12px}
+.links a:hover{color:#fff}
+button:focus-visible,a:focus-visible{outline:2px solid #9984d8;outline-offset:2px}

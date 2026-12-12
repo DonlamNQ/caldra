@@ -31,7 +31,7 @@ export async function GET() {
     safe(db.from('mt5_accounts').select('mt5_login, mt5_server, status, created_at').eq('user_id', uid)),
     safe(db.from('ctrader_accounts').select('environment, ctid_trader_account_id, status, created_at').eq('user_id', uid)),
     safe(db.from('ibkr_accounts').select('status, created_at').eq('user_id', uid)),
-    safe(db.from('tradovate_accounts').select('tradovate_account_id, status, created_at').eq('user_id', uid)),
+    safe(db.from('tradovate_accounts').select('mode, environment, status, last_sync_at, account_names, extension_version, created_at').eq('user_id', uid)),
   ])
 
   // Les règles peuvent contenir un bot token Telegram (secret) → on le retire.
