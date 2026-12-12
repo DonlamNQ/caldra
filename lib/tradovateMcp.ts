@@ -220,7 +220,15 @@ export function firstObjectArray(v: any, depth = 0): any[] | null {
 
 // Après l'accord : ouvre une session MCP et relève les comptes visibles, pour vérifier
 // tout de suite que la connexion marche (le worker fait ensuite le suivi des trades).
-export async function mcpProbe(resource: string, token: string): Promise<{ accounts: string[]; tools: string[]; server: string | null; sample: string | null; error: string | null }> {
+// Texte brut d'une réponse MCP (diagnostic) : contenu texte + structuredContent.
+function rawText(result: any, max: number): string {
+  if (!result) return 'null'
+  const parts = [...(result.content || []), ...(result.contents || [])].map((p: any) => (typeof p?.text === 'string' ? p.text : JSON.stringify(p)))
+  if (result.structuredContent != null) parts.push(`structured: ${JSON.stringify(result.structuredContent)}`)
+  return `${result.isError ? '[isError] ' : ''}${parts.join('\n')}`.slice(0, max)
+}
+
+export async function mcpProbe(resource: string, token: string): Promise<{ accounts: string[]; tools: string[]; server: string | null; sample: string | null; error: string | null; extra: Record<string, string> | null }> {
   const session = { id: null as string | null }
   let id = 0
   const init = await rpc(resource, token, session, {
@@ -231,9 +239,11 @@ export async function mcpProbe(resource: string, token: string): Promise<{ accou
   const server = init?.serverInfo ? `${init.serverInfo.name || ''} ${init.serverInfo.version || ''}`.trim() : null
 
   let tools: string[] = []
+  let toolDefs: any[] = []
   try {
     const t = await rpc(resource, token, session, { jsonrpc: '2.0', id: ++id, method: 'tools/list', params: {} })
-    tools = (t?.tools || []).map((x: any) => String(x.name))
+    toolDefs = t?.tools || []
+    tools = toolDefs.map((x: any) => String(x.name))
   } catch {}
 
   let accounts: string[] = []
@@ -259,5 +269,25 @@ export async function mcpProbe(resource: string, token: string): Promise<{ accou
       if (accounts.length) error = null
     } catch (e: any) { error = error || String(e?.message || e).slice(0, 300) }
   }
-  return { accounts: [...new Set(accounts)].slice(0, 50), tools, server, sample, error }
+  // Aucun compte : on garde les réponses brutes utiles pour comprendre (comptes masqués par
+  // NinjaTrader, ou format que Caldra ne lit pas encore). Lecture seule, rien n'est modifié.
+  let extra: Record<string, string> | null = null
+  if (accounts.length === 0) {
+    extra = {}
+    const call = async (key: string, body: any, max: number) => {
+      try { extra![key] = rawText(await rpc(resource, token, session, { jsonrpc: '2.0', id: ++id, ...body }), max) }
+      catch (e: any) { extra![key] = `ERR ${String(e?.message || e).slice(0, 300)}` }
+    }
+    try {
+      const r = await rpc(resource, token, session, { jsonrpc: '2.0', id: ++id, method: 'resources/list', params: {} })
+      extra.resources = JSON.stringify((r?.resources || []).map((x: any) => x.uri)).slice(0, 800)
+    } catch (e: any) { extra.resources = `ERR ${String(e?.message || e).slice(0, 300)}` }
+    await call('my_portfolio', { method: 'tools/call', params: { name: 'my_portfolio', arguments: {} } }, 2500)
+    await call('user_profile', { method: 'tools/call', params: { name: 'user_profile', arguments: {} } }, 1500)
+    await call('fill_history', { method: 'tools/call', params: { name: 'fill_history', arguments: { startDate: 'last 30 days' } } }, 1500)
+    await call('account_list', { method: 'resources/read', params: { uri: 'tradovate://account-list' } }, 800)
+    const keep = ['my_portfolio', 'user_profile', 'fill_history', 'position_history', 'order_history', 'performance_summary', 'describe']
+    extra.schemas = JSON.stringify(toolDefs.filter((t: any) => keep.includes(t?.name)).map((t: any) => ({ n: t.name, d: String(t.description || '').slice(0, 300), s: t.inputSchema }))).slice(0, 5000)
+  }
+  return { accounts: [...new Set(accounts)].slice(0, 50), tools, server, sample, error, extra }
 }

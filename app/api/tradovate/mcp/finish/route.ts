@@ -75,15 +75,21 @@ export async function POST(req: NextRequest) {
     probe = await mcpProbe(cfg.resource, tokens.accessToken)
   } catch (e: any) {
     console.error('[tradovate/mcp/finish] probe', e?.message)
-    probe = { accounts: [], tools: [], server: null, sample: null, error: String(e?.message || e).slice(0, 300) }
+    probe = { accounts: [], tools: [], server: null, sample: null, error: String(e?.message || e).slice(0, 300), extra: null }
   }
-  const diag = { at: new Date().toISOString(), server: probe.server, tools: probe.tools, accounts_sample: probe.sample, probe_error: probe.error }
+  const diag = { at: new Date().toISOString(), server: probe.server, tools: probe.tools, accounts_sample: probe.sample, probe_error: probe.error, extra: probe.extra }
 
   if (probe.accounts.length === 0) {
-    // La ligne reste « pending » (invisible sur la carte) : rien n'a jamais marché, le
-    // trader voit l'erreur ici. diag garde la réponse de NinjaTrader pour comprendre.
+    // La ligne reste « pending » (invisible sur la carte, ignorée par le worker) : le trader
+    // voit l'erreur ici. diag garde les réponses brutes de NinjaTrader et les jetons sont
+    // gardés chiffrés pour pouvoir réinterroger NinjaTrader sans lui redemander l'accord.
     await db.from('tradovate_mcp_connections').update({
       last_error: probe.error ? `Lecture des comptes impossible : ${probe.error}`.slice(0, 300) : 'Aucun compte accessible avec cette autorisation.',
+      client_id: pend.c,
+      access_token_enc: encryptSecret(tokens.accessToken),
+      refresh_token_enc: tokens.refreshToken ? encryptSecret(tokens.refreshToken) : null,
+      token_expires_at: tokens.expiresAt,
+      refresh_expires_at: tokens.refreshExpiresAt,
       diag, updated_at: new Date().toISOString(),
     }).eq('id', row.id).neq('status', 'connected')
     return fail(env === 'demo'
