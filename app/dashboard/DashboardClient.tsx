@@ -2690,8 +2690,8 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
       if (res.ok && data.debrief) {
         setStore(s => ({ ...s, [v]: { text: data.debrief } }))
         if (v === 'day') { try { localStorage.setItem(dayCacheKey, data.debrief) } catch {} }
-      } else setStore(s => ({ ...s, [v]: { error: data.error ?? 'Indisponible pour le moment.' } }))
-    } catch { setStore(s => ({ ...s, [v]: { error: 'Erreur réseau — réessaie.' } })) }
+      } else setStore(s => ({ ...s, [v]: { error: data.error ?? 'Débrief indisponible pour le moment. Réessaie un peu plus tard.' } }))
+    } catch { setStore(s => ({ ...s, [v]: { error: 'Connexion impossible pour le moment. Vérifie ta connexion internet et réessaie.' } })) }
   }
 
   // Débrief du jour pré-généré à la clôture (cache localStorage) + pastille d'attention.
@@ -2774,7 +2774,7 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
                   : view === '30'
                   ? "Le débrief mensuel sera disponible à l'avant-dernier jour du mois."
                   : ended
-                  ? "Aucun trade sur cette séance — pas de débrief aujourd'hui."
+                  ? "Aucun trade sur cette séance, donc pas de débrief aujourd'hui."
                   : "Le débrief du jour s'affichera à la clôture de ta séance."}
               </div>
             )}
@@ -4031,16 +4031,16 @@ const NAV_GROUPS: { label: string; items: { id: TabId; label: string }[] }[] = [
 // Bascule sur l'onglet de l'étape ET met en surbrillance l'élément ciblé (data-tour) :
 // la carte se déplace près de lui. S'affiche 1× (localStorage), rejouable depuis Aide.
 const GUIDE_STEPS: { tab?: TabId; target?: string; highlight?: boolean; icon: string; title: string; body: string }[] = [
-  { tab: 'session', icon: '👋', title: 'Bienvenue sur Caldra', body: "Caldra surveille ton comportement de trading en temps réel et te prévient sur tes dérapages comme le revenge sizing, l'overtrading ou le drawdown. Voici un tour rapide." },
-  { tab: 'session', target: 'score', highlight: true, icon: '🎯', title: 'Le score de session', body: "C'est le phare de Caldra. Ta discipline notée sur 100 : tu pars de 100 et chaque alerte retire des points selon sa gravité. Il ne mesure PAS ton P&L, mais ton comportement." },
-  { tab: 'session', target: 'sessionline', highlight: true, icon: '📈', title: 'La ligne de session', body: "Ta séance en direct dans le temps. D'un coup d'œil tu vois si tu tiens ton cadre ou si ça commence à déraper." },
-  { tab: 'session', target: 'alerts', highlight: true, icon: '🚨', title: 'Les alertes', body: "Dès qu'un comportement à risque se déclenche, l'alerte apparaît ici en temps réel, avec la conséquence à la clé pour t'aider à corriger." },
-  { tab: 'calendrier', target: 'calendar', icon: '🗓️', title: 'Calendrier', body: "Tes journées de trading en un coup d'œil. Le score et le résultat de chaque jour t'aident à repérer tes bonnes et mauvaises séries." },
-  { tab: 'analytics', target: 'equity', icon: '📊', title: 'Analytique', body: "Tes vraies métriques : courbe d'évolution du capital, profit factor, performance par symbole, et tes patterns comportementaux récurrents." },
-  { tab: 'rapports', target: 'reports', icon: '📄', title: 'Rapports', body: "Tes rapports hebdomadaire et mensuel en PDF : synthèse, métriques, comparaison avec la période précédente et recommandations." },
-  { tab: 'regles', target: 'rules', icon: '⚙️', title: 'Règles', body: "Configure tes garde-fous (drawdown, horaires, taille de position) et active le mode prop firm si tu fais un challenge type FTMO ou FundedNext." },
-  { tab: 'integrations', target: 'integrations', icon: '🔌', title: 'Intégrations', body: "Connecte ta plateforme (cTrader, MetaTrader 5, Interactive Brokers) en quelques clics, sans bot. Le dashboard se met à jour en temps réel dès qu'un trade arrive." },
-  { tab: 'session', icon: '🚀', title: 'À toi de jouer', body: "Connecte ta plateforme dans Intégrations et Caldra analysera chaque trade. Bon trading, et garde la discipline." },
+  { tab: 'session', icon: 'debrief', title: 'Bienvenue sur Caldra', body: "Caldra surveille ton comportement de trading en temps réel et te prévient sur tes dérapages comme le revenge sizing, l'overtrading ou le drawdown. Voici un tour rapide." },
+  { tab: 'session', target: 'score', highlight: true, icon: 'check', title: 'Le score de session', body: "C'est le phare de Caldra. Ta discipline notée sur 100 : tu pars de 100 et chaque alerte retire des points selon sa gravité. Il ne mesure PAS ton P&L, mais ton comportement." },
+  { tab: 'session', target: 'sessionline', highlight: true, icon: 'session', title: 'La ligne de session', body: "Ta séance en direct dans le temps. D'un coup d'œil tu vois si tu tiens ton cadre ou si ça commence à déraper." },
+  { tab: 'session', target: 'alerts', highlight: true, icon: 'bell', title: 'Les alertes', body: "Dès qu'un comportement à risque se déclenche, l'alerte apparaît ici en temps réel, avec la conséquence à la clé pour t'aider à corriger." },
+  { tab: 'calendrier', target: 'calendar', icon: 'calendrier', title: 'Calendrier', body: "Tes journées de trading en un coup d'œil. Le score et le résultat de chaque jour t'aident à repérer tes bonnes et mauvaises séries." },
+  { tab: 'analytics', target: 'equity', icon: 'analytics', title: 'Analytique', body: "Tes vraies métriques : courbe d'évolution du capital, profit factor, performance par symbole, et tes patterns comportementaux récurrents." },
+  { tab: 'rapports', target: 'reports', icon: 'rapports', title: 'Rapports', body: "Tes rapports hebdomadaire et mensuel en PDF : synthèse, métriques, comparaison avec la période précédente et recommandations." },
+  { tab: 'regles', target: 'rules', icon: 'regles', title: 'Règles', body: "Configure tes garde-fous (drawdown, horaires, taille de position) et active le mode prop firm si tu fais un challenge type FTMO ou FundedNext." },
+  { tab: 'integrations', target: 'integrations', icon: 'integrations', title: 'Intégrations', body: "Connecte ta plateforme (cTrader, MetaTrader 5, Interactive Brokers) en quelques clics, sans bot. Le dashboard se met à jour en temps réel dès qu'un trade arrive." },
+  { tab: 'session', icon: 'flag', title: 'À toi de jouer', body: "Connecte ta plateforme dans Intégrations et Caldra analysera chaque trade. Bon trading, et garde la discipline." },
 ]
 
 function FirstConnectionGuide({ setActiveTab, onClose }: { setActiveTab: (t: TabId) => void; onClose: () => void }) {
@@ -4113,12 +4113,12 @@ function FirstConnectionGuide({ setActiveTab, onClose }: { setActiveTab: (t: Tab
       {cardReady && <div style={{ ...card, background: C.sf, border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden', boxShadow: C.shPop, fontFamily: SANS, zIndex: 100001, animation: 'fadeUp .18s ease' }}>
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(153,132,216,.9) 40%, transparent)' }} />
         <div style={{ padding: '20px 22px 16px' }}>
-          <div style={{ fontSize: 24, marginBottom: 9 }}>{cur.icon}</div>
+          <span style={{ width: 36, height: 36, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.red, background: C.rd, border: `1px solid ${C.rb}`, marginBottom: 12 }}><Ico name={cur.icon} size={17} /></span>
           <div style={{ fontSize: 15.5, fontWeight: 600, color: C.tx, marginBottom: 7 }}>{cur.title}</div>
           <div style={{ fontSize: 12.5, color: C.td, lineHeight: 1.6 }}>{cur.body}</div>
           <div style={{ display: 'flex', gap: 5, marginTop: 16 }}>
             {GUIDE_STEPS.map((_, i) => (
-              <div key={i} style={{ width: i === step ? 16 : 6, height: 6, borderRadius: 3, background: i === step ? '#9984d8' : C.b3, transition: 'all .2s' }} />
+              <div key={i} style={{ width: i === step ? 16 : 6, height: 6, borderRadius: 3, background: i === step ? C.red : C.b3, transition: 'all .2s' }} />
             ))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 }}>

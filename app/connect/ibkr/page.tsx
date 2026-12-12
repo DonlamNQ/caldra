@@ -28,10 +28,10 @@ export default function ConnectIbkr() {
         body: JSON.stringify({ token: t, queryId: q }),
       })
       const j = await r.json().catch(() => ({}))
-      if (!r.ok) { setErr(j.error || 'Échec de la connexion.'); setSaving(false); return }
+      if (!r.ok) { setErr(j.error || "La connexion n'a pas abouti. Vérifie les informations saisies et réessaie."); setSaving(false); return }
       router.push('/dashboard?ibkr=connected')
     } catch {
-      setErr('Erreur réseau, réessaie.')
+      setErr('Connexion internet indisponible. Vérifie ton réseau et réessaie.')
       setSaving(false)
     }
   }

@@ -74,7 +74,7 @@ function normalizePlan(raw: unknown): 'pro' | 'max' | null {
 export async function POST(req: NextRequest) {
   const stripe = stripeClient()
   const { data: { user } } = await getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const { plan: rawPlan } = await req.json()
   const plan = normalizePlan(rawPlan)

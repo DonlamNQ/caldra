@@ -23,7 +23,7 @@ function checkLimit(userId: string): boolean {
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   if (!checkLimit(user.id)) {
     return NextResponse.json({ error: 'Plusieurs messages viennent de partir. Réessaie dans quelques minutes.' }, { status: 429 })

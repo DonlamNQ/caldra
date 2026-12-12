@@ -1,98 +1,99 @@
-// Conséquences pédagogiques par type d'alerte — 3 variantes chacune, pour avoir du
-// stock et tourner sans lasser. Ton : direct, imagé, jamais de prédiction de marché,
-// jamais culpabilisant. Servent désormais de matière aux « messages du jour »
-// (lib/coachNotes.ts), pas dans le feed (qui affiche le détail technique).
+// Conséquences pédagogiques par type d'alerte, 3 variantes chacune pour tourner sans
+// lasser. Ton : factuel et sobre (aucune métaphore dramatisante, pas de tirets), jamais
+// de prédiction de marché, jamais culpabilisant. Servent de matière aux « messages du
+// jour » (lib/coachNotes.ts), pas dans le feed (qui affiche le détail technique).
+// Réécrites le 2026-12-13 dans ce ton.
 
 export const ALERT_CONSEQUENCES: Record<string, string[]> = {
   outside_session: [
-    "Les trades hors de tes heures planifiées sont souvent dictés par l'ennui — et l'ennui ne paie jamais.",
-    "Trader hors de ta fenêtre, c'est trader sans préparation : le marché punit l'improvisation.",
-    "Tes meilleures heures, tu les as choisies à froid. Le reste, c'est du hasard déguisé.",
+    "Hors de tes heures prévues, tu trades sans la préparation que tu fais pour ta fenêtre habituelle.",
+    "Tes horaires ont été choisis à froid, pour les moments où tu suis vraiment le marché. En dehors, tu as moins de repères.",
+    "Un trade pris hors de ta fenêtre répond souvent à une envie d'agir plutôt qu'à un signal de ton plan.",
   ],
   revenge_sizing: [
-    "Doubler la mise pour se refaire est la première cause de compte explosé. Le marché ne te doit rien.",
-    "La vengeance n'est pas une stratégie : grossir après une perte transforme une erreur en désastre.",
-    "Vouloir récupérer vite ce qu'on vient de perdre, c'est exactement comme ça qu'on perd le reste.",
+    "Augmenter la taille juste après une perte, c'est risquer plus au moment où ton jugement est le moins fiable.",
+    "Grossir pour se refaire transforme une perte normale en journée difficile à rattraper.",
+    "Vouloir récupérer vite une perte pousse à prendre plus de risque que prévu. Ta taille habituelle reste la référence.",
   ],
   immediate_reentry: [
-    "Reprendre une position dans la seconde, c'est l'émotion qui trade à ta place.",
-    "Le marché sera encore là dans 5 minutes. Ton sang-froid, peut-être pas si tu te précipites.",
-    "Une re-entrée impulsive, c'est rarement une analyse — c'est un réflexe de joueur.",
+    "Reprendre position quelques secondes après une sortie laisse peu de place à une nouvelle analyse.",
+    "Le marché sera encore là dans cinq minutes. Une courte pause te permet de vérifier que le trade suit ton plan.",
+    "Une re-entrée immédiate répond plus souvent à la sortie précédente qu'à un nouveau signal.",
   ],
   overtrading: [
-    "Multiplier les trades dilue ton edge et engraisse ton courtier, pas ton compte.",
-    "Trop trader, c'est confondre activité et productivité. Les meilleurs savent attendre.",
-    "Chaque trade en trop est une décision de moins bonne qualité. La quantité tue la qualité.",
+    "Chaque trade au-delà de ton maximum est pris avec moins d'attention que les premiers.",
+    "Multiplier les trades augmente les frais et l'exposition sans améliorer la qualité des entrées.",
+    "Ton maximum de trades par session est un garde-fou : au-delà, la fatigue pèse sur tes décisions.",
   ],
   averaging_down: [
-    "Renforcer une position perdante transforme une petite perte en trou qui efface ta semaine.",
+    "Renforcer une position perdante fait grossir une petite perte au lieu de la limiter.",
     "Moyenner à la baisse, c'est ajouter de l'argent à une idée qui a déjà tort.",
     "Ajouter à une position perdante augmente ton exposition au moment où la thèse est déjà en défaut.",
   ],
   euphoria_sizing: [
-    "Gonfler la taille après un gain, c'est l'excès de confiance qui prépare la prochaine grosse perte.",
-    "L'euphorie voit des certitudes là où il n'y a que de la chance.",
+    "Augmenter la taille après un gain repose sur la confiance du moment, pas sur un signal plus solide.",
+    "Après un gain, la confiance monte plus vite que la qualité des signaux. Garde la taille de ton plan.",
     "Un gain ne rend pas le suivant plus sûr. Même taille, tête froide.",
   ],
   accelerating_frequency: [
-    "Quand le rythme s'emballe en perdant, ce n'est plus du trading, c'est du tilt.",
-    "Trader de plus en plus vite, c'est le signe que la raison a quitté la pièce.",
-    "L'accélération en territoire perdant précède presque toujours la grosse bêtise.",
+    "Quand le rythme s'accélère sur une session perdante, les décisions vont plus vite que l'analyse.",
+    "Des entrées de plus en plus rapprochées après des pertes sont un signe classique de tilt.",
+    "Ralentir quand la session est négative te laisse le temps de vérifier chaque entrée.",
   ],
   end_of_day_desperation: [
-    "Vouloir rattraper avant la clôture pousse à des risques qu'on refuserait le matin.",
-    "Le trade de la dernière minute est rarement le meilleur — c'est celui du désespoir.",
-    "Finir en beauté ne se décide pas dans la panique des dernières minutes.",
+    "Vouloir rattraper la journée avant la clôture pousse à des risques que tu refuserais le matin.",
+    "Les dernières minutes laissent peu de temps pour gérer un trade. Une journée négative peut aussi s'arrêter là.",
+    "Finir en positif ne se décide pas dans les dernières minutes. Demain est une nouvelle session.",
   ],
   news_trading: [
-    "Trader une news à fort impact, c'est jouer à pile ou face avec un spread élargi.",
-    "Sur une annonce, le hasard décide — pas ton analyse. Laisse passer l'orage.",
-    "La volatilité des news ne récompense pas le courage, elle punit l'imprudence.",
+    "Autour d'une annonce à fort impact, le spread s'élargit et le prix peut passer ton stop d'un coup.",
+    "Pendant une annonce, le mouvement dépend du chiffre publié plus que de ton analyse. Attendre quelques minutes ne coûte rien.",
+    "La volatilité des annonces augmente le risque d'exécution sans rien changer à la qualité de ton setup.",
   ],
   consecutive_losses: [
-    "Une série de pertes use le mental. Continuer sans pause, c'est trader en mode dégradé.",
-    "Après plusieurs pertes, ton jugement est altéré — c'est le moment de t'arrêter, pas d'insister.",
+    "Une série de pertes pèse sur la concentration. Une pause permet de repartir avec un regard neuf.",
+    "Après plusieurs pertes d'affilée, une pause vaut mieux qu'un trade de plus pour tenter de se refaire.",
     "Les pertes en chaîne sont un signal d'arrêt, pas un défi à relever.",
   ],
   drawdown_alert: [
-    "Ta limite de perte journalière transforme une mauvaise journée en simple mauvaise journée.",
-    "Au-delà de ton drawdown max, une journée moyenne devient une catastrophe. Protège ton capital.",
-    "Le drawdown maîtrisé, c'est ce qui te permet d'être encore là demain.",
+    "Ta limite de perte du jour fait d'une mauvaise journée une simple mauvaise journée.",
+    "Ta limite de perte du jour protège ton capital pour les sessions suivantes.",
+    "Un drawdown maîtrisé, c'est ce qui te permet d'être encore là demain.",
   ],
   stop_not_respected: [
-    "Laisser courir une perte au-delà du stop, c'est une seule fois qui efface des dizaines de bons trades.",
-    "Un stop ignoré, c'est un contrat rompu avec toi-même. La discipline commence là.",
-    "Le stop n'est pas une suggestion : c'est la frontière entre une perte et une blessure.",
+    "Laisser courir une perte au-delà du stop prévu peut effacer en un trade les gains de plusieurs autres.",
+    "Ton stop a été fixé avant l'entrée, à froid. Le déplacer pendant le trade remplace cette décision par une réaction.",
+    "Respecter ton stop garde ta perte au niveau que tu avais accepté en entrant.",
   ],
   risk_exceeded: [
-    "Une position trop grosse, c'est un seul trade qui peut abîmer tout ton mois.",
-    "Le sizing décide de ta survie bien avant de décider de ton profit.",
-    "Risquer trop sur un trade, c'est donner au hasard le pouvoir de te ruiner.",
+    "Une position trop grosse peut peser à elle seule sur tout ton mois.",
+    "La taille de position décide de ce que coûte une erreur, bien avant de parler de profit.",
+    "Risquer plus que ta limite par trade donne trop de poids à un seul résultat.",
   ],
   overleverage: [
-    "Le levier amplifie tout — surtout tes erreurs. Un petit mouvement suffit à liquider.",
+    "Le levier amplifie les gains comme les pertes. Un petit mouvement contraire suffit à entamer ton capital.",
     "Plus le levier est élevé, plus une faible variation de prix suffit à entamer ton capital.",
     "Un levier élevé réduit la marge d'erreur : la liquidation arrive plus tôt qu'on ne l'anticipe.",
   ],
   no_stop: [
-    "Un trade sans stop, c'est un risque illimité : il suffit d'un gap pour tout emporter.",
+    "Sans stop, ta perte n'a pas de limite définie tant que tu n'interviens pas.",
     "Sans stop, ta perte n'a pas de limite définie : un gap peut l'élargir bien au-delà de ce que tu avais prévu.",
-    "Le stop, c'est la première ligne que tu écris avant d'entrer — jamais après.",
+    "Le stop se place avant d'entrer, quand ton analyse est encore froide.",
   ],
   cut_winners_hold_losers: [
-    "Couper tes gains vite et garder tes pertes, c'est inverser ton ratio risque/récompense — perdant à terme.",
-    "Laisse courir tes gagnants, coupe tes perdants. Faire l'inverse, c'est saboter ton edge.",
-    "Encaisser trop tôt et espérer trop longtemps : le duo qui ruine les bons systèmes.",
+    "Couper tes gains vite et garder tes pertes inverse ton ratio risque/rendement : tu peux perdre même avec un bon taux de réussite.",
+    "Tes gagnants durent moins longtemps que tes perdants. Laisser courir les premiers et couper les seconds rééquilibre ce ratio.",
+    "Encaisser trop tôt et attendre trop longtemps sur une perte réduit l'avantage de ta stratégie.",
   ],
   drawdown_override: [
-    "Continuer après avoir dépassé ta limite, c'est le scénario classique du compte explosé en une session.",
-    "La règle que tu ignores aujourd'hui est celle qui te coûtera le plus cher.",
-    "Dépasser son drawdown max et continuer, c'est choisir l'émotion contre la survie.",
+    "Continuer après avoir franchi ta limite expose ton capital au-delà de ce que tu avais accepté pour la journée.",
+    "Ta limite du jour a été fixée à froid. La dépasser, c'est décider du risque sous le coup de la session.",
+    "S'arrêter à la limite garde intacte la marge des jours suivants.",
   ],
   unfamiliar_symbol: [
-    "Trader un actif que tu ne suis pas, c'est sortir de ta zone de compétence sans tes repères.",
-    "Chaque instrument a son rythme. En découvrir un en risquant de l'argent, c'est payer pour apprendre.",
-    "L'opportunité sur un actif inconnu est souvent un mirage : tu n'as pas l'avantage que tu crois.",
+    "Trader un actif que tu ne suis pas, c'est sortir de ta zone de compétence, sans tes repères habituels.",
+    "Chaque instrument a son rythme et sa volatilité. L'observer avant d'y risquer de l'argent te coûte moins cher.",
+    "Sur un actif inconnu, tu n'as pas l'historique qui fonde tes décisions habituelles.",
   ],
   consistency_rule: [
     "Une seule grosse journée qui domine ton total, et beaucoup de firmes refusent de te financer ou de te payer.",
@@ -100,7 +101,7 @@ export const ALERT_CONSEQUENCES: Record<string, string[]> = {
     "Ton meilleur jour ne doit pas écraser les autres : étaler tes gains protège ton payout.",
   ],
   near_target_oversizing: [
-    "Augmenter ta taille tout près de l'objectif, c'est la façon la plus classique de griller un challenge déjà gagné.",
+    "Augmenter ta taille tout près de l'objectif remet en jeu un challenge presque validé.",
     "À quelques pas du but, le sur-engagement transforme une réussite en échec évitable.",
     "Si près de valider, garde ta taille habituelle : tu n'as plus besoin de forcer, juste de finir propre.",
   ],

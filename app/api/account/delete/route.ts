@@ -5,7 +5,7 @@ import { createClient as adminClient } from '@supabase/supabase-js'
 export async function DELETE() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const admin = adminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

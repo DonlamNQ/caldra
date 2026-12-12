@@ -36,7 +36,7 @@ export async function POST(_req: NextRequest) {
   )
 
   const { data: { user } } = await supabaseAuth.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const service = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -54,7 +54,7 @@ export async function POST(_req: NextRequest) {
     return NextResponse.json({ error: 'Le débrief de session est réservé au plan Max.' }, { status: 403 })
   }
   if (!process.env.ANTHROPIC_API_KEY) {
-    return NextResponse.json({ error: 'Débrief indisponible.' }, { status: 503 })
+    return NextResponse.json({ error: 'Les débriefs IA sont indisponibles pour le moment. Réessaie un peu plus tard.' }, { status: 503 })
   }
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
@@ -136,7 +136,7 @@ export async function POST(_req: NextRequest) {
 Règles :
 - N'invente AUCUN chiffre. Utilise UNIQUEMENT les faits fournis, ne recalcule rien.
 - Ton calme et constructif, JAMAIS accusateur ni culpabilisant. Tournures neutres.
-- Aucune métaphore dramatisante, aucun emoji.
+- Aucune métaphore dramatisante, aucun emoji, aucun tiret cadratin (—) : virgules, deux-points ou phrases courtes.
 - Identifie le ou les 1-2 SCHÉMAS RÉCURRENTS les plus marquants (ceux qui reviennent sur plusieurs jours) et leur effet probable.
 - En français, tutoiement, 4 à 6 phrases pour l'analyse.
 - Termine OBLIGATOIREMENT par un plan d'action de 1 à 2 points concrets et réalistes pour la période suivante, chacun sur sa ligne préfixée par "• ".
@@ -144,10 +144,10 @@ Règles :
 
     try {
       const debrief = await haiku(systemP, `Faits de la période :\n${facts}`, 500)
-      if (!debrief) return NextResponse.json({ error: 'Analyse vide.' }, { status: 502 })
+      if (!debrief) return NextResponse.json({ error: "L'analyse n'a pas pu être rédigée. Réessaie dans un instant." }, { status: 502 })
       return NextResponse.json({ debrief, period, avgScore, totalPnl })
     } catch {
-      return NextResponse.json({ error: "Erreur lors de l'analyse." }, { status: 502 })
+      return NextResponse.json({ error: "L'analyse n'a pas pu être rédigée. Réessaie dans un instant." }, { status: 502 })
     }
   }
 
@@ -218,19 +218,19 @@ Règles :
   const system = `Tu es le mentor de Caldra : posé et bienveillant, tu aides le trader à prendre du recul sur sa session. On te fournit les FAITS EXACTS d'une session.
 Règles :
 - N'invente AUCUN chiffre. Utilise UNIQUEMENT les faits fournis, ne recalcule rien.
-- Ton calme, bienveillant et constructif — JAMAIS accusateur, moralisateur ou culpabilisant. Tu observes et tu accompagnes, tu ne juges pas. Évite « tu as échoué », « tu n'as pas respecté », « mauvais ». Préfère des tournures neutres : « la session a vu… », « il y a eu… ».
+- Ton calme, bienveillant et constructif, JAMAIS accusateur, moralisateur ou culpabilisant. Tu observes et tu accompagnes, tu ne juges pas. Évite « tu as échoué », « tu n'as pas respecté », « mauvais ». Préfère des tournures neutres : « la session a vu… », « il y a eu… ».
 - Commence par un constat factuel ou un point d'appui positif quand c'est possible.
 - Présente les schémas à risque comme des observations utiles pour progresser, pas comme des reproches.
-- Aucune métaphore dramatisante (crash, mur, guerre…), aucun emoji.
+- Aucune métaphore dramatisante (crash, mur, guerre…), aucun emoji, aucun tiret cadratin (—) : virgules, deux-points ou phrases courtes.
 - 3 à 4 phrases maximum, en français, au tutoiement.
 - Termine par UNE piste concrète et encourageante pour la prochaine session.
 - Tu peux mettre en gras (**…**) 1 ou 2 termes clés au maximum.`
 
   try {
     const debrief = await haiku(system, `Faits de la session du jour :\n${factsList}`, 350)
-    if (!debrief) return NextResponse.json({ error: 'Débrief vide.' }, { status: 502 })
+    if (!debrief) return NextResponse.json({ error: "Le débrief n'a pas pu être rédigé. Réessaie dans un instant." }, { status: 502 })
     return NextResponse.json({ debrief, score, totalPnl })
   } catch {
-    return NextResponse.json({ error: 'Erreur lors de la génération du débrief.' }, { status: 502 })
+    return NextResponse.json({ error: "Le débrief n'a pas pu être rédigé. Réessaie dans un instant." }, { status: 502 })
   }
 }

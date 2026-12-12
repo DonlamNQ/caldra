@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
   )
 
   const { data: { user } } = await supabaseAuth.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   // Période : 'week' (hebdo, plan Max) ou 'month' (mensuel, tous plans payants).
   const { searchParams } = new URL(req.url)

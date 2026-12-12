@@ -507,7 +507,7 @@ function entryBehaviorAlerts(trade: Trade, rules: Record<string, any>, sessionTr
         alerts.push({
           type: 'daily_target_reached',
           level: 2,
-          message: 'Objectif de gain du jour atteint — et tu continues',
+          message: 'Objectif de gain du jour atteint, et tu continues à trader',
           detail: { target, session_pnl: Math.round(priorPnl) },
         })
       }
@@ -528,7 +528,7 @@ async function maybeNewsAlert(trade: Trade, windowMin = 10, strict = false): Pro
     type: 'news_trading',
     level: strict ? 3 : 2,
     message: strict
-      ? `Trading sur news ${news.currency} à fort impact — interdit/risqué en challenge`
+      ? `Trade pendant une annonce ${news.currency} à fort impact, souvent interdit en challenge`
       : `Trade à ${news.minutes} min d'une news ${news.currency} à fort impact`,
     detail: { title: news.title, currency: news.currency, minutes_from_event: news.minutes, prop_firm: strict || undefined },
   }
@@ -685,7 +685,7 @@ export async function analyzeClosedTrade(trade: Trade, includeEntryChecks = fals
     alerts.push({
       type: 'drawdown_alert',
       level,
-      message: level === 3 ? 'STOP — limite de perte journalière atteinte' : 'Tu approches ta limite de perte du jour',
+      message: level === 3 ? 'Limite de perte du jour atteinte' : 'Tu approches ta limite de perte du jour',
       detail: {
         current_pnl: totalPnl,
         drawdown_pct: drawdownPct.toFixed(2),

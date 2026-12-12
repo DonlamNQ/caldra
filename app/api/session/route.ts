@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
 
   const { data: { user } } = await supabaseAuth.auth.getUser()
   if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
   }
 
   const today = new Date().toISOString().split('T')[0]

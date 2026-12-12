@@ -27,7 +27,7 @@ const service = () => createClient(
 // GET — clé courante (masquée)
 export async function GET() {
   const { data: { user } } = await getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const { data } = await service()
     .from('api_keys')
@@ -42,7 +42,7 @@ export async function GET() {
 // POST — génère une nouvelle clé (retourne la clé en clair UNE SEULE FOIS)
 export async function POST() {
   const { data: { user } } = await getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const rawKey = `cal_${randomBytes(24).toString('hex')}`
   const keyHash = createHash('sha256').update(rawKey).digest('hex')
@@ -64,7 +64,7 @@ export async function POST() {
 // DELETE — révoque la clé
 export async function DELETE() {
   const { data: { user } } = await getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   await service().from('api_keys').delete().eq('user_id', user.id).eq('label', 'main')
   return NextResponse.json({ success: true })

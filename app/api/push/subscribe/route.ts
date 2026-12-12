@@ -7,7 +7,7 @@ import { createClient } from '@supabase/supabase-js'
 export async function POST(req: NextRequest) {
   const authClient = await createServerClient()
   const { data: { user } } = await authClient.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const { endpoint, p256dh, auth } = await req.json()
   if (!endpoint || !p256dh || !auth) {
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const authClient = await createServerClient()
   const { data: { user } } = await authClient.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const { endpoint } = await req.json()
   if (endpoint) {

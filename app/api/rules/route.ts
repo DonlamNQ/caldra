@@ -43,7 +43,7 @@ function service() {
 
 export async function GET(_req: NextRequest) {
   const user = await getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const { data } = await service()
     .from('trading_rules')
@@ -56,7 +56,7 @@ export async function GET(_req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   const user = await getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const body = await req.json()
 

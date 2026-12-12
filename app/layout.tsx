@@ -4,7 +4,7 @@ import { GeistMono } from 'geist/font/mono'
 
 export const metadata: Metadata = {
   title: "Caldra — Tu ne vois pas quand tu dérailles. Lui si.",
-  description: "Caldra détecte tes comportements dangereux en temps réel — avant que le tilt, le revenge trading ou une décision émotionnelle ne détruise ta session.",
+  description: "Caldra détecte tes comportements à risque en temps réel, avant que le tilt, le revenge trading ou une décision émotionnelle ne coûtent ta session.",
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -22,14 +22,14 @@ export const metadata: Metadata = {
     type: 'website',
     url: 'https://getcaldra.com',
     title: 'Caldra — Monitoring comportemental pour traders',
-    description: 'Caldra détecte en temps réel le revenge trading, l\'overtrading, les re-entrées impulsives et le tilt — avant que ça coûte.',
+    description: 'Caldra détecte en temps réel le revenge trading, l\'overtrading, les re-entrées impulsives et le tilt, avant que ça coûte.',
     siteName: 'Caldra',
     images: [{ url: 'https://getcaldra.com/og.png', width: 1200, height: 630, alt: 'Caldra — Session Monitor' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Caldra — Monitoring comportemental pour traders',
-    description: 'Caldra détecte en temps réel le revenge trading, le tilt, l\'overtrading — avant que ça coûte.',
+    description: 'Caldra détecte en temps réel le revenge trading, le tilt et l\'overtrading, avant que ça coûte.',
     images: ['https://getcaldra.com/og.png'],
   },
   keywords: ['trading', 'discipline trading', 'revenge trading', 'tilt trading', 'monitoring trader', 'caldra', 'session trading'],

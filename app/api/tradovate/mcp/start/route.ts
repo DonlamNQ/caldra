@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
 
   const supabase = await createSessionClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
   const body = await req.json().catch(() => ({}))
   const env = body?.env

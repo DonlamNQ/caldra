@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
 
   const supabase = await createSessionClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return fail('Unauthorized', 401)
+  if (!user) return fail('Ta session a expiré. Reconnecte-toi à Caldra.', 401)
 
   const body = await req.json().catch(() => ({}))
   const pasted = parsePastedRedirect(String(body?.url || ''))
