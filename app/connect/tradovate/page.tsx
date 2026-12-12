@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { ConnectShell, Trust, P, Ico, C } from '../ConnectShell'
+import { ConnectShell, P, Ico, C } from '../ConnectShell'
 
 // ── Connexion directe Tradovate / NinjaTrader (serveur MCP officiel de NinjaTrader) ──
-// 1) type de compte (démo, prop firms et évaluations compris, ou réel), 2) autorisation sur la page NinjaTrader,
+// 1) type de compte (réel, ou démo : prop firms et évaluations compris), 2) autorisation sur la page NinjaTrader,
 // 3) le trader colle l'adresse de la page d'arrivée (127.0.0.1…?code=…) : NinjaTrader
 // n'accepte le retour automatique que vers une application installée, pas vers un site.
 // Ensuite le worker lit les exécutions côté serveur. L'extension Chrome n'est plus proposée
@@ -19,7 +19,7 @@ const ENV_LABEL: Record<Env, string> = { demo: 'Compte démo', live: 'Compte ré
 export default function ConnectTradovate() {
   const supabase = useRef(createClient()).current
   const uid = useRef<string | null>(null)
-  const [env, setEnv] = useState<Env>('demo')
+  const [env, setEnv] = useState<Env>('live')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [opening, setOpening] = useState(false)
   const [authUrl, setAuthUrl] = useState<string | null>(null)
@@ -131,7 +131,7 @@ export default function ConnectTradovate() {
       logo="TRD"
       kicker="Tradovate · NinjaTrader · futures"
       title="Connecte Tradovate"
-      sub={<>Connexion directe par le service officiel de NinjaTrader : Caldra lit tes exécutions depuis ses serveurs, <b>ordinateur éteint compris</b>. Tu autorises Caldra sur la page NinjaTrader, sans lui donner ton mot de passe. Environ une minute.</>}
+      sub="Tu autorises Caldra sur la page officielle de NinjaTrader, en lecture seule. Environ une minute."
     >
       <style dangerouslySetInnerHTML={{ __html: css }} />
 
@@ -161,7 +161,7 @@ export default function ConnectTradovate() {
           <StepHead n={3} title="Tradovate est connecté" state="ok" label="Connecté" />
           <p className="tv-p">
             {done.accounts.length} compte{done.accounts.length > 1 ? 's' : ''} : <b>{done.accounts.slice(0, 5).join(', ')}{done.accounts.length > 5 ? '…' : ''}</b>.
-            Caldra lit tes exécutions toutes les 15 secondes et analyse chaque trade à l'ouverture et à la clôture. Les trades d'avant la connexion ne sont pas importés.
+            Les trades d'avant la connexion ne sont pas importés.
           </p>
           <a className="cn-btn tv-a" href="/dashboard?tradovate=connected">Aller au tableau de bord</a>
           <p className="tv-small">Un autre type de compte à relier ? <button type="button" className="tv-link" onClick={() => setDone(null)}>Ajouter un compte</button></p>
@@ -172,8 +172,8 @@ export default function ConnectTradovate() {
           <section className="cn-card">
             <StepHead n={1} title="Choisis le type de compte" state="ok" label={ENV_LABEL[env]} />
             <div className="tv-opts" role="radiogroup" aria-label="Type de compte">
-              <EnvOpt on={env === 'demo'} onClick={() => setEnv('demo')} title={ENV_LABEL.demo} />
               <EnvOpt on={env === 'live'} onClick={() => setEnv('live')} title={ENV_LABEL.live} />
+              <EnvOpt on={env === 'demo'} onClick={() => setEnv('demo')} title={ENV_LABEL.demo} />
             </div>
           </section>
 
@@ -181,10 +181,9 @@ export default function ConnectTradovate() {
           <section className="cn-card">
             <StepHead n={2} title="Autorise Caldra sur NinjaTrader" state={authUrl ? 'ok' : 'todo'} label={authUrl ? 'Page ouverte' : 'À faire'} />
             <ol className="cn-steps">
-              <li><span>Connecte-toi avec tes identifiants Tradovate{env === 'demo' ? <> (pour une prop firm, <b>ceux qu'elle t'a donnés</b>)</> : null}.</span></li>
-              <li><span>Si NinjaTrader le demande, signe l'accord d'utilisation de l'API.</span></li>
-              <li><span>Laisse les accès en lecture cochés et <b>décoche les trois actions</b> : Trade, Manage Alerts, Manage Risk Settings. La page indique « NinjaTrader MCP » : c'est le nom du service officiel.</span></li>
-              <li><span>Clique <b>Approve</b>.</span></li>
+              <li><span>Connecte-toi avec tes identifiants Tradovate{env === 'demo' ? ' ou ceux de ta prop firm' : ''}.</span></li>
+              <li><span>Signe l'accord API si NinjaTrader le demande.</span></li>
+              <li><span>Décoche Trade, Manage Alerts et Manage Risk Settings, puis clique <b>Approve</b>.</span></li>
             </ol>
             <button type="button" className="cn-btn" onClick={open} disabled={opening}>{opening ? 'Ouverture…' : authUrl ? 'Rouvrir la page NinjaTrader' : 'Ouvrir la page NinjaTrader'}</button>
             {authUrl && <p className="tv-small">La page ne s'est pas ouverte ? <a className="tv-link" href={authUrl} target="_blank" rel="noopener noreferrer">Ouvre-la ici</a>.</p>}
@@ -194,8 +193,7 @@ export default function ConnectTradovate() {
           <section className={`cn-card${authUrl || err ? '' : ' tv-off'}`}>
             <StepHead n={3} title="Colle l'adresse de la page d'arrivée" state={checking ? 'wait' : 'todo'} label={checking ? 'Vérification…' : 'À faire'} />
             <p className="tv-p">
-              Après Approve, ton navigateur affiche <b>« Ce site est inaccessible »</b> à l'adresse 127.0.0.1 : c'est normal, rien n'est installé sur ton ordinateur.
-              Clique dans la barre d'adresse de cet onglet, copie l'adresse entière et colle-la ici, tout de suite (le code expire en quelques minutes).
+              Après Approve, la page affiche <b>« Ce site est inaccessible »</b> : c'est normal. Copie son adresse (elle commence par 127.0.0.1) et colle-la ici.
             </p>
             <div className="cn-field tv-field">
               <label htmlFor="tv-url">Adresse de la page d'arrivée</label>
@@ -219,28 +217,13 @@ export default function ConnectTradovate() {
       )}
 
       <details className="cn-help">
-        <summary>Pourquoi coller une adresse ?<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>NinjaTrader ne renvoie automatiquement vers une application que si elle est installée sur ton ordinateur. Copier l'adresse remplace ce retour, une seule fois. Le code qu'elle contient expire en quelques minutes et ne sert à rien sans la clé que Caldra garde de son côté.</p></div>
+        <summary>Ma prop firm est-elle compatible ?<Ico d={P.chev} /></summary>
+        <div className="cn-help-b"><p>Les comptes prop firm et d'évaluation sont des comptes démo : choisis « Compte démo » et connecte-toi avec l'identifiant Tradovate de ta prop firm.</p></div>
       </details>
       <details className="cn-help">
         <summary>Caldra peut-il passer des ordres ?<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>Non. Caldra lit seulement tes comptes, ordres et exécutions. En décochant Trade sur la page NinjaTrader, l'écriture n'est même pas autorisée. Tu peux retirer l'accès à tout moment dans Tradovate : Classic Web Trader, Application Settings, App Permissions.</p></div>
+        <div className="cn-help-b"><p>Non. Caldra lit seulement tes comptes et tes exécutions, et tu peux retirer l'accès à tout moment.</p></div>
       </details>
-      <details className="cn-help">
-        <summary>Ma prop firm est-elle compatible ?<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>Les comptes prop firm et d'évaluation Tradovate sont des comptes démo : choisis « Compte démo » et connecte-toi avec l'identifiant Tradovate que ta prop firm t'a donné.</p></div>
-      </details>
-      <details className="cn-help">
-        <summary>J'ai un compte réel et un compte prop firm<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>Relie-les l'un après l'autre : choisis un type de compte, termine les trois étapes, puis recommence avec l'autre. Avec plusieurs comptes du même type (copieur de trades), Caldra les suit tous et compte une seule fois un trade copié à l'identique.</p></div>
-      </details>
-
-      <Trust items={[
-        { icon: P.eye, title: 'Lecture seule', text: 'Aucun ordre passé, aucun accès aux retraits.' },
-        { icon: P.lock, title: 'Aucun mot de passe', text: 'Tu te connectes sur la page officielle NinjaTrader.' },
-        { icon: P.power, title: 'Révocable', text: 'Déconnecte ici ou depuis Tradovate.' },
-      ]} />
-
     </ConnectShell>
   )
 }
