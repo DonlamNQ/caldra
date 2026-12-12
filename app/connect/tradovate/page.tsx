@@ -203,9 +203,9 @@ export default function ConnectTradovate() {
             <StepHead n={1} title="Choisis le type de compte" state="ok" label={env === 'demo' ? 'Prop firm, démo' : 'Compte réel'} />
             <div className="tv-opts" role="radiogroup" aria-label="Type de compte">
               <EnvOpt on={env === 'demo'} onClick={() => setEnv('demo')} title="Prop firm, évaluation ou démo"
-                text="Tradeify, Lucid, My Funded Futures, Take Profit Trader… et les comptes démo Tradovate." />
+                text="Argent fictif : Tradeify, Lucid, My Funded Futures, Take Profit Trader… et comptes démo Tradovate." />
               <EnvOpt on={env === 'live'} onClick={() => setEnv('live')} title="Compte réel"
-                text="Ton propre compte Tradovate ou NinjaTrader, en argent réel." />
+                text="Argent réel : ton propre compte Tradovate ou NinjaTrader." />
             </div>
           </section>
 

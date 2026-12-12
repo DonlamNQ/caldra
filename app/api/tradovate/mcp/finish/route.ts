@@ -83,28 +83,22 @@ export async function POST(req: NextRequest) {
 
   if (probe.accounts.length === 0) {
     // La ligne reste « pending » (invisible sur la carte, ignorée par le worker) : le trader
-    // voit l'erreur ici. diag garde les réponses brutes de NinjaTrader et les jetons sont
-    // gardés chiffrés pour pouvoir réinterroger NinjaTrader sans lui redemander l'accord.
+    // voit l'erreur ici. diag garde les réponses brutes de NinjaTrader pour comprendre ;
+    // aucun jeton n'est gardé d'un essai sans compte.
     await db.from('tradovate_mcp_connections').update({
       last_error: probe.error ? `Lecture des comptes impossible : ${probe.error}`.slice(0, 300) : 'Aucun compte accessible avec cette autorisation.',
-      client_id: pend.c,
-      access_token_enc: encryptSecret(tokens.accessToken),
-      refresh_token_enc: tokens.refreshToken ? encryptSecret(tokens.refreshToken) : null,
-      token_expires_at: tokens.expiresAt,
-      refresh_expires_at: tokens.refreshExpiresAt,
       diag, updated_at: new Date().toISOString(),
     }).eq('id', row.id).neq('status', 'connected')
-    // Cas fréquent : le navigateur était déjà connecté à NinjaTrader avec un compte perso
-    // (Google), réutilisé sans rien demander, et ce compte n'a aucun compte de trading.
-    if (probe.identity) {
-      const who = probe.identityProvider ? `ton compte ${probe.identityProvider} « ${probe.identity} »` : `le compte « ${probe.identity} »`
-      return fail(env === 'demo'
-        ? `NinjaTrader t'a connecté avec ${who}, qui n'a aucun compte de trading en démo. Si ta prop firm t'a donné un identifiant Tradovate, recommence avec le bouton « Copier le lien pour une fenêtre privée » et connecte-toi avec cet identifiant${probe.identityProvider ? `, sans passer par ${probe.identityProvider}` : ''}. Si tu te connectes déjà ainsi à ta prop firm, NinjaTrader ne partage pas encore ce compte : utilise l'extension Chrome.`
-        : `NinjaTrader t'a connecté avec ${who}, qui n'a aucun compte réel. Recommence avec le bouton « Copier le lien pour une fenêtre privée » et connecte-toi avec l'identifiant de ton compte réel.`, 422)
-    }
+    // Causes vues : type de compte mal choisi à l'étape 1 (démo pour un compte réel, premier
+    // test du 2026-12-12), ou navigateur déjà connecté à un autre compte NinjaTrader (Google…)
+    // que NinjaTrader réutilise sans rien demander.
+    const who = probe.identity
+      ? `le compte NinjaTrader « ${probe.identity} »${probe.identityProvider ? ` (connexion ${probe.identityProvider})` : ''}`
+      : null
+    const head = who ? `NinjaTrader t'a connecté avec ${who}, qui n'a` : 'Connexion acceptée, mais NinjaTrader ne donne accès à'
     return fail(env === 'demo'
-      ? 'Connexion acceptée, mais NinjaTrader ne donne accès à aucun compte. Vérifie que les accès en lecture sont cochés. Si c\'est un compte prop firm, NinjaTrader peut encore le refuser : utilise alors l\'extension Chrome.'
-      : 'Connexion acceptée, mais NinjaTrader ne donne accès à aucun compte. Vérifie que les accès en lecture sont cochés, puis recommence.', 422)
+      ? `${head} aucun compte démo ni prop firm. Ton compte est en argent réel ? Choisis « Compte réel » à l'étape 1 et recommence. Ta prop firm t'a donné un identifiant Tradovate ? Recommence avec le bouton « Copier le lien pour une fenêtre privée » et connecte-toi avec cet identifiant. Sinon, vérifie que les accès en lecture sont cochés, ou utilise l'extension Chrome.`
+      : `${head} aucun compte réel. Compte prop firm, évaluation ou démo ? Choisis « Prop firm, évaluation ou démo » à l'étape 1 et recommence. Sinon, recommence avec le bouton « Copier le lien pour une fenêtre privée » et connecte-toi avec l'identifiant de ton compte réel, en laissant les accès en lecture cochés.`, 422)
   }
 
   // Clé d'ingest dédiée à cette connexion (une par environnement).
