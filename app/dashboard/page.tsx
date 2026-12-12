@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import DashboardClient from './DashboardClient'
@@ -229,6 +230,7 @@ export default async function DashboardPage() {
       initialSeen={meta.caldra_seen ?? null}
       capitalBase={{ before: pnlBefore, beforeProp: pnlBeforeProp, propStart: propStartedAt }}
       allTimePatterns={allTimePatterns}
+      initialTheme={(await cookies()).get('caldra-theme')?.value === 'light' ? 'light' : 'dark'}
     />
   )
 }

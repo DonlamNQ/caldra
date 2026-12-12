@@ -25,15 +25,30 @@ const C_DARK = {
   g: '#3fcb7f', o: '#f5a623',
   pnl: '#e8eaee',
   btn: '#ffffff', btnTx: '#000000',
+  // Profondeur : en sombre, les bordures suffisent ; en clair, des ombres douces.
+  sh: 'none',                                   // cartes
+  shTip: '0 4px 14px rgba(0,0,0,.4)',           // info-bulles des graphiques
+  shPop: '0 16px 44px rgba(0,0,0,.55)',         // panneaux, notifications, fenêtres
+  ov: 'rgba(0,0,0,.62)',                        // voile derrière une fenêtre
+  hv: 'rgba(255,255,255,.06)',                  // survol des lignes et boutons discrets
+  up: '#3fcb7f', down: '#ef6f5e',               // courbes : au-dessus / en dessous du départ
 }
+// Mode clair (refait le 2026-12-13) : gris neutre sans teinte bleue, cartes blanches
+// posées par une ombre légère, violet plus franc pour rester lisible sur blanc.
 const C_LIGHT = {
-  red: '#6f5bc4', rd: 'rgba(111,91,196,.08)', rb: 'rgba(111,91,196,.20)', rg: 'rgba(111,91,196,.05)',
-  bg: '#eef0f4', sf: '#ffffff', sf2: '#f4f5f8',
-  b: 'rgba(15,23,42,.10)', b2: 'rgba(15,23,42,.17)', b3: 'rgba(15,23,42,.30)',
-  tx: '#0b0c0f', tm: 'rgba(11,12,15,.88)', td: 'rgba(11,12,15,.62)', te: 'rgba(11,12,15,.48)',
-  g: '#0a7d4f', o: '#b4530a',
-  pnl: '#1f2536',
-  btn: '#0b0c0f', btnTx: '#ffffff',
+  red: '#6b55cf', rd: 'rgba(107,85,207,.09)', rb: 'rgba(107,85,207,.26)', rg: 'rgba(107,85,207,.05)',
+  bg: '#f4f4f6', sf: '#ffffff', sf2: '#f6f6f8',
+  b: 'rgba(12,12,16,.08)', b2: 'rgba(12,12,16,.13)', b3: 'rgba(12,12,16,.26)',
+  tx: '#0c0c10', tm: 'rgba(12,12,16,.84)', td: 'rgba(12,12,16,.60)', te: 'rgba(12,12,16,.46)',
+  g: '#0b7a4b', o: '#b35309',
+  pnl: '#0c0c10',
+  btn: '#0c0c10', btnTx: '#ffffff',
+  sh: '0 1px 2px rgba(12,12,16,.05), 0 2px 8px -2px rgba(12,12,16,.06)',
+  shTip: '0 6px 18px rgba(12,12,16,.12), 0 1px 3px rgba(12,12,16,.08)',
+  shPop: '0 22px 50px -12px rgba(12,12,16,.22), 0 4px 12px rgba(12,12,16,.06)',
+  ov: 'rgba(12,12,16,.34)',
+  hv: 'rgba(12,12,16,.045)',
+  up: '#14965a', down: '#dc4b3b',
 }
 type Palette = typeof C_DARK
 const ThemeCtx = createContext<Palette>(C_DARK)
@@ -98,6 +113,7 @@ interface DashboardClientProps {
   allTimePatterns?: Record<string, number>
   initialSeen?: Seen | null
   capitalBase?: CapitalBase | null
+  initialTheme?: 'dark' | 'light'
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -522,7 +538,7 @@ function PnlChart({ trades, drawdownAmt, baseline, multiDay }: { trades: TradeRo
   const minV = rawMin - grace, maxV = rawMax + grace
   const range = maxV - minV
   const n = pts.length
-  const GREEN = '#3fcb7f', RED = '#ef6f5e'
+  const GREEN = C.up, RED = C.down
   const colorForV = (v: number) => (v >= base ? GREEN : RED)
 
   const xOf = (i: number) => PXL + (i / Math.max(n - 1, 1)) * DW
@@ -647,7 +663,7 @@ function PnlChart({ trades, drawdownAmt, baseline, multiDay }: { trades: TradeRo
           transform: 'translate(-50%, calc(-100% - 9px))', pointerEvents: 'none', zIndex: 5,
           background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 6, padding: '5px 8px',
           whiteSpace: 'nowrap', fontFamily: SANS, fontSize: 9.5, lineHeight: 1.45,
-          boxShadow: '0 4px 14px rgba(0,0,0,.4)',
+          boxShadow: C.shTip,
         }}>
           <div style={{ color: C.te, marginBottom: 1 }}>
             {hp.pnl == null ? (multiDay ? 'Début du challenge' : 'Début de session') : `${hp.t} · ${hp.sym} ${hp.dir}`}
@@ -722,7 +738,7 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
         <span style={{ fontSize: 11.5, color: C.td }}>{label}</span>
         <span style={{ fontSize: 11.5, fontFamily: SANS, color: C.tx, fontWeight: 600 }}>{value}</span>
       </div>
-      <div style={{ height: 7, background: 'rgba(255,255,255,.06)', borderRadius: 4, overflow: 'hidden' }}>
+      <div style={{ height: 7, background: C.b, borderRadius: 4, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${used}%`, background: neutral ? C.tm : barCol(used), borderRadius: 4, transition: 'width .4s' }} />
       </div>
     </div>
@@ -731,9 +747,9 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
   return (
     <>
       <button ref={btnRef} onClick={toggle} style={{
-        background: open ? 'rgba(153,132,216,.14)' : 'transparent', border: `.5px solid ${open ? 'rgba(153,132,216,.5)' : 'rgba(153,132,216,.28)'}`,
+        background: open ? C.rd : 'transparent', border: `.5px solid ${open ? C.red : C.rb}`,
         borderRadius: 6, padding: '2px 8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5,
-        fontFamily: SANS, fontSize: 9.5, fontWeight: 600, color: '#c3b6f2', letterSpacing: .3,
+        fontFamily: SANS, fontSize: 9.5, fontWeight: 600, color: C.red, letterSpacing: .3,
         whiteSpace: 'nowrap', outline: 'none', transition: 'all .15s', WebkitTapHighlightColor: 'transparent',
       }}>
         {preset.name} · {phaseLabel}
@@ -745,15 +761,15 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
           <div style={{
             position: 'fixed', top: pos.top, left: pos.left, width: 290, background: C.sf,
             border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden',
-            boxShadow: '0 16px 44px rgba(0,0,0,.55)', zIndex: 99999, animation: 'fadeUp .18s ease', fontFamily: SANS,
+            boxShadow: C.shPop, zIndex: 99999, animation: 'fadeUp .18s ease', fontFamily: SANS,
           }}>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(153,132,216,.9) 40%, transparent)' }} />
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '11px 14px', borderBottom: `.5px solid ${C.b}` }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 600, color: C.tx }}>{preset.name}</span>
-                <span style={{ fontSize: 10.5, color: '#c3b6f2', fontWeight: 600 }}>{phaseLabel}</span>
+                <span style={{ fontSize: 10.5, color: C.red, fontWeight: 600 }}>{phaseLabel}</span>
               </div>
-              <button onClick={() => setOpen(false)} style={{ background: 'none', border: 'none', color: C.te, cursor: 'pointer', fontSize: 15, lineHeight: 1, padding: 2 }}>✕</button>
+              <button className="cd-icbtn" aria-label="Fermer" onClick={() => setOpen(false)} style={{ width: 26, height: 26 }}><Ico name="close" size={14} /></button>
             </div>
             <div style={{ padding: 14 }}>
               {targetPct > 0 && <Bar label="Objectif de profit" value={`${fmt(cumPnl)} / ${fmt(targetAmt)} · ${progressPct}%`} used={progressPct} neutral />}
@@ -776,9 +792,10 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
 // `start` (prop_firm_started_at) n'est renseigné QUE quand le mode est actif → sa
 // présence suffit à savoir qu'on est en mode prop firm.
 function PropFirmChip({ start }: { start?: string | null }) {
+  const C = useContext(ThemeCtx)
   if (!start) return null
   return (
-    <span style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: 1.1, color: '#c3b6f2', background: 'rgba(153,132,216,.12)', border: '.5px solid rgba(153,132,216,.4)', borderRadius: 5, padding: '2px 7px', textTransform: 'uppercase' as const, fontFamily: SANS, whiteSpace: 'nowrap' as const }}>
+    <span style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: 1.1, color: C.red, background: C.rd, border: `.5px solid ${C.rb}`, borderRadius: 5, padding: '2px 7px', textTransform: 'uppercase' as const, fontFamily: SANS, whiteSpace: 'nowrap' as const }}>
       Prop firm
     </span>
   )
@@ -971,7 +988,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
 function EquityCurve({ trades, height, base = 0 }: { trades: JournalTrade[]; height?: number; base?: number }) {
   const C = useContext(ThemeCtx)
   const [hover, setHover] = useState<number | null>(null)
-  const GREEN = '#3fcb7f', RED = '#ef6f5e'
+  const GREEN = C.up, RED = C.down
 
   const sorted = [...trades]
     .filter(t => t.pnl != null)
@@ -1108,7 +1125,7 @@ function EquityCurve({ trades, height, base = 0 }: { trades: JournalTrade[]; hei
             transform: 'translate(-50%, calc(-100% - 9px))', pointerEvents: 'none', zIndex: 5,
             background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 6, padding: '5px 8px',
             whiteSpace: 'nowrap', fontFamily: SANS, fontSize: 9.5, lineHeight: 1.5,
-            boxShadow: '0 4px 14px rgba(0,0,0,.4)',
+            boxShadow: C.shTip,
           }}>
             <div style={{ color: C.te, marginBottom: 1 }}>
               {hp.pnl == null ? 'Départ' : `${hp.t} · ${hp.sym} ${hp.dir}`}
@@ -1563,7 +1580,7 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
 
   // Indicateur de santé : « est-ce que Caldra reçoit bien tes trades ? »
   const health = (() => {
-    if (!lastTradeAt) return { dot: 'rgba(255,255,255,.18)', color: C.te, text: "Aucun trade reçu pour l'instant. Les trades apparaissent ici dès qu'une plateforme est connectée et qu'un trade est passé." }
+    if (!lastTradeAt) return { dot: C.b3, color: C.te, text: "Aucun trade reçu pour l'instant. Les trades apparaissent ici dès qu'une plateforme est connectée et qu'un trade est passé." }
     const diffMs = Date.now() - new Date(lastTradeAt).getTime()
     const rel = relTime(lastTradeAt)
     return diffMs < 86_400_000
@@ -2600,7 +2617,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
         width: 330, maxWidth: 'calc(100vw - 32px)', boxSizing: 'border-box',
         display: 'flex', gap: 12, alignItems: 'flex-start',
         background: C.sf, border: `1px solid ${C.b2}`, borderRadius: 14,
-        boxShadow: '0 16px 44px rgba(0,0,0,.5)',
+        boxShadow: C.shPop,
         padding: '12px 14px', cursor: 'pointer', pointerEvents: 'auto' as const, fontFamily: SANS,
         animation: toast.exiting
           ? 'toastOut .28s cubic-bezier(.4,0,1,1) forwards'
@@ -2715,13 +2732,11 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
 
   return (
     <div style={{ position: 'relative', marginLeft: 6, fontFamily: SANS }}>
-      <button onClick={toggle} title="Débriefs IA" style={{
-        position: 'relative', width: 30, height: 30, borderRadius: 8, border: 'none', cursor: 'pointer',
-        background: open ? C.b2 : 'transparent', color: open ? C.tx : C.td, fontSize: 15,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all .15s',
-        outline: 'none', WebkitTapHighlightColor: 'transparent',
+      <button className="cd-icbtn" onClick={toggle} title="Débriefs IA" aria-label="Débriefs IA" aria-expanded={open} style={{
+        position: 'relative', background: open ? C.b2 : undefined, color: open || (!seen && dailyReady) ? C.tx : undefined,
+        transition: 'color .15s, background .15s', WebkitTapHighlightColor: 'transparent',
       }}>
-        🧭
+        <Ico name="debrief" size={17} />
         {!seen && dailyReady && (
           <span style={{ position: 'absolute', top: 3, right: 3, width: 7, height: 7, borderRadius: '50%', background: C.red, boxShadow: `0 0 0 2px ${C.sf}`, animation: 'pulse 1.6s infinite' }} />
         )}
@@ -2731,14 +2746,16 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
           position: 'fixed', top: 54, right: 16, width: 'min(380px, calc(100vw - 24px))',
           maxHeight: '72vh', display: 'flex', flexDirection: 'column', background: C.sf,
           border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden',
-          boxShadow: '0 16px 44px rgba(0,0,0,.55)', zIndex: 100000, animation: 'fadeUp .18s ease', fontFamily: SANS,
+          boxShadow: C.shPop, zIndex: 100000, animation: 'fadeUp .18s ease', fontFamily: SANS,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderBottom: `.5px solid ${C.b}`, flexShrink: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <span style={{ fontSize: 14 }}>🧭</span>
-              <span style={{ fontSize: 12.5, fontWeight: 500, color: C.tx }}>Débriefs IA</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <span style={{ width: 26, height: 26, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: C.rd, border: `1px solid ${C.rb}`, color: C.red }}>
+                <Ico name="debrief" size={15} />
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 500, color: C.tx }}>Débriefs IA</span>
             </div>
-            <button onClick={() => setOpen(false)} style={{ background: 'none', border: 'none', color: C.te, cursor: 'pointer', fontSize: 15, lineHeight: 1, padding: 2 }}>✕</button>
+            <button className="cd-icbtn" onClick={() => setOpen(false)} aria-label="Fermer" style={{ width: 26, height: 26 }}><Ico name="close" size={14} /></button>
           </div>
           <div style={{ display: 'flex', gap: 6, padding: '10px 14px 0', flexShrink: 0 }}>
             {tabs.map(tb => (
@@ -3217,8 +3234,45 @@ const ICON_PATHS: Record<string, string> = {
   download: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   chev: 'M9.5 6l6 6-6 6',
+  // Débriefs IA : deux étincelles (remplacent l'ancienne boussole, 2026-12-13).
+  debrief: 'M10.5 6c.6 4.1 3.4 6.9 7.5 7.5-4.1.6-6.9 3.4-7.5 7.5-.6-4.1-3.4-6.9-7.5-7.5 4.1-.6 6.9-3.4 7.5-7.5zM18.5 2.5c.25 1.75 1.25 2.75 3 3-1.75.25-2.75 1.25-3 3-.25-1.75-1.25-2.75-3-3 1.75-.25 2.75-1.25 3-3z',
+  close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+  flag: 'M5.5 21V4M5.5 4.8c2.2-1.2 4.3-1.2 6.5 0s4.3 1.2 6.5 0v8.4c-2.2 1.2-4.3 1.2-6.5 0s-4.3-1.2-6.5 0',
+  clock: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM12 7.5V12l3 2',
   config: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
 }
+// ── FloatNote — encart flottant (jalon, rappel, notifications, connexion) ──────────
+// Aux couleurs du thème (plus de fond sombre codé en dur en mode clair), icône dessinée
+// au lieu d'un émoji. Une seule forme pour tous les messages ponctuels de Caldra.
+function FloatNote({ icon, kicker, tone = 'violet', bottom = false, action, onClose, children }: {
+  icon: string; kicker: string; tone?: 'violet' | 'green'; bottom?: boolean
+  action?: React.ReactNode; onClose: () => void; children: React.ReactNode
+}) {
+  const C = useContext(ThemeCtx)
+  const accent = tone === 'green' ? C.g : C.red
+  return (
+    <div className={bottom ? 'cd-float-b' : undefined} role="status" style={{
+      position: 'fixed', ...(bottom ? { bottom: 24 } : { top: 64 }), left: '50%', transform: 'translateX(-50%)', zIndex: 9998,
+      display: 'flex', alignItems: 'center', gap: 12, maxWidth: 540, width: 'calc(100vw - 32px)', boxSizing: 'border-box',
+      padding: '12px 12px 12px 12px', borderRadius: 16, background: C.sf, border: `1px solid ${C.b2}`, boxShadow: C.shPop,
+      fontFamily: SANS, animation: 'fadeUp .3s ease',
+    }}>
+      <span style={{
+        width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        color: accent, background: tone === 'green' ? `${C.g}17` : C.rd, border: `1px solid ${tone === 'green' ? `${C.g}45` : C.rb}`,
+      }}>
+        <Ico name={icon} size={17} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 10.5, fontWeight: 500, letterSpacing: '.08em', textTransform: 'uppercase', color: accent, marginBottom: 2 }}>{kicker}</div>
+        <div style={{ fontSize: 13, lineHeight: 1.45, color: C.tm }}>{children}</div>
+      </div>
+      {action}
+      <button className="cd-icbtn" aria-label="Fermer" onClick={onClose} style={{ width: 28, height: 28 }}><Ico name="close" size={14} /></button>
+    </div>
+  )
+}
+
 function Ico({ name, size = 16 }: { name: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3248,33 +3302,33 @@ function shellCss(C: Palette) {
   .cd-logo{display:flex;align-items:baseline;gap:9px;padding:2px 10px 22px}
   .cd-logo b{font-size:13px;letter-spacing:8px;font-weight:600;color:${C.tx}}
   .cd-logo span{font-size:7px;letter-spacing:3px;color:${C.red};font-weight:600}
-  .cd-status{display:flex;align-items:center;gap:10px;margin:0 2px 8px;padding:11px 12px;border:1px solid ${C.b};border-radius:12px;background:${C.sf};font-size:12.5px;color:${C.tm}}
+  .cd-status{display:flex;align-items:center;gap:10px;margin:0 2px 8px;padding:11px 12px;border:1px solid ${C.b};border-radius:12px;background:${C.sf};box-shadow:${C.sh};font-size:12.5px;color:${C.tm}}
   .cd-status small{display:block;font-size:11px;color:${C.te};margin-top:1px}
   .cd-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
   .cd-dot.live{background:${C.g};box-shadow:0 0 0 3px ${C.g}22;animation:pulse 2.4s infinite}
   .cd-grp{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:${C.te};padding:18px 10px 7px}
   .cd-nav{display:flex;align-items:center;gap:11px;width:100%;padding:8px 10px;border-radius:9px;font-size:13.5px;color:${C.td};background:none;border:0;cursor:pointer;text-align:left;font-family:inherit;letter-spacing:inherit;position:relative;transition:color .15s,background .15s}
-  .cd-nav:hover{color:${C.tx};background:${C.b}}
-  .cd-nav.on{color:${C.tx};background:${C.sf2};box-shadow:inset 0 0 0 1px ${C.b}}
+  .cd-nav:hover{color:${C.tx};background:${C.hv}}
+  .cd-nav.on{color:${C.tx};background:${dark ? C.sf2 : C.sf};box-shadow:${dark ? `inset 0 0 0 1px ${C.b}` : `${C.sh},inset 0 0 0 1px ${C.b}`}}
   .cd-nav.on::before{content:'';position:absolute;left:-14px;top:9px;bottom:9px;width:2px;border-radius:0 2px 2px 0;background:${C.red}}
   .cd-nav .cd-badge{margin-left:auto;font-size:10.5px;padding:1px 7px;border-radius:99px;background:${C.rd};color:${C.red};border:1px solid ${C.rb}}
   .cd-foot{margin-top:auto;padding-top:16px;display:flex;flex-direction:column;gap:6px}
   .cd-tool{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border-radius:9px;font-size:12.5px;color:${C.td};background:none;border:0;cursor:pointer;font-family:inherit;text-align:left}
-  .cd-tool:hover{color:${C.tx};background:${C.b}}
+  .cd-tool:hover{color:${C.tx};background:${C.hv}}
   .cd-tool.hot{color:${C.red}}
-  .cd-user{display:flex;align-items:center;gap:10px;padding:10px;margin-top:6px;border:1px solid ${C.b};border-radius:12px;background:${C.sf}}
+  .cd-user{display:flex;align-items:center;gap:10px;padding:10px;margin-top:6px;border:1px solid ${C.b};border-radius:12px;background:${C.sf};box-shadow:${C.sh}}
   .cd-av{width:32px;height:32px;border-radius:50%;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex-shrink:0;color:${C.tx}}
   .cd-user-t{min-width:0;flex:1}
   .cd-user-t div{font-size:12.5px;color:${C.tx};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cd-user-t small{font-size:11px;color:${C.te}}
   .cd-icbtn{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:${C.td};background:none;border:0;cursor:pointer;flex-shrink:0}
-  .cd-icbtn:hover{color:${C.tx};background:${C.b}}
+  .cd-icbtn:hover{color:${C.tx};background:${C.hv}}
   .cd-main{display:flex;flex-direction:column;min-width:0;min-height:0}
   .cd-head{height:56px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 28px;border-bottom:1px solid ${C.b}}
   .cd-crumb{font-size:13px;color:${C.te};display:flex;align-items:center;gap:8px}
   .cd-crumb b{color:${C.tx};font-weight:500}
   .cd-head-r{margin-left:auto;display:flex;align-items:center;gap:10px}
-  .cd-pill{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:12px;border:1px solid ${C.b2};color:${C.td};white-space:nowrap}
+  .cd-pill{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:12px;border:1px solid ${C.b2};background:${dark ? 'transparent' : C.sf};color:${C.td};white-space:nowrap}
   .cd-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
   .cd-mtop,.cd-tabbar,.cd-sheet,.cd-sheet-bg{display:none}
   @media(max-width:900px){
@@ -3290,7 +3344,7 @@ function shellCss(C: Palette) {
     .cd-tb.on{background:${C.tx};color:${C.bg}}
     .cd-tb-dot{position:absolute;top:6px;right:12px;width:7px;height:7px;border-radius:50%;background:${C.red};box-shadow:0 0 0 2px ${glassRing}}
     .cd-tb.on .cd-tb-dot{box-shadow:0 0 0 2px ${C.tx}}
-    .cd-sheet-bg{display:block;position:fixed;inset:0;z-index:78;background:rgba(0,0,0,.4);animation:fadeIn .15s}
+    .cd-sheet-bg{display:block;position:fixed;inset:0;z-index:78;background:${C.ov};animation:fadeIn .15s}
     .cd-sheet{display:block;position:fixed;left:50%;bottom:calc(${TB_B} + 56px);z-index:79;width:min(330px,calc(100vw - 24px));transform:translateX(-50%);padding:6px;border-radius:18px;background:${C.sf};border:1px solid ${C.b2};box-shadow:0 20px 60px rgba(0,0,0,${dark ? '.55' : '.16'});animation:cdSheetIn .22s cubic-bezier(.2,.8,.2,1)}
     .cd-sheet-h{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:${C.te};padding:10px 12px 6px}
     .cd-sheet-it{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:0;border-radius:12px;background:none;color:${C.tm};font-family:inherit;font-size:14.5px;letter-spacing:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -3307,7 +3361,7 @@ function shellCss(C: Palette) {
   .sl-top h1{font-size:26px;font-weight:500;letter-spacing:-.025em;line-height:1.15;color:${C.tx}}
   .sl-top p{font-size:14px;color:${C.td};margin-top:6px;max-width:640px;line-height:1.5}
   .sl-top-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .sl-card{background:${C.sf};border:1px solid ${C.b};border-radius:16px;padding:20px;min-width:0;position:relative}
+  .sl-card{background:${C.sf};border:1px solid ${C.b};border-radius:16px;padding:20px;min-width:0;position:relative;box-shadow:${C.sh}}
   .sl-ct{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;min-height:22px}
   .sl-ct h2{font-size:13.5px;font-weight:500;color:${C.tx};letter-spacing:-.01em}
   .sl-ct span{font-size:12px;color:${C.te}}
@@ -3343,7 +3397,7 @@ function shellCss(C: Palette) {
   .sl-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:36px 16px;color:${C.td};font-size:13px;line-height:1.5}
   .sl-empty .ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid ${C.b2};color:${C.tm}}
   .sl-tr{display:grid;grid-template-columns:52px minmax(90px,1.2fr) 70px 70px minmax(70px,.8fr) 44px;align-items:center;gap:10px;padding:11px 8px;border-radius:10px;cursor:pointer;font-size:13px;font-variant-numeric:tabular-nums}
-  .sl-tr:hover{background:${C.b}}
+  .sl-tr:hover{background:${C.hv}}
   .sl-tr.hd{cursor:default;font-size:11.5px;color:${C.te};padding-top:0;padding-bottom:8px;border-bottom:1px solid ${C.b};border-radius:0;margin-bottom:4px}
   .sl-tr.hd:hover{background:none}
   .sl-tr .r{text-align:right}
@@ -3406,7 +3460,7 @@ function shellCss(C: Palette) {
   .ca-legend i{width:8px;height:8px;border-radius:50%}
   .ca-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:14px;align-items:start}
   .ca-nav{height:30px;min-width:30px;padding:0 9px;border-radius:8px;border:1px solid ${C.b2};background:none;color:${C.td};font-size:15px;cursor:pointer;font-family:inherit}
-  .ca-nav:hover{color:${C.tx};background:${C.b}}
+  .ca-nav:hover{color:${C.tx};background:${C.hv}}
   .ca-today{font-size:12px}
   .ca-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
   .ca-dow{margin-bottom:6px}
@@ -3442,7 +3496,7 @@ function shellCss(C: Palette) {
   .btn-p{background:${C.btn};color:${C.btnTx}}
   .btn-p:hover{opacity:.86}
   .btn-s{background:none;color:${C.tx};border-color:${C.b2}}
-  .btn-s:hover{background:${C.b};border-color:${C.b3}}
+  .btn-s:hover{background:${C.hv};border-color:${C.b3}}
   .btn-d{background:none;color:${DANGER};border-color:${DANGER}55}
   .btn-d:hover{background:${DANGER}14}
   .btn:disabled{opacity:.4;cursor:not-allowed}
@@ -3510,7 +3564,7 @@ function shellCss(C: Palette) {
   .int-steps{display:flex;flex-direction:column;gap:9px}
   .int-steps div{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;color:${C.td};line-height:1.5}
   .int-steps b{width:20px;height:20px;border-radius:50%;border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;color:${C.tm};flex-shrink:0}
-  .adv{border:1px solid ${C.b};border-radius:16px;background:${C.sf}}
+  .adv{border:1px solid ${C.b};border-radius:16px;background:${C.sf};box-shadow:${C.sh}}
   .adv summary{list-style:none;display:flex;align-items:center;gap:12px;padding:16px 20px;cursor:pointer;font-size:13.5px;color:${C.tx}}
   .adv summary::-webkit-details-marker{display:none}
   .adv summary small{font-size:12px;color:${C.te};margin-left:auto}
@@ -3528,14 +3582,14 @@ function shellCss(C: Palette) {
   .det-row.off>span{color:${C.te}}
   .det-th{display:flex;align-items:center;gap:6px}
   .det-th small{font-size:11.5px;color:${C.te}}
-  .rg-save{position:sticky;bottom:16px;z-index:6;display:flex;align-items:center;gap:14px;padding:12px 12px 12px 18px;border-radius:14px;background:${C.sf2};border:1px solid ${C.b2};box-shadow:0 14px 36px rgba(0,0,0,.45);margin-top:4px}
+  .rg-save{position:sticky;bottom:16px;z-index:6;display:flex;align-items:center;gap:14px;padding:12px 12px 12px 18px;border-radius:14px;background:${C.sf2};border:1px solid ${C.b2};box-shadow:${C.shPop};margin-top:4px}
   .rg-save.dirty{border-color:${C.rb}}
   .rg-save>div{flex:1;min-width:0}
   .rg-save b{display:block;font-size:13.5px;font-weight:500;color:${C.tx}}
   .rg-save small{display:block;font-size:12px;color:${C.te};margin-top:2px}
   .rg-save .cd-dot{flex-shrink:0}
-  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;z-index:100000;padding:20px;animation:fadeIn .15s}
-  .modal{width:min(440px,100%);background:${C.sf};border:1px solid ${C.b2};border-radius:16px;padding:22px;box-shadow:0 24px 64px rgba(0,0,0,.6);font-family:${SANS};animation:fadeUp .2s ease}
+  .modal-bg{position:fixed;inset:0;background:${C.ov};display:flex;align-items:center;justify-content:center;z-index:100000;padding:20px;animation:fadeIn .15s}
+  .modal{width:min(440px,100%);background:${C.sf};border:1px solid ${C.b2};border-radius:16px;padding:22px;box-shadow:${C.shPop};font-family:${SANS};animation:fadeUp .2s ease}
   .modal h3{font-size:16px;font-weight:500;color:${C.tx};margin-bottom:10px;letter-spacing:-.01em}
   .modal p{font-size:13px;color:${C.td};line-height:1.6;white-space:pre-line}
   .modal-act{display:flex;gap:10px;justify-content:flex-end;margin-top:22px}
@@ -3648,7 +3702,7 @@ function mixHex(a: string, b: string, t: number): string {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('')
 }
 function scoreTone(score: number, C: Palette): string {
-  const [hi, mid, lo] = C.bg === C_DARK.bg ? ['#d4cbf5', '#9984d8', '#7149ec'] : ['#a798de', '#6f5bc4', '#4c2bc4']
+  const [hi, mid, lo] = C.bg === C_DARK.bg ? ['#d4cbf5', '#9984d8', '#7149ec'] : ['#ab9de9', '#6b55cf', '#4527c2']
   const s = Math.max(0, Math.min(100, score))
   return s >= 55 ? mixHex(mid, hi, (s - 55) / 45) : mixHex(lo, mid, s / 55)
 }
@@ -4050,13 +4104,13 @@ function FirstConnectionGuide({ setActiveTab, onClose }: { setActiveTab: (t: Tab
     <>
       {cur.highlight && rect ? (
         // Surbrillance d'un élément précis (réservée aux 3 phares de Session).
-        <div style={{ position: 'fixed', top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12, borderRadius: 16, boxShadow: '0 0 0 9999px rgba(0,0,0,.55)', border: '1.5px solid #9984d8', pointerEvents: 'none', zIndex: 100000, transition: 'all .2s ease' }} />
+        <div style={{ position: 'fixed', top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12, borderRadius: 16, boxShadow: `0 0 0 9999px ${C.ov}`, border: '1.5px solid #9984d8', pointerEvents: 'none', zIndex: 100000, transition: 'all .2s ease' }} />
       ) : (
         // Onglets / bienvenue : fond uniforme, pas de highlight. La carte se positionne
         // juste à des endroits variés (via l'élément cible quand il y en a un).
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 100000, pointerEvents: 'none' }} />
+        <div style={{ position: 'fixed', inset: 0, background: C.ov, zIndex: 100000, pointerEvents: 'none' }} />
       )}
-      {cardReady && <div style={{ ...card, background: C.sf, border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden', boxShadow: '0 24px 64px rgba(0,0,0,.6)', fontFamily: SANS, zIndex: 100001, animation: 'fadeUp .18s ease' }}>
+      {cardReady && <div style={{ ...card, background: C.sf, border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden', boxShadow: C.shPop, fontFamily: SANS, zIndex: 100001, animation: 'fadeUp .18s ease' }}>
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(153,132,216,.9) 40%, transparent)' }} />
         <div style={{ padding: '20px 22px 16px' }}>
           <div style={{ fontSize: 24, marginBottom: 9 }}>{cur.icon}</div>
@@ -4085,17 +4139,31 @@ export default function DashboardClient({
   userId, userEmail, initialScore, initialAlerts, initialTrades, initialStats,
   yesterdayStats, tradingRules, apiKeyPrefix, historicalSessions, journalTrades, plan, userMeta,
   ctraderConnected, ctraderConflict, ctraderPending, lastTradeAt, platformConnected, allTimePatterns,
-  initialSeen, capitalBase,
+  initialSeen, capitalBase, initialTheme,
 }: DashboardClientProps) {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() =>
-    typeof window !== 'undefined' ? (localStorage.getItem('caldra-theme') as 'dark' | 'light') ?? 'dark' : 'dark'
-  )
+  // Thème lu côté serveur dans le cookie `caldra-theme` : la page arrive directement
+  // dans le bon mode (plus de passage par le sombre ni d'erreur d'hydratation en clair).
+  const [theme, setTheme] = useState<'dark' | 'light'>(initialTheme ?? 'dark')
   const C = theme === 'dark' ? C_DARK : C_LIGHT
+  const saveTheme = (t: 'dark' | 'light') => {
+    document.cookie = `caldra-theme=${t}; path=/; max-age=31536000; samesite=lax`
+    try { localStorage.setItem('caldra-theme', t) } catch {}
+  }
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
-    localStorage.setItem('caldra-theme', next)
+    saveTheme(next)
   }
+  // Reprise de l'ancien réglage (localStorage seul, avant le cookie).
+  useEffect(() => {
+    if (document.cookie.includes('caldra-theme=')) return
+    let stored: string | null = null
+    try { stored = localStorage.getItem('caldra-theme') } catch {}
+    if (stored === 'light' || stored === 'dark') {
+      saveTheme(stored)
+      if (stored !== theme) setTheme(stored)
+    }
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const [activeTab, setActiveTab] = useState<TabId>('session')
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -4600,9 +4668,9 @@ export default function DashboardClient({
         @keyframes snStream{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
         @keyframes snDot{0%,20%{opacity:.18}50%{opacity:1}80%,100%{opacity:.18}}
         @keyframes snDrift{0%,100%{transform:translate(0,0)}50%{transform:translate(2%,-2%)}}
-        .tab-nav{display:flex;align-items:center;background:rgba(0,0,0,.28);border:.5px solid ${C.b};border-radius:11px;padding:3px;gap:2px}
+        .tab-nav{display:flex;align-items:center;background:${C.hv};border:.5px solid ${C.b};border-radius:11px;padding:3px;gap:2px}
         .tab-btn{display:flex;align-items:center;gap:6px;padding:7px 18px;border-radius:8px;font-size:12px;letter-spacing:.2px;color:${C.td};cursor:pointer;border:none;background:none;white-space:nowrap;font-weight:450;font-family:${SANS};transition:color .15s,background .15s,box-shadow .15s}
-        .tab-btn:hover{color:${C.tm};background:rgba(255,255,255,.04)}
+        .tab-btn:hover{color:${C.tm};background:${C.hv}}
         .tab-btn.active{color:${C.tx};background:${C.sf2};font-weight:500;box-shadow:inset 0 0 0 .5px ${C.b2}}
         textarea,input{box-sizing:border-box}
         input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -4611,7 +4679,7 @@ export default function DashboardClient({
         .ana-prop .cflux{background:linear-gradient(90deg,transparent,rgba(153,132,216,.9) 40%,transparent)!important}
         .c-card{transition:border-color .18s,box-shadow .18s}
         .c-card:hover{border-color:${C.b3}!important}
-        .c-row:hover{background:${C.b}!important}
+        .c-row:hover{background:${C.hv}!important}
         @media(max-width:768px){
           .app-root{height:auto!important;min-height:100dvh}
           .topbar{flex-wrap:wrap;height:auto!important;min-height:46px;position:fixed!important;top:0;left:0;right:0;width:100vw;z-index:50}
@@ -4638,49 +4706,22 @@ export default function DashboardClient({
 
 
       {milestone && (
-        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#15161a', border: '1px solid rgba(63,203,127,.45)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(63,203,127,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
-          <div style={{ fontSize: 22, flexShrink: 0 }}>🏆</div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 10, color: '#3fcb7f', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Jalon atteint</div>
-            <div style={{ fontSize: 13, color: '#e8eaee', lineHeight: 1.4 }}>{milestone.text}</div>
-          </div>
-          <button onClick={dismissMilestone} style={{ background: 'none', border: 'none', color: 'rgba(232,234,238,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
-        </div>
+        <FloatNote icon="flag" kicker="Jalon atteint" tone="green" onClose={dismissMilestone}>{milestone.text}</FloatNote>
       )}
 
       {reminder && !milestone && (
-        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#15161a', border: '1px solid rgba(153,132,216,.4)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(0,0,0,.4)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 10, color: '#c3b6f2', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Rappel</div>
-            <div style={{ fontSize: 13, color: '#e8eaee', lineHeight: 1.4 }}>{reminder}</div>
-          </div>
-          <button onClick={() => setReminder(null)} style={{ background: 'none', border: 'none', color: 'rgba(232,234,238,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
-        </div>
+        <FloatNote icon="clock" kicker="Rappel" onClose={() => setReminder(null)}>{reminder}</FloatNote>
       )}
 
       {notifHint && (
-        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#15161a', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(153,132,216,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
-          <div style={{ fontSize: 20, flexShrink: 0 }}>🔔</div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 10, color: '#9984d8', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Notifications</div>
-            <div style={{ fontSize: 13, color: '#e8eaee', lineHeight: 1.4 }}>{notifHint}</div>
-          </div>
-          <button onClick={() => setNotifHint(null)} style={{ background: 'none', border: 'none', color: 'rgba(232,234,238,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
-        </div>
+        <FloatNote icon="bell" kicker="Notifications" onClose={() => setNotifHint(null)}>{notifHint}</FloatNote>
       )}
 
       {connectHint && activeTab !== 'integrations' && (
-        <div className="cd-float-b" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#15161a', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 16, boxShadow: '0 8px 40px rgba(153,132,216,.22)', maxWidth: 540, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
-          <div style={{ fontSize: 22, flexShrink: 0 }}>🔌</div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 10, color: '#9984d8', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Dernière étape</div>
-            <div style={{ fontSize: 13, color: '#e8eaee', lineHeight: 1.45 }}>Connecte ta plateforme de trading pour que Caldra analyse tes trades en temps réel.</div>
-          </div>
-          <button onClick={() => { setActiveTab('integrations'); dismissConnectHint() }} style={{ background: C.btn, border: 'none', borderRadius: 8, color: C.btnTx, fontSize: 12, fontWeight: 600, padding: '8px 14px', cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' as const }}>
-            Aller dans Intégrations
-          </button>
-          <button onClick={dismissConnectHint} style={{ background: 'none', border: 'none', color: 'rgba(232,234,238,.35)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 2px', flexShrink: 0 }}>✕</button>
-        </div>
+        <FloatNote icon="integrations" kicker="Dernière étape" bottom onClose={dismissConnectHint}
+          action={<button className="btn btn-p btn-sm" style={{ flexShrink: 0 }} onClick={() => { setActiveTab('integrations'); dismissConnectHint() }}>Connecter</button>}>
+          Connecte ta plateforme de trading : Caldra analysera chaque trade en temps réel, dès le prochain.
+        </FloatNote>
       )}
 
       <style dangerouslySetInnerHTML={{ __html: shellCss(C) }} />
