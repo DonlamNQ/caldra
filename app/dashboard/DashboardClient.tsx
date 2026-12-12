@@ -1161,6 +1161,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
   // c'est « trop » (schémas les plus fréquents).
   const pnlCol = (_v: number) => C.tx
   const BAR = C.b3            // barres neutres
+  const barTone = (pct: number) => pct >= 60 ? C.red : BAR   // violette dès 60 % de la plus grande
   const symMaxAbs = Math.max(1, ...bySymbol.map(([, d]) => Math.abs(d.pnl)))
   // Données des diagrammes additionnels
   const dowPnl = [0, 1, 2, 3, 4].map(i => (byDow[i] ?? []).reduce((a, d) => a + d.pnl, 0))
@@ -1250,7 +1251,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
               {bySymbol.slice(0, 6).map(([sym, d]) => (
                 <div key={sym} className="sl-guard">
                   <div className="sl-guard-h"><span>{sym} <span style={{ color: C.te }}>· {d.n} trade{d.n > 1 ? 's' : ''}</span></span><b style={{ color: pnlCol(d.pnl) }}>{fmtEur(d.pnl)}</b></div>
-                  <div className="sl-track"><div className="sl-fill" style={{ width: `${Math.max(2, Math.abs(d.pnl) / symMaxAbs * 100)}%`, background: BAR }} /></div>
+                  <div className="sl-track"><div className="sl-fill" style={{ width: `${Math.max(2, Math.abs(d.pnl) / symMaxAbs * 100)}%`, background: barTone(Math.abs(d.pnl) / symMaxAbs * 100) }} /></div>
                 </div>
               ))}
               <div className="an-bw">
@@ -1284,7 +1285,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
             return (
               <div key={type} className="an-pat">
                 <span title={alertLabel(type)}>{alertLabel(type)}</span>
-                <div className="sl-track"><div className="sl-fill" style={{ width: `${pct}%`, background: pct >= 60 ? C.red : C.b3 }} /></div>
+                <div className="sl-track"><div className="sl-fill" style={{ width: `${pct}%`, background: barTone(pct) }} /></div>
                 <b>{count}×</b>
               </div>
             )
@@ -1309,7 +1310,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
                   <span>{row.k}</span>
                   <b style={{ color: row.n ? pnlCol(row.pnl) : C.te }}>{row.n ? fmtEur(row.pnl) : '—'}</b>
                 </div>
-                <div className="sl-track" style={{ height: 8 }}><div className="sl-fill" style={{ width: `${Math.abs(row.pnl) / m * 100}%`, background: BAR }} /></div>
+                <div className="sl-track" style={{ height: 8 }}><div className="sl-fill" style={{ width: `${Math.abs(row.pnl) / m * 100}%`, background: row.n ? barTone(Math.abs(row.pnl) / m * 100) : BAR }} /></div>
                 <small>{row.n} trade{row.n > 1 ? 's' : ''} · {row.n ? `${row.w} % de réussite` : 'aucun trade'}</small>
               </div>
             ))
@@ -1328,7 +1329,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
                   return (
                     <div key={name}>
                       <span style={{ color: v === 0 ? C.te : pnlCol(v) }}>{v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(Math.round(v))}`}</span>
-                      <div className="an-dow-bar"><i style={{ height: `${Math.max(v === 0 ? 0 : 3, h)}%`, background: C.b3 }} /></div>
+                      <div className="an-dow-bar"><i style={{ height: `${Math.max(v === 0 ? 0 : 3, h)}%`, background: v === 0 ? BAR : barTone(h) }} /></div>
                       <small>{name}</small>
                     </div>
                   )
@@ -1496,12 +1497,12 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
 
   // Indicateur de santé : « est-ce que Caldra reçoit bien tes trades ? »
   const health = (() => {
-    if (!lastTradeAt) return { dot: 'rgba(255,255,255,.18)', color: C.te, text: "Aucun trade reçu pour l'instant. Connecte une plateforme ci-dessous, puis fais (ou attends) un trade." }
+    if (!lastTradeAt) return { dot: 'rgba(255,255,255,.18)', color: C.te, text: "Aucun trade reçu pour l'instant. Les trades apparaissent ici dès qu'une plateforme est connectée et qu'un trade est passé." }
     const diffMs = Date.now() - new Date(lastTradeAt).getTime()
     const rel = relTime(lastTradeAt)
     return diffMs < 86_400_000
       ? { dot: C.g, color: C.g, text: `Données actives · dernier trade reçu ${rel}.` }
-      : { dot: '#f59e0b', color: '#f59e0b', text: `Dernier trade reçu ${rel}. Si tu trades en ce moment, vérifie que ta plateforme (ou ton EA) tourne bien.` }
+      : { dot: '#f59e0b', color: '#f59e0b', text: `Dernier trade reçu ${rel}. En cas de session en cours, vérifier que la plateforme (ou l'EA) tourne bien.` }
   })()
   const [prefix, setPrefix]     = useState(apiKeyPrefix)
   const [newKey, setNewKey]     = useState<string|null>(null)
@@ -1784,7 +1785,7 @@ namespace CaldraBot
   const tvLive = !!(tvRow?.last_sync_at && Date.now() - new Date(tvRow.last_sync_at).getTime() < 3 * 60_000)
   const tvBadge = !tvChecked || !tvRow ? null
     : tvLive ? badge('Connecté', 'ok')
-    : !tvRow.last_sync_at ? badge('Ouvre Tradovate', 'wait', true)
+    : !tvRow.last_sync_at ? badge('En attente', 'wait', true)
     : badge('En pause', 'off')
   const tvAccounts = tvRow?.account_names ?? []
 
@@ -1796,7 +1797,7 @@ namespace CaldraBot
       <div className="sl-top">
         <div>
           <h1>Intégrations</h1>
-          <p>Connecte ta plateforme une fois : chaque trade arrive tout seul dans Caldra et il est analysé dans la seconde.</p>
+          <p>Une seule connexion par plateforme : chaque trade arrive ensuite automatiquement dans Caldra et il est analysé dans la seconde.</p>
         </div>
         <div className="sl-top-r">
           {propFirmStart && <PropFirmChip start={propFirmStart} />}
@@ -1820,22 +1821,22 @@ namespace CaldraBot
           </div>
           <p className="int-p">
             {!mt5Has
-              ? 'Il te faut ton numéro de compte, le nom du serveur et ton mot de passe investisseur, qui donne un accès en lecture seule.'
+              ? 'Connexion avec le numéro de compte, le nom du serveur et le mot de passe investisseur, qui donne un accès en lecture seule.'
               : mt5Status === 'auth_failed'
-              ? 'Identifiants refusés par le broker. Vérifie surtout le mot de passe de CE compte (idéalement le mot de passe investisseur), puis le numéro et le serveur, au caractère près.'
+              ? 'Identifiants refusés par le broker. À vérifier en priorité : le mot de passe de ce compte (idéalement le mot de passe investisseur), puis le numéro et le serveur, au caractère près.'
               : mt5Status === 'broker_unavailable'
-              ? 'Identifiants enregistrés. Ton broker n’est pas encore pris en charge : on l’active et tes trades remonteront automatiquement dès que c’est prêt.'
+              ? 'Identifiants enregistrés. Ce broker n’est pas encore pris en charge : son activation est en cours et les trades remonteront automatiquement dès qu’elle sera terminée.'
               : mt5Status === 'error'
-              ? 'La connexion au serveur du broker a échoué. Vérifie tes identifiants ou réessaie dans quelques minutes.'
+              ? 'La connexion au serveur du broker a échoué. Vérifier les identifiants ou réessayer dans quelques minutes.'
               : mt5Status === 'connected'
               ? (mt5Info?.sync ? `Dernière synchronisation ${relTime(mt5Info.sync)}.` : 'Première synchronisation en cours.')
-              : 'Connexion au serveur de ton broker en cours. Cette carte se met à jour toute seule.'}
+              : 'Connexion au serveur du broker en cours. Cette carte se met à jour automatiquement.'}
           </p>
           {mt5Has && mt5Info && <div className="int-meta">Compte {mt5Info.login} · {mt5Info.server}</div>}
           <div className="int-act">
             {mt5Has ? (
               <>
-                {(mt5Status === 'auth_failed' || mt5Status === 'error') && <a className="btn btn-p btn-sm" href="/connect/mt5">Corriger mes identifiants</a>}
+                {(mt5Status === 'auth_failed' || mt5Status === 'error') && <a className="btn btn-p btn-sm" href="/connect/mt5">Corriger les identifiants</a>}
                 <button className="btn btn-s btn-sm" onClick={disconnectMt5} disabled={mt5Saving}>{mt5Saving ? 'Déconnexion…' : 'Déconnecter'}</button>
               </>
             ) : mt5Checked ? (
@@ -1853,7 +1854,7 @@ namespace CaldraBot
           </div>
           {ctLive.conflict && (
             <div className="callout warn" style={{ marginBottom: 14 }}>
-              <div><b style={{ color: C.tx, fontWeight: 500 }}>Ce compte cTrader est déjà relié à un autre compte Caldra.</b> Un compte de trading ne peut être connecté qu’à un seul compte Caldra : déconnecte-le de l’autre compte, ou connecte un autre compte cTrader.</div>
+              <div><b style={{ color: C.tx, fontWeight: 500 }}>Ce compte cTrader est déjà relié à un autre compte Caldra.</b> Un compte de trading ne peut être connecté qu’à un seul compte Caldra : il faut le déconnecter de l’autre compte, ou connecter un autre compte cTrader.</div>
             </div>
           )}
           {!ctLive.conflict && (
@@ -1861,8 +1862,8 @@ namespace CaldraBot
               {ctLive.connected
                 ? ctEnvsLabel(ctEnvs)
                 : ctLive.pending
-                ? 'Autorisation reçue. Caldra récupère tes comptes, cette carte se met à jour toute seule.'
-                : 'Tu te connectes sur la page officielle de cTrader avec ton cTrader ID, puis tu autorises un accès en lecture seule à tes comptes.'}
+                ? 'Autorisation reçue. Caldra récupère les comptes, cette carte se met à jour automatiquement.'
+                : 'Connexion sur la page officielle de cTrader avec le cTrader ID, puis autorisation d’un accès en lecture seule aux comptes.'}
             </p>
           )}
           <div className="int-act">
@@ -1883,11 +1884,11 @@ namespace CaldraBot
           </div>
           <p className="int-p">
             {!ibkrHas
-              ? 'Il te faut un token Flex et l’identifiant d’une requête Flex « Trade Confirmation », à créer dans le portail client IBKR.'
+              ? 'Connexion avec un token Flex et l’identifiant d’une requête Flex « Trade Confirmation », à créer dans le portail client IBKR.'
               : ibkrStatus === 'auth_failed'
-              ? 'Token Flex refusé par IBKR. Corrige-le avec un token valide.'
+              ? 'Token Flex refusé par IBKR. Un token valide est nécessaire.'
               : ibkrStatus === 'error'
-              ? 'La synchronisation avec IBKR a échoué. Vérifie ton token et l’identifiant de requête, ou réessaie plus tard.'
+              ? 'La synchronisation avec IBKR a échoué. Vérifier le token et l’identifiant de requête, ou réessayer plus tard.'
               : ibkrStatus === 'connected'
               ? (ibkrSync ? `Dernière synchronisation ${relTime(ibkrSync)}.` : 'Première synchronisation en cours.')
               : 'Token enregistré. La première synchronisation est en cours.'}
@@ -1895,7 +1896,7 @@ namespace CaldraBot
           <div className="int-act">
             {ibkrHas ? (
               <>
-                {(ibkrStatus === 'auth_failed' || ibkrStatus === 'error') && <a className="btn btn-p btn-sm" href="/connect/ibkr">Corriger mon token</a>}
+                {(ibkrStatus === 'auth_failed' || ibkrStatus === 'error') && <a className="btn btn-p btn-sm" href="/connect/ibkr">Corriger le token</a>}
                 <button className="btn btn-s btn-sm" onClick={disconnectIbkr} disabled={ibkrSaving}>{ibkrSaving ? 'Déconnexion…' : 'Déconnecter'}</button>
               </>
             ) : ibkrChecked ? (
@@ -1913,12 +1914,12 @@ namespace CaldraBot
           </div>
           <p className="int-p">
             {!tvRow
-              ? 'Une extension Chrome lit tes exécutions sur la plateforme web Tradovate, comptes prop firm compris. Aucun mot de passe partagé, aucun abonnement API.'
+              ? 'Une extension Chrome lit les exécutions sur la plateforme web Tradovate, comptes prop firm compris. Aucun mot de passe partagé, aucun abonnement API.'
               : tvLive
               ? `Flux reçu${tvAccounts.length ? ` sur ${tvAccounts.length} compte${tvAccounts.length > 1 ? 's' : ''}` : ''}. Chaque trade est analysé à l’ouverture et à la clôture.`
               : !tvRow.last_sync_at
-              ? 'Extension reliée. Ouvre Tradovate dans ce navigateur : la carte passe au vert dès que la plateforme est chargée.'
-              : `Dernier signal de Tradovate ${relTime(tvRow.last_sync_at)}. Garde un onglet Tradovate ouvert pendant ta session ; à sa réouverture, les trades de la journée sont rattrapés.`}
+              ? 'Extension reliée. La carte passe au vert dès que Tradovate est ouvert et chargé dans ce navigateur.'
+              : `Dernier signal de Tradovate ${relTime(tvRow.last_sync_at)}. Un onglet Tradovate doit rester ouvert pendant la session ; à sa réouverture, les trades de la journée sont rattrapés.`}
           </p>
           {tvAccounts.length > 0 && <div className="int-meta">{tvAccounts.slice(0, 3).join(' · ')}{tvAccounts.length > 3 ? ` · +${tvAccounts.length - 3}` : ''}</div>}
           <div className="int-act">
@@ -1935,7 +1936,7 @@ namespace CaldraBot
         </div>
       </section>
 
-      <div className="sec-h"><h2>Canaux d’alerte</h2><p>Reçois tes alertes de niveau 2 et 3 en dehors de Caldra, un message par trade.</p></div>
+      <div className="sec-h"><h2>Canaux d’alerte</h2><p>Alertes de niveau 2 et 3 envoyées en dehors de Caldra, un message par trade.</p></div>
       <section className="int-grid">
         {/* Discord */}
         <div className="sl-card int-card">
@@ -1944,7 +1945,7 @@ namespace CaldraBot
             <div style={{ minWidth: 0 }}><h3>Discord</h3><small>Webhook · tous les plans</small></div>
             {savedHook && badge('Configuré', 'ok')}
           </div>
-          <p className="int-p">Colle l’URL du webhook de ton salon : Paramètres du salon, Intégrations, Webhooks.</p>
+          <p className="int-p">URL du webhook du salon, à copier depuis Paramètres du salon, Intégrations, Webhooks.</p>
           <div className="fm-field" style={{ marginTop: 'auto' }}>
             <label htmlFor="int-discord">URL du webhook</label>
             <input id="int-discord" className="fm-input" value={webhookUrl} onChange={e => { setWebhookUrl(e.target.value); setWebhookSave('idle') }} />
@@ -1958,7 +1959,7 @@ namespace CaldraBot
             <div style={{ minWidth: 0 }}><h3>Telegram {!intIsMax && <span className="tag max">MAX</span>}</h3><small>Bot personnel · plan Max</small></div>
             {intIsMax && savedTg && badge('Configuré', 'ok')}
           </div>
-          {intIsMax && <p className="int-p">Crée ton bot avec @BotFather pour obtenir son token, puis récupère ton Chat ID avec @userinfobot.</p>}
+          {intIsMax && <p className="int-p">Token du bot à obtenir auprès de @BotFather, Chat ID à récupérer avec @userinfobot.</p>}
           {intIsMax ? (
             <div className="fm-grid" style={{ marginTop: 'auto' }}>
               <div className="fm-field">
@@ -1972,7 +1973,7 @@ namespace CaldraBot
             </div>
           ) : (
             <div className="upsell" style={{ marginTop: 'auto' }}>
-              <p>Les alertes sur ton téléphone via ton propre bot Telegram sont incluses dans le plan <b>Max</b>.</p>
+              <p>Les alertes sur téléphone via un bot Telegram personnel sont incluses dans le plan <b>Max</b>.</p>
               {onUpgrade && <button className="btn btn-p btn-sm" onClick={onUpgrade}>Voir le plan Max</button>}
             </div>
           )}
@@ -1992,7 +1993,7 @@ namespace CaldraBot
           <small>{hasKey ? 'clé active' : 'aucune clé'}</small>
         </summary>
         <div className="adv-body">
-          <p className="int-p">Optionnel. La clé sert uniquement à envoyer tes trades depuis une plateforme non listée, avec ton propre script (POST /api/ingest). Les connexions MetaTrader 5, cTrader et Interactive Brokers gèrent leur clé toutes seules.</p>
+          <p className="int-p">Optionnel. La clé sert uniquement à envoyer des trades depuis une plateforme non listée, avec un script personnel (POST /api/ingest). Les connexions MetaTrader 5, cTrader et Interactive Brokers gèrent leur clé automatiquement.</p>
           {prefix ? (
             <div className="key">
               <code>{prefix}<span style={{ opacity: .35 }}>{'•'.repeat(18)}</span></code>
@@ -2016,7 +2017,7 @@ namespace CaldraBot
           )}
           {newKey && (
             <div className="callout ok" style={{ marginTop: 10, flexDirection: 'column', gap: 10 }}>
-              <div>Copie ta clé maintenant : elle ne sera plus affichée.</div>
+              <div>Clé à copier maintenant : elle ne sera plus affichée.</div>
               <div className="key" style={{ width: '100%', boxSizing: 'border-box' }}>
                 <code>{newKey}</code>
                 <button className="btn btn-s btn-sm" onClick={copyKey}>{keyCopied ? 'Copiée' : 'Copier'}</button>
@@ -3138,16 +3139,20 @@ function Ico({ name, size = 16 }: { name: string; size?: number }) {
 
 const DANGER = '#ef6f5e'
 
-// Barre d'onglets mobile : fine et basse (8 px du bas, ou juste au-dessus de la barre
-// d'accueil iOS). Les éléments flottants (menu Configuration, toasts, barre
-// d'enregistrement) se placent au-dessus.
-const TB_B = 'max(8px, calc(env(safe-area-inset-bottom) - 8px))'
+// Barre d'onglets mobile : fine et basse, 8 px au-dessus du bas de la page (dans Safari,
+// juste au-dessus de sa barre d'outils). Dans l'app installée sur iPhone, la page descend
+// jusqu'au bord de l'écran : la barre remonte alors au-dessus de la zone du geste
+// d'accueil (34 px). Les éléments flottants (menu Configuration, toasts, barre
+// d'enregistrement) suivent la même variable.
+const TB_B = 'var(--tb-b)'
 
 function shellCss(C: Palette) {
   const dark = C.bg === '#000000'
   const glass = dark ? 'rgba(16,17,21,.82)' : 'rgba(255,255,255,.86)'
   const glassRing = dark ? '#101115' : '#ffffff'
   return `
+  :root{--tb-b:max(8px, calc(env(safe-area-inset-bottom) - 8px))}
+  @media (display-mode: standalone){@supports (-webkit-touch-callout: none){:root{--tb-b:max(34px, calc(env(safe-area-inset-bottom) + 2px))}}}
   .cd-app{display:grid;grid-template-columns:240px minmax(0,1fr);height:100vh;background:${C.bg};color:${C.tx};font-family:${SANS};letter-spacing:-.011em;-webkit-font-smoothing:antialiased}
   .cd-rail{display:flex;flex-direction:column;border-right:1px solid ${C.b};padding:20px 14px 14px;min-height:0;overflow-y:auto}
   .cd-logo{display:flex;align-items:baseline;gap:9px;padding:2px 10px 22px}
