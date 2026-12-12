@@ -1,9 +1,57 @@
-# Tradovate (futures) : connexion par extension Chrome
+# Tradovate (futures) : connexion directe NinjaTrader, extension Chrome en secours
 
-État au 2026-12-12. Voie active : l'extension **« Caldra pour Tradovate »**. Voie OAuth
-officielle : en attente d'identifiants partenaire NinjaTrader (voir la fin du document).
+État au 2026-12-12. **Voie principale : connexion directe** par le serveur MCP officiel de
+NinjaTrader (OAuth 2.1, aucun accord partenaire nécessaire). **Voie de secours : l'extension
+« Caldra pour Tradovate »** (`/connect/tradovate/extension`), pour les comptes que NinjaTrader
+refuserait. Une seule méthode à la fois par utilisateur.
 
-## Pourquoi une extension
+## Connexion directe (serveur MCP de NinjaTrader)
+
+NinjaTrader a ouvert en septembre 2026 un serveur MCP (Model Context Protocol, bêta) pour
+les comptes Tradovate et NinjaTrader : `https://mcp-demo.tradovateapi.com/mcp` et
+`https://mcp-live.tradovateapi.com/mcp`. Il accepte l'inscription automatique des clients
+OAuth (RFC 7591, `https://{env}.tradovateapi.com/auth/register`) : Caldra s'inscrit seul,
+sans identifiants partenaire.
+
+- **Contrainte** : seules les adresses de retour locales sont acceptées
+  (`http://127.0.0.1:47917/caldra` ; getcaldra.com et vercel.app sont refusées :
+  `invalid_redirect_uri`). Le trader approuve sur la page NinjaTrader, son navigateur affiche
+  « site inaccessible » sur 127.0.0.1, il **colle l'adresse** dans Caldra. Le serveur vérifie
+  `state` et `iss`, puis échange le code (PKCE S256, paramètre `resource` obligatoire, y
+  compris au renouvellement).
+- **Prop firms** : elles tournent sur l'environnement démo → choix « Prop firm, évaluation
+  ou démo » = `demo`. NinjaTrader écrit que les comptes prop firm ne sont « pas encore pris
+  en charge » : à valider avec un vrai compte. Si aucun compte n'est accessible, la page le
+  dit et renvoie vers l'extension.
+- **Jetons** : accès ~80 min, refresh ~26 h glissantes, **à usage unique** (rotation).
+  Stockés chiffrés (`lib/secretCrypto.ts`, `MT5_ENC_KEY`). Le worker renouvelle 12 min avant
+  l'expiration sous verrou (`refresh_lock_until`) : **un seul worker à la fois**.
+- **Lecture** : `tradovate://account-list` (comptes), outil `fill_history` (exécutions des
+  4 derniers jours, toutes les 15 s), `tradovate://product-catalog` (valeur du point). Les
+  exécutions sont reconstruites en allers-retours par `extension/tradovate/core.js` (même
+  code que l'extension), copies de trades ignorées (±5 s), rien avant `connected_at`.
+  Format des exécutions lu de façon tolérante ; échantillons bruts dans la colonne `diag`.
+- **Écriture** : jamais. Le trader décoche Trade, Manage Alerts, Manage Risk Settings sur
+  la page de consentement. Révocable dans Tradovate : Application Settings, App Permissions.
+
+```
+/connect/tradovate  → POST /api/tradovate/mcp/start   (client DCR en cache, PKCE, state 20 min)
+                    → page NinjaTrader (web.ninjatrader.com/oauth?env=…) → Approve
+                    → adresse 127.0.0.1…?code=…&state=…&iss=… collée
+                    → POST /api/tradovate/mcp/finish  (échange, lecture des comptes, clé
+                       d'ingest « Tradovate-MCP-<env> », extension déliée)
+worker/tradovate-mcp-worker.js (VPS, tâche CaldraTradovateWorker)
+                    → jeton renouvelé, fill_history, core.js → POST /api/ingest (open + close)
+```
+
+Tables (migration `lib/migrations/tradovate_mcp.sql`, v2.26) : `tradovate_mcp_connections`
+(une ligne par user et environnement ; côté client, colonnes d'état seulement, jamais
+`select('*')`) et `tradovate_oauth_clients` (client inscrit par environnement, service role).
+
+Tests : `npm run test:tradovate` (faux serveur OAuth + MCP, faux `/api/ingest`). Déploiement
+du worker : `worker/SETUP-VPS.md` section 10 (une commande PowerShell).
+
+## Extension Chrome (secours) : pourquoi elle existe
 
 - L'API Tradovate n'est plus ouverte : les identifiants OAuth ne sont délivrés qu'aux
   partenaires validés de l'écosystème NinjaTrader, et la clé API personnelle exige un compte
@@ -102,10 +150,10 @@ Test de bout en bout avec un compte démo Tradovate (gratuit) :
 
 Microsoft Edge Add-ons (gratuit) accepte le même zip.
 
-## Voie OAuth officielle (plus tard)
+## Voie OAuth partenaire (abandonnée au profit du MCP)
 
-Le code est prêt (`/api/tradovate/connect`, `/api/tradovate/callback`, `worker/tradovate-worker.js`)
-mais inactif sans `TRADOVATE_CLIENT_ID` / `TRADOVATE_CLIENT_SECRET`. Points à corriger dans le
+La connexion directe MCP rend cette voie inutile. Le code reste (`/api/tradovate/connect`,
+`/api/tradovate/callback`, `worker/tradovate-worker.js`) mais inactif sans `TRADOVATE_CLIENT_ID` / `TRADOVATE_CLIENT_SECRET`. Points à corriger dans le
 worker avant tout déploiement : `fillPair/deps` attend l'id de position, le produit se lit via
 `contractMaturity`, le `refresh_token` est à usage unique (rotation).
 

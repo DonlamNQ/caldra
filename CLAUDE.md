@@ -41,7 +41,8 @@ caldra/
 │   │   ├── ConnectShell.tsx          # Coque commune des pages de connexion (même style que l'onboarding)
 │   │   ├── mt5/page.tsx              # Connexion MT5 (numéro, serveur, mot de passe investisseur)
 │   │   ├── ibkr/page.tsx             # Connexion IBKR (token Flex + ID de requête)
-│   │   └── tradovate/page.tsx        # Connexion Tradovate par extension Chrome (installer, relier, flux)
+│   │   └── tradovate/page.tsx        # Connexion Tradovate directe (OAuth NinjaTrader, adresse 127.0.0.1 collée) ;
+│   │                                 #   tradovate/extension/page.tsx = extension Chrome (secours)
 │   ├── dashboard/
 │   │   ├── page.tsx                  # Server Component — charge alertes/trades du jour
 │   │   └── DashboardClient.tsx       # Shell (barre latérale NAV_GROUPS + shellCss ; sur mobile : barre
@@ -70,8 +71,9 @@ caldra/
 │       ├── report/weekly/route.ts    # GET — rapport hebdo (PDF)
 │       ├── cron/weekly-report/route.ts # POST — cron rapport hebdo
 │       ├── ctrader/                  # connect / callback / disconnect (OAuth cTrader)
-│       ├── tradovate/                # link (clé pour l'extension) / heartbeat (présence du flux) /
-│       │                             #   disconnect ; connect + callback = OAuth partenaire (inactif)
+│       ├── tradovate/                # mcp/start + mcp/finish + mcp/disconnect = connexion directe (serveur MCP
+│       │                             #   NinjaTrader) ; link / heartbeat / disconnect = extension ;
+│       │                             #   connect + callback = OAuth partenaire (inactif)
 │       └── billing/
 │           ├── checkout/route.ts     # POST — crée Stripe Checkout Session
 │           ├── portal/route.ts       # POST — lien Stripe Customer Portal
@@ -457,9 +459,12 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - **Chantier 3 — notifications positives** : cron `daily-nudges` restructuré, AU MAX 1 positif/jour (session propre, série de discipline jalons 3/5/10/20, garde-fou respecté/sang-froid, bilan hebdo). Rien sans trade ou un jour d'alerte L3. « Session propre » exige une surveillance CONTINUE (via `last_sync_at`). Toggle utilisateur `detector_config.__prefs.positive_nudges` (tous plans, défaut on). Bilan hebdo reste en règles (pas d'IA, clé Anthropic absente).
 - **⚠️ Migration en attente (NON appliquée)** : `lib/migrations/ctrader_last_sync_at.sql` ajoute `last_sync_at` à `ctrader_accounts`. Tant qu'elle n'est pas exécutée + worker cTrader redéployé (heartbeat ajouté dans `worker/ctrader-worker.js`), « session propre » est retenue pour les comptes cTrader (MT5/IBKR OK).
 
-### ✅ Tradovate / futures par extension Chrome (2026-12-12)
+### ✅ Tradovate / futures : connexion directe + extension en secours (2026-12-12)
 - **Problème** : l'API Tradovate n'est ouverte qu'aux partenaires NinjaTrader validés ; la clé perso exige un compte réel financé + 25 $/mois et **exclut les comptes prop firm**.
-- **Solution** : extension Chrome « Caldra pour Tradovate » (`extension/tradovate`). Elle lit le flux WebSocket que la plateforme web reçoit déjà (tous les comptes, prop firms comprises, ordres passés d'où que ce soit), reconstruit les allers-retours et poste ouverture + clôture à `/api/ingest` (clé label `Tradovate`). Aucun mot de passe, lecture seule.
-- Liaison : `/connect/tradovate` → `POST /api/tradovate/link` → clé remise à l'extension par `postMessage` (pont `bridge.js`). Présence : `POST /api/tradovate/heartbeat` → `tradovate_accounts.last_sync_at` (table v2.25, appliquée en prod ; client = colonnes d'état seulement, jamais `select('*')`).
-- `/api/ingest` : une clôture met aussi à jour `size` et `entry_price` (position renforcée après l'ouverture).
-- Reste côté fondateur : publier sur le Chrome Web Store (guide dans `docs/tradovate.md`), puis renseigner `NEXT_PUBLIC_TRADOVATE_EXTENSION_URL`. En attendant, la page propose le zip (`/downloads/caldra-tradovate.zip`, mode développeur). Voie OAuth officielle : demande partenaire à envoyer (modèle dans la doc).
+- **Voie principale : connexion directe** par le serveur MCP officiel de NinjaTrader (`mcp-{demo|live}.tradovateapi.com/mcp`, bêta depuis 09/2026), OAuth 2.1 avec inscription automatique du client (RFC 7591), sans accord partenaire. Seule l'adresse de retour locale `http://127.0.0.1:47917/caldra` est acceptée : le trader approuve sur la page NinjaTrader puis **colle l'adresse** dans `/connect/tradovate`. Prop firms = environnement **démo** (non garanti par NinjaTrader, à valider avec un vrai compte).
+  - Routes `app/api/tradovate/mcp/{start,finish,disconnect}`, helpers `lib/tradovateMcp.ts`, table `tradovate_mcp_connections` + `tradovate_oauth_clients` (migration v2.26 `lib/migrations/tradovate_mcp.sql`). Jetons chiffrés (`MT5_ENC_KEY`), refresh token à usage unique → **un seul worker** (verrou `refresh_lock_until`).
+  - Worker `worker/tradovate-mcp-worker.js` sur le VPS (tâche `CaldraTradovateWorker`, installé par `install-tradovate-task.ps1`, SETUP-VPS section 10) : `fill_history` toutes les 15 s, reconstruction par `extension/tradovate/core.js`, ouverture + clôture → `/api/ingest` (clé label `Tradovate-MCP-<env>`).
+- **Secours : extension Chrome** « Caldra pour Tradovate » (`extension/tradovate`, page `/connect/tradovate/extension`) : lit le flux WebSocket de la plateforme web (prop firms comprises), clé label `Tradovate`, présence via `POST /api/tradovate/heartbeat` → `tradovate_accounts.last_sync_at` (v2.25). Client = colonnes d'état seulement, jamais `select('*')`.
+- Une seule méthode à la fois : la connexion directe délie l'extension, relier l'extension retire la connexion directe.
+- `/api/ingest` : une clôture met aussi à jour `size` et `entry_price` ; les ouvertures envoyées avec une clé `Tradovate*` sont dédoublonnées (actif + sens + heure d'entrée).
+- Reste : appliquer la migration v2.26 en prod, installer le worker sur le VPS, tester avec un vrai compte (prop firm et réel). Extension : publication Chrome Web Store (`docs/tradovate.md`). Doc complète : `docs/tradovate.md`.
