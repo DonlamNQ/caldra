@@ -14,7 +14,7 @@ import { CUSTOM_DEFAULTS, CUSTOM_PROPFIRM_ID, type PropFirmCustom } from '@/lib/
 
 const C = {
   v: '#9984d8',
-  sf: '#050607', sf2: '#0b0c0f',
+  sf: '#0c0d10', sf2: '#15161a',
   b: 'rgba(255,255,255,.08)', b2: 'rgba(255,255,255,.13)', b3: 'rgba(255,255,255,.24)',
   tm: 'rgba(255,255,255,.86)', td: 'rgba(255,255,255,.58)', te: 'rgba(255,255,255,.40)',
   g: '#3fcb7f', danger: '#ef6f5e',

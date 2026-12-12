@@ -5,7 +5,7 @@ import { SiteStyle } from '@/components/site/SiteKit'
 
 /* ──────────────────────────────────────────────────────────────────────────
    Landing Caldra, style « observatoire de nuit »
-   Fond noir, cartes carbone #050607 (rayon 16px), titres et interface en
+   Fond noir, cartes carbone #0c0d10 (rayon 16px), titres et interface en
    Geist (la police de l'app), boutons blancs (rayon 6px),
    aucune ombre portée. Violet #9984d8 et vert #3fcb7f réservés aux données
    et aux états (courbes, niveaux d'alerte, direct). Les bases communes

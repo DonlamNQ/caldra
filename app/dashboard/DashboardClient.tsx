@@ -13,12 +13,13 @@ import { isMaxPlan, isPaidPlan, MAX_ONLY_DETECTORS } from '@/lib/plans'
 import { DETECTOR_DEFS } from '@/lib/detectors'
 import { ALERT_ICONS } from '@/lib/alertIcons'
 import { alertNotif } from '@/lib/notifContent'
+import { ALERT_FAMILIES, alertFamily } from '@/lib/alertFamilies'
 import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, resolvePropFirm, readCustomPropFirm, customPreset, phasesFor, CUSTOM_PROPFIRM_ID, CUSTOM_DEFAULTS, type PropFirmPhase } from '@/lib/propfirms'
 import { rulesTz, tzOffsetMin, detectTz, TZ_GROUPS, tzLabel } from '@/lib/tz'
 // ── Palette ────────────────────────────────────────────────────────────────────
 const C_DARK = {
   red: '#9984d8', rd: 'rgba(153,132,216,.14)', rb: 'rgba(153,132,216,.32)', rg: 'rgba(153,132,216,.07)',
-  bg: '#000000', sf: '#050607', sf2: '#0b0c0f',
+  bg: '#000000', sf: '#0c0d10', sf2: '#15161a',  // cartes éclaircies (2026-12-12) : visibles aussi sur écran d'ordinateur
   b: 'rgba(255,255,255,.08)', b2: 'rgba(255,255,255,.13)', b3: 'rgba(255,255,255,.24)',
   tx: '#ffffff', tm: 'rgba(255,255,255,.86)', td: 'rgba(255,255,255,.58)', te: 'rgba(255,255,255,.40)',
   g: '#3fcb7f', o: '#f5a623',
@@ -181,9 +182,7 @@ function LiveClock() {
   return <span style={{ fontFamily: SANS, fontSize: 11, color: C.td }}>{time}</span>
 }
 
-// ── BehaviorProfile — tous les types d'alerte suivis ─────────────────────────────
-// Un repère par détecteur actif pour ce compte (plan, réglages, mode prop firm) ; ceux
-// déclenchés aujourd'hui ressortent en violet avec leur nombre, en tête de liste.
+// ── Icône d'alerte (glyphes de lib/alertIcons.ts, partagés avec les notifications) ──
 function AlertIcon({ type, size = 13 }: { type: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
@@ -205,30 +204,103 @@ function trackedDetectors(plan: string | undefined, rules: TradingRules | null):
   )
 }
 
-function BehaviorProfile({ alerts, plan, rules }: { alerts: AlertRow[]; plan?: string; rules: TradingRules | null }) {
-  const fired = new Map<string, { count: number; level: number }>()
+// ── Profil comportemental : hexagone des 6 familles d'alertes ─────────────────────
+// Une branche par famille (lib/alertFamilies.ts). Chaque branche part de 100 et se
+// creuse à chaque alerte de sa famille (N1 −15, N2 −25, N3 −40) ; la forme glisse vers
+// son nouvel état quand une alerte arrive en direct.
+const FAM_HIT: Record<number, number> = { 1: 15, 2: 25, 3: 40 }
+
+function familyScores(alerts: AlertRow[]) {
+  const scores = ALERT_FAMILIES.map(() => 100)
+  const counts = ALERT_FAMILIES.map(() => new Map<string, number>())
   for (const a of alerts) {
-    const t = a.type ?? ''
-    if (!t) continue
-    const f = fired.get(t) ?? { count: 0, level: 0 }
-    f.count += 1
-    f.level = Math.max(f.level, a.level ?? 1)
-    fired.set(t, f)
+    const t = a.type ?? (a as any).pattern ?? ''
+    const i = ALERT_FAMILIES.findIndex(f => f.id === alertFamily(t))
+    if (i < 0) continue
+    const lvl = a.level ?? a.severity ?? 1
+    scores[i] = Math.max(0, scores[i] - (FAM_HIT[lvl] ?? FAM_HIT[1]))
+    counts[i].set(t, (counts[i].get(t) ?? 0) + 1)
   }
-  const tracked = trackedDetectors(plan, rules)
-  const types = [...tracked, ...[...fired.keys()].filter(t => !tracked.includes(t))]
-  const items = types.map((t, i) => ({ type: t, i, ...(fired.get(t) ?? { count: 0, level: 0 }) }))
-    .sort((x, y) => (y.count > 0 ? 1 : 0) - (x.count > 0 ? 1 : 0) || y.level - x.level || y.count - x.count || x.i - y.i)
+  return { scores, counts }
+}
+
+// Interpole les valeurs affichées vers la cible (700 ms) ; au premier rendu la forme
+// part de l'hexagone plein.
+function useTween(target: number[], ms = 700): number[] {
+  const from = useRef<number[]>(target.map(() => 100))
+  const [shown, setShown] = useState<number[]>(from.current)
+  const key = target.join(',')
+  useEffect(() => {
+    const start = from.current
+    if (start.join(',') === key) return
+    let raf = 0
+    const t0 = performance.now()
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / ms)
+      const e = 1 - Math.pow(1 - k, 3)
+      const cur = target.map((v, i) => start[i] + (v - start[i]) * e)
+      from.current = cur
+      setShown(cur)
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return shown
+}
+
+function FamilyRadar({ alerts, plan, rules }: { alerts: AlertRow[]; plan?: string; rules: TradingRules | null }) {
+  const C = useContext(ThemeCtx)
+  const { scores, counts } = familyScores(alerts)
+  const shown = useTween(scores)
+  const tracked = new Set(trackedDetectors(plan, rules))
+  const max = isMaxPlan(plan)
+  const n = ALERT_FAMILIES.length, W = 260, H = 184, cx = 130, cy = 90, r = 54
+  const ang = (i: number) => (i * 2 * Math.PI / n) - Math.PI / 2
+  const pt = (i: number, rad: number): [number, number] => [cx + rad * Math.cos(ang(i)), cy + rad * Math.sin(ang(i))]
+  const path = (rad: (i: number) => number) =>
+    Array.from({ length: n }, (_, i) => { const [x, y] = pt(i, rad(i)); return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}` }).join(' ') + 'Z'
+  const avg = shown.reduce((s, v) => s + v, 0) / n
+  const col = scoreTone(avg, C)
+
   return (
-    <div className="bp">
-      {items.map(it => (
-        <span key={it.type} className={`bp-chip${it.count ? ' on' : ''}${it.level >= 3 ? ' l3' : ''}`} title={it.count ? `Déclenchée ${it.count} fois aujourd’hui` : 'Aucune alerte aujourd’hui'}>
-          <AlertIcon type={it.type} />
-          {alertLabel(it.type)}
-          {it.count > 1 && <em>×{it.count}</em>}
-        </span>
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Profil comportemental par famille d'alertes"
+      style={{ width: '100%', maxWidth: 290, height: 'auto', display: 'block', margin: '2px auto 0', overflow: 'visible' }}>
+      {[0.25, 0.5, 0.75, 1].map(lv => (
+        <path key={lv} d={path(() => r * lv)} fill="none" stroke={lv === 1 ? C.b2 : C.b} strokeWidth={lv === 1 ? 0.8 : 0.5} />
       ))}
-    </div>
+      {ALERT_FAMILIES.map((_, i) => { const [x, y] = pt(i, r); return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke={C.b} strokeWidth={0.5} /> })}
+      <path d={path(i => r * Math.max(shown[i], 4) / 100)} fill={col} fillOpacity={0.13} stroke={col} strokeWidth={1.4} strokeLinejoin="round" />
+      {shown.map((v, i) => { const [x, y] = pt(i, r * Math.max(v, 4) / 100); return <circle key={i} cx={x} cy={y} r={2.6} fill={col} /> })}
+      {ALERT_FAMILIES.map((f, i) => {
+        const [x, y] = pt(i, r + 14)
+        const cos = Math.cos(ang(i)), sin = Math.sin(ang(i))
+        const anchor = cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle'
+        const on = f.types.some(t => tracked.has(t))
+        const hit = scores[i] < 100
+        const value = on ? String(Math.round(shown[i])) : f.types.some(t => !MAX_ONLY_DETECTORS.has(t)) || max ? '—' : 'Max'
+        const words = f.label.split(' ')
+        const label = anchor !== 'middle' && words.length > 1 ? [words[0], words.slice(1).join(' ')] : [f.label]
+        const lines = [...label, value]
+        const y0 = sin < -0.9 ? y + 2 - (lines.length - 1) * 12 : sin > 0.9 ? y + 8 : y - ((lines.length - 1) * 12) / 2 + 4
+        const fired = [...counts[i].entries()].map(([t, c]) => `${alertLabel(t)}${c > 1 ? ` ×${c}` : ''}`)
+        const tip = `${f.label} : ${f.desc}${!on ? (value === 'Max' ? '\nFamille suivie avec le plan Max.' : '\nAucune alerte active dans cette famille.') : fired.length ? `\nAujourd'hui : ${fired.join(', ')}.` : ''}`
+        return (
+          <g key={f.id} opacity={on ? 1 : 0.55}>
+            <title>{tip}</title>
+            {lines.map((ln, k) => {
+              const isVal = k === lines.length - 1
+              return (
+                <text key={k} x={x} y={y0 + k * 12} textAnchor={anchor} fontFamily={SANS}
+                  fontSize={isVal ? 11 : 10.5} fontWeight={isVal ? 600 : 400}
+                  fill={isVal ? (hit ? C.tx : C.te) : (hit ? C.tm : C.td)}
+                  style={{ fontVariantNumeric: 'tabular-nums' }}>{ln}</text>
+              )
+            })}
+          </g>
+        )
+      })}
+    </svg>
   )
 }
 
@@ -3066,9 +3138,10 @@ function Ico({ name, size = 16 }: { name: string; size?: number }) {
 
 const DANGER = '#ef6f5e'
 
-// Barre d'onglets mobile : fine, à 12 px au-dessus de la zone sûre (barre d'accueil iOS).
-// Les éléments flottants (menu Configuration, toasts, barre d'enregistrement) se placent au-dessus.
-const TB_B = 'calc(12px + env(safe-area-inset-bottom))'
+// Barre d'onglets mobile : fine et basse (8 px du bas, ou juste au-dessus de la barre
+// d'accueil iOS). Les éléments flottants (menu Configuration, toasts, barre
+// d'enregistrement) se placent au-dessus.
+const TB_B = 'max(8px, calc(env(safe-area-inset-bottom) - 8px))'
 
 function shellCss(C: Palette) {
   const dark = C.bg === '#000000'
@@ -3110,6 +3183,8 @@ function shellCss(C: Palette) {
   .cd-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
   .cd-mtop,.cd-tabbar,.cd-sheet,.cd-sheet-bg{display:none}
   @media(max-width:900px){
+    /* Pas d'effet élastique en bout de page : sur iPhone il entraînait la barre du bas avec lui. */
+    html,body{overscroll-behavior-y:none}
     .cd-app{grid-template-columns:1fr;height:auto;min-height:100dvh}
     .cd-rail,.cd-head{display:none}
     .cd-mtop{display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;position:sticky;top:0;z-index:60;background:${C.bg};border-bottom:1px solid ${C.b}}
@@ -3182,13 +3257,6 @@ function shellCss(C: Palette) {
   .sl-det{display:flex;gap:22px;flex-wrap:wrap;margin:2px 8px 8px 62px;padding:12px 14px;border-radius:10px;background:${C.bg};border:1px solid ${C.b};animation:fadeIn .15s}
   .sl-det small{display:block;font-size:11px;color:${C.te};margin-bottom:2px}
   .sl-det span{font-size:12.5px;color:${C.tm};font-variant-numeric:tabular-nums}
-  .bp{display:flex;flex-wrap:wrap;gap:6px}
-  .bp-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 8px;border-radius:99px;border:1px solid ${C.b};font-size:12px;line-height:1.25;color:${C.te};white-space:nowrap}
-  .bp-chip svg{flex-shrink:0;opacity:.65}
-  .bp-chip.on{color:${C.tx};border-color:${C.red}59;background:${C.red}14}
-  .bp-chip.on svg{color:${C.red};opacity:1}
-  .bp-chip.on.l3{border-color:${C.red}a6;background:${C.red}2b}
-  .bp-chip em{font-style:normal;font-size:11px;color:${C.red};font-variant-numeric:tabular-nums}
   .sl-mini{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;margin-top:10px}
   .sl-mini div{text-align:center;padding:8px 4px;border-radius:10px;background:${C.bg};border:1px solid ${C.b}}
   .sl-mini b{display:block;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
@@ -3607,8 +3675,7 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
     ? 'Un comportement à risque a été détecté. Reste attentif.'
     : 'Plusieurs alertes actives. Relis tes règles avant de continuer.'
 
-  const firedTypes = new Set(alerts.map(a => a.type).filter(Boolean)).size
-  const trackedCount = trackedDetectors(plan, rules).length
+  const famHit = familyScores(alerts).scores.filter(v => v < 100).length
 
   // Barre neutre, violette dès 80 % de la limite ; chiffres toujours en blanc.
   const guardCol = (pct: number) => pct >= 80 ? C.red : C.b3
@@ -3769,8 +3836,8 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
         </div>
 
         <div className="sl-card">
-          <div className="sl-ct"><h2>Profil comportemental</h2><span>{firedTypes === 0 ? `${trackedCount} alertes suivies, aucune déclenchée` : `${firedTypes} déclenchée${firedTypes > 1 ? 's' : ''} sur ${trackedCount}`}</span></div>
-          <BehaviorProfile alerts={alerts} plan={plan} rules={rules} />
+          <div className="sl-ct"><h2>Profil comportemental</h2><span>{famHit === 0 ? 'aucune famille touchée' : `${famHit} famille${famHit > 1 ? 's' : ''} touchée${famHit > 1 ? 's' : ''}`}</span></div>
+          <FamilyRadar alerts={alerts} plan={plan} rules={rules} />
         </div>
       </section>
 
@@ -4444,7 +4511,7 @@ export default function DashboardClient({
 
 
       {milestone && (
-        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(63,203,127,.45)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(63,203,127,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
+        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#15161a', border: '1px solid rgba(63,203,127,.45)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(63,203,127,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
           <div style={{ fontSize: 22, flexShrink: 0 }}>🏆</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 10, color: '#3fcb7f', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Jalon atteint</div>
@@ -4455,7 +4522,7 @@ export default function DashboardClient({
       )}
 
       {reminder && !milestone && (
-        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(153,132,216,.4)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(0,0,0,.4)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
+        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#15161a', border: '1px solid rgba(153,132,216,.4)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(0,0,0,.4)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 10, color: '#c3b6f2', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Rappel</div>
             <div style={{ fontSize: 13, color: '#e8eaee', lineHeight: 1.4 }}>{reminder}</div>
@@ -4465,7 +4532,7 @@ export default function DashboardClient({
       )}
 
       {notifHint && (
-        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(153,132,216,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
+        <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#15161a', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 40px rgba(153,132,216,.16)', maxWidth: 520, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
           <div style={{ fontSize: 20, flexShrink: 0 }}>🔔</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 10, color: '#9984d8', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Notifications</div>
@@ -4476,7 +4543,7 @@ export default function DashboardClient({
       )}
 
       {connectHint && activeTab !== 'integrations' && (
-        <div className="cd-float-b" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#0b0c0f', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 16, boxShadow: '0 8px 40px rgba(153,132,216,.22)', maxWidth: 540, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
+        <div className="cd-float-b" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9998, background: '#15161a', border: '1px solid rgba(153,132,216,.45)', borderRadius: 16, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 16, boxShadow: '0 8px 40px rgba(153,132,216,.22)', maxWidth: 540, width: 'calc(100vw - 48px)', fontFamily: SANS, animation: 'fadeUp .3s ease' }}>
           <div style={{ fontSize: 22, flexShrink: 0 }}>🔌</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 10, color: '#9984d8', letterSpacing: 1.2, textTransform: 'uppercase' as const, marginBottom: 3, fontFamily: SANS }}>Dernière étape</div>

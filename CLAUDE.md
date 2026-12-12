@@ -88,7 +88,9 @@ caldra/
 │   ├── engine.ts                     # 9 détecteurs comportementaux → INSERT alerts
 │   ├── alertLabels.ts                # Mapping type d'alerte → libellé FR (UI)
 │   ├── notifContent.ts               # Textes des notifications (push, Discord, Slack, Telegram, toast)
-│   ├── alertIcons.ts                 # Glyphes SVG par type d'alerte (profil, aide, toast, PNG des notifs)
+│   ├── alertIcons.ts                 # Glyphes SVG par type d'alerte (aide, toast, PNG des notifs)
+│   ├── alertFamilies.ts              # 6 familles d'alertes (tilt, euphorie, refus de perdre, risque,
+│   │                                 #   limites du jour, cadre) → hexagone « Profil comportemental »
 │   ├── economic-calendar.ts          # Fenêtres news pour le détecteur news_trading
 │   ├── propfirms.ts                  # Presets prop firm + règles « Personnalisé » (prop_firm='custom',
 │   │                                 #   valeurs dans detector_config.__propfirm : steps, daily, total,
@@ -241,7 +243,7 @@ l'app : les icônes par alerte ne s'affichent que sur Android et ordinateur. Env
 
 Libellés FR centralisés dans `lib/alertLabels.ts` (`alertLabel(type)`) — réutilisés par
 `AlertFeed` et la grille de métriques du dashboard. **Tout nouveau détecteur doit être
-ajouté à : `engine.ts` (logique) + `lib/notifContent.ts` (`alertNotif`, texte des notifs) +
+ajouté à : `engine.ts` (logique) + `lib/alertFamilies.ts` (sa famille) + `lib/notifContent.ts` (`alertNotif`, texte des notifs) +
 `lib/alertIcons.ts` (icône, puis `node scripts/gen-notif-icons.mjs`) + `alertLabels.ts` (libellé) +
 `alertTechnical.ts` (détail feed) + `alertConsequences.ts` (conséquence) + `lib/detectors.ts`
 (`DETECTOR_DEFS` on/off + seuils) + la grille du dashboard + la liste de l'onglet Aide
@@ -424,9 +426,9 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 
 ### 🎨 Conventions visuelles à respecter
 - **Chiffres en blanc partout** (Session et Analytics, P&L compris : le signe + / − porte le sens). **Vert/rouge réservé aux courbes** (courbe de session, courbe d'equity, graphiques P&L). **Barres neutres qui passent au violet quand ça devient trop** : garde-fous et marges du challenge dès 80 %, schémas les plus fréquents dès 60 %. Le violet est la marque de Caldra (depuis 2026-12-12). SVG : pas de texte d'axe en `<text>` avec `preserveAspectRatio="none"` (ça s'étire) → libellés en HTML superposé ; traits de courbe en `vectorEffect="non-scaling-stroke"`.
-- **Accent app** : dashboard aligné sur le site public depuis 2026-12-11 (fond `#000`, cartes `#050607`, violet `#9984d8` réservé aux données, boutons blancs, Geist partout, aucune police mono) ; palette dans `C_DARK` de `DashboardClient.tsx`
+- **Accent app** : dashboard aligné sur le site public depuis 2026-12-11 (fond `#000`, cartes `#0c0d10` éclaircies le 2026-12-12 pour rester visibles sur écran d'ordinateur, violet `#9984d8` réservé aux données, boutons blancs, Geist partout, aucune police mono) ; palette dans `C_DARK` de `DashboardClient.tsx`
 - **Logo** : CALDRA `letterSpacing: 8`, SESSION `letterSpacing: 3`, fontSize 7
-- **Score comportemental** : anneau fin sans graduations (`ScoreDial`), en teintes de violet selon le score (`scoreTone` : pâle = bon, violet profond = mauvais), même logique dans le Calendrier (barre du jour, légende, point violet profond les jours avec alerte grave). **Niveaux d'alerte** (`levelPill`) : N3 violet plein, N2 contour violet, N1 neutre.
+- **Score comportemental** : anneau fin sans graduations (`ScoreDial`), en teintes de violet selon le score (`scoreTone` : pâle = bon, violet profond = mauvais), même logique dans le Calendrier (barre du jour, légende, point violet profond les jours avec alerte grave). **Niveaux d'alerte** (`levelPill`) : N3 violet plein, N2 contour violet, N1 neutre. **Profil comportemental** : hexagone des 6 familles (`FamilyRadar`), chaque branche part de 100 et se creuse à chaque alerte de sa famille (N1 −15, N2 −25, N3 −40), animée à l'arrivée d'une alerte.
 - **Formulaires et Intégrations** : pas de texte indicatif (placeholder) dans les champs, le libellé suffit ; badge de statut seulement pour une plateforme connectée (ou en erreur), « Prochainement » sinon rien ; boutons « Se connecter »
 - **PnlChart** : toujours rendu (même à 0 trade), couleur ligne `#e2e8f0`, grille `#1e1e35`
 - **Inputs number** : pas de flèches (webkit-appearance: none + moz-appearance: textfield)

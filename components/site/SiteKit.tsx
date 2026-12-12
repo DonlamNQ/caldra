@@ -5,7 +5,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject }
 /* ──────────────────────────────────────────────────────────────────────────
    Kit visuel des pages publiques (landing, tarifs, connexion, inscription,
    mot de passe). Style « observatoire de nuit » : fond noir #000, cartes
-   #050607 à peine plus claires (rayon 16px), texte blanc et gris cendre
+   #0c0d10 un cran plus claires (rayon 16px), texte blanc et gris cendre
    #b3b3b3, titres et interface en Geist, la police de l'app
    (chargée par app/layout.tsx), boutons blancs (rayon 6px), aucune ombre portée.
    Deux accents réservés aux données et aux états, jamais en décor ni en
@@ -23,7 +23,7 @@ html{background:#000;color-scheme:dark}
 body{background:#000!important}
 
 .st{
-  --bg:#000;--card:#050607;--raise:#0b0c0f;
+  --bg:#000;--card:#0c0d10;--raise:#15161a;
   --line:rgba(255,255,255,.08);--line-2:rgba(255,255,255,.13);--line-3:rgba(255,255,255,.24);
   --bone:#e8eaee;--ash:#b3b3b3;--steel:#808080;
   --violet:#9984d8;--violet-2:#c3b6f2;--mint:#3fcb7f;--err:#f0907f;
@@ -264,9 +264,9 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .inp:focus{border-color:var(--violet);background:#07080a;box-shadow:0 0 0 3px rgba(153,132,216,.18)}
 .inp.bad,.inp.bad:focus{border-color:var(--err)}
 .inp.bad:focus{box-shadow:0 0 0 3px rgba(240,144,127,.15)}
-.inp:-webkit-autofill,.inp:-webkit-autofill:hover,.inp:-webkit-autofill:focus{-webkit-text-fill-color:#fff;-webkit-box-shadow:0 0 0 1000px #0b0c0f inset;caret-color:#fff;transition:background-color 9999s}
+.inp:-webkit-autofill,.inp:-webkit-autofill:hover,.inp:-webkit-autofill:focus{-webkit-text-fill-color:#fff;-webkit-box-shadow:0 0 0 1000px #15161a inset;caret-color:#fff;transition:background-color 9999s}
 select.inp{appearance:none;-webkit-appearance:none;padding-right:40px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23b3b3b3' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
-select.inp option{background:#0b0c0f;color:#fff}
+select.inp option{background:#15161a;color:#fff}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .grid-cp{display:grid;grid-template-columns:128px minmax(0,1fr);gap:14px}
 .hint{font-size:13px;color:var(--ash)}
