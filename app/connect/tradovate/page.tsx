@@ -1,7 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { useEffect, useState } from 'react'
 import { ConnectShell, P, Ico, C } from '../ConnectShell'
 
 // ── Connexion directe Tradovate / NinjaTrader (serveur MCP officiel de NinjaTrader) ──
@@ -10,17 +9,15 @@ import { ConnectShell, P, Ico, C } from '../ConnectShell'
 // n'accepte le retour automatique que vers une application installée, pas vers un site.
 // Ensuite le worker lit les exécutions côté serveur. L'extension Chrome n'est plus proposée
 // ici (2026-12-12) ; sa page /connect/tradovate/extension reste pour qui l'utilise déjà.
+// La page n'affiche pas les connexions existantes : leur état et « Déconnecter » sont sur la
+// carte Tradovate de l'onglet Intégrations du tableau de bord.
 
 type Env = 'demo' | 'live'
-type Row = { environment: Env; status: string; account_names: string[] | null; last_sync_at: string | null; last_error: string | null }
 
 const ENV_LABEL: Record<Env, string> = { demo: 'Compte démo', live: 'Compte réel' }
 
 export default function ConnectTradovate() {
-  const supabase = useRef(createClient()).current
-  const uid = useRef<string | null>(null)
   const [env, setEnv] = useState<Env>('live')
-  const [rows, setRows] = useState<Row[] | null>(null)
   const [opening, setOpening] = useState(false)
   const [authUrl, setAuthUrl] = useState<string | null>(null)
   const [pasted, setPasted] = useState('')
@@ -29,23 +26,9 @@ export default function ConnectTradovate() {
   const [done, setDone] = useState<{ env: Env; accounts: string[] } | null>(null)
   const [mobile, setMobile] = useState(false)
 
-  const load = useCallback(async () => {
-    if (!uid.current) {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-      uid.current = user.id
-    }
-    const { data, error } = await supabase
-      .from('tradovate_mcp_connections')
-      .select('environment, status, account_names, last_sync_at, last_error')
-      .eq('user_id', uid.current)
-    if (!error) setRows((data as Row[]) ?? [])
-  }, [supabase])
-
   useEffect(() => {
     setMobile(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))
-    load()
-  }, [load])
+  }, [])
 
   // Prépare une demande NinjaTrader (state + PKCE gardés côté serveur) et renvoie son lien.
   async function startAuth(): Promise<string | null> {
@@ -107,24 +90,12 @@ export default function ConnectTradovate() {
       setDone({ env: j.env, accounts: j.accounts || [] })
       setPasted('')
       setAuthUrl(null)
-      await load()
     } catch {
       setErr('Erreur réseau, réessaie.')
     } finally {
       setChecking(false)
     }
   }
-
-  async function disconnect(which: Env) {
-    if (!confirm(`Déconnecter le type de compte « ${ENV_LABEL[which]} » ? Caldra ne recevra plus ces trades.`)) return
-    await fetch('/api/tradovate/mcp/disconnect', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ env: which }),
-    }).catch(() => {})
-    setDone(null)
-    await load()
-  }
-
-  const active = (rows ?? []).filter(r => r.status !== 'pending')
 
   return (
     <ConnectShell
@@ -139,21 +110,6 @@ export default function ConnectTradovate() {
         <div className="cn-err tv-note" role="note">
           L'autorisation NinjaTrader se fait sur ordinateur. Ouvre cette page sur ton ordinateur pour la connexion.
         </div>
-      )}
-
-      {active.length > 0 && !done && (
-        <section className="cn-card">
-          <p className="cn-card-h">Déjà connecté</p>
-          {active.map(r => (
-            <div className="tv-row" key={r.environment}>
-              <div style={{ minWidth: 0 }}>
-                <b>{ENV_LABEL[r.environment]}</b>
-                <span>{statusText(r)}</span>
-              </div>
-              <button type="button" className="tv-link" onClick={() => disconnect(r.environment)}>Déconnecter</button>
-            </div>
-          ))}
-        </section>
       )}
 
       {done ? (
@@ -228,15 +184,6 @@ export default function ConnectTradovate() {
   )
 }
 
-function statusText(r: Row): string {
-  const n = r.account_names?.length ?? 0
-  const acc = n ? `${n} compte${n > 1 ? 's' : ''} : ${r.account_names!.slice(0, 3).join(', ')}${n > 3 ? '…' : ''}` : 'aucun compte lu'
-  if (r.status === 'auth_failed') return 'Autorisation expirée : refais les trois étapes.'
-  if (r.status === 'error') return r.last_error || 'Erreur de lecture : refais les trois étapes.'
-  if (!r.last_sync_at) return `${acc}. Première lecture en cours.`
-  return `${acc}. Dernière lecture ${new Date(r.last_sync_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`
-}
-
 function EnvOpt({ on, onClick, title }: { on: boolean; onClick: () => void; title: string }) {
   return (
     <button type="button" role="radio" aria-checked={on} className={`tv-opt${on ? ' on' : ''}`} onClick={onClick}>
@@ -279,10 +226,6 @@ const css = `
   .tv-opt i{flex-shrink:0;width:16px;height:16px;border-radius:50%;border:1.5px solid ${C.b3}}
   .tv-opt.on i{border:5px solid ${C.v}}
   .tv-opt b{font-size:14px;font-weight:500}
-  .tv-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
-  .tv-row+.tv-row{margin-top:12px;padding-top:12px;border-top:1px solid ${C.b}}
-  .tv-row b{display:block;font-size:14px;font-weight:500;color:#fff}
-  .tv-row span{display:block;margin-top:3px;font-size:12.5px;line-height:1.45;color:${C.td}}
   .tv-link{padding:0;border:0;background:none;color:${C.tm};font:inherit;font-size:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:nowrap}
   .tv-link:hover{color:#fff}
   .tv-note{margin-top:20px;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.08);color:#f5c26b}
