@@ -10,7 +10,9 @@ import { TV_INGEST_LABEL, TvOAuthError, exchangeCode, mcpProbe, parsePastedRedir
 const service = () =>
   createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 
-const fail = (error: string, status = 400) => NextResponse.json({ error }, { status })
+// restart : le lien NinjaTrader affiché sur la page n'est plus valable (state consommé ou
+// inconnu), la page repart de l'étape 2. Faux seulement quand l'adresse collée est incomplète.
+const fail = (error: string, status = 400, restart = true) => NextResponse.json({ error, restart }, { status })
 
 // Étape 2 : le trader colle l'adresse de la page d'arrivée (127.0.0.1…?code=…&state=…).
 // On vérifie le state, on échange le code avec le vérificateur PKCE, on vérifie la connexion
@@ -31,7 +33,7 @@ export async function POST(req: NextRequest) {
       : `NinjaTrader a renvoyé une erreur : ${pasted.errorDescription || pasted.error}.`)
   }
   if (!pasted.code || !pasted.state) {
-    return fail('Adresse incomplète. Copie l\'adresse entière de la page d\'arrivée, elle commence par 127.0.0.1.')
+    return fail('Adresse incomplète. Copie l\'adresse entière de la page d\'arrivée, elle commence par 127.0.0.1.', 400, false)
   }
 
   const db = service()
@@ -75,7 +77,7 @@ export async function POST(req: NextRequest) {
     probe = await mcpProbe(cfg.resource, tokens.accessToken)
   } catch (e: any) {
     console.error('[tradovate/mcp/finish] probe', e?.message)
-    probe = { accounts: [], tools: [], server: null, sample: null, error: String(e?.message || e).slice(0, 300), extra: null }
+    probe = { accounts: [], tools: [], server: null, sample: null, error: String(e?.message || e).slice(0, 300), extra: null, identity: null, identityProvider: null }
   }
   const diag = { at: new Date().toISOString(), server: probe.server, tools: probe.tools, accounts_sample: probe.sample, probe_error: probe.error, extra: probe.extra }
 
@@ -92,6 +94,14 @@ export async function POST(req: NextRequest) {
       refresh_expires_at: tokens.refreshExpiresAt,
       diag, updated_at: new Date().toISOString(),
     }).eq('id', row.id).neq('status', 'connected')
+    // Cas fréquent : le navigateur était déjà connecté à NinjaTrader avec un compte perso
+    // (Google), réutilisé sans rien demander, et ce compte n'a aucun compte de trading.
+    if (probe.identity) {
+      const who = probe.identityProvider ? `ton compte ${probe.identityProvider} « ${probe.identity} »` : `le compte « ${probe.identity} »`
+      return fail(env === 'demo'
+        ? `NinjaTrader t'a connecté avec ${who}, qui n'a aucun compte de trading en démo. Si ta prop firm t'a donné un identifiant Tradovate, recommence avec le bouton « Copier le lien pour une fenêtre privée » et connecte-toi avec cet identifiant${probe.identityProvider ? `, sans passer par ${probe.identityProvider}` : ''}. Si tu te connectes déjà ainsi à ta prop firm, NinjaTrader ne partage pas encore ce compte : utilise l'extension Chrome.`
+        : `NinjaTrader t'a connecté avec ${who}, qui n'a aucun compte réel. Recommence avec le bouton « Copier le lien pour une fenêtre privée » et connecte-toi avec l'identifiant de ton compte réel.`, 422)
+    }
     return fail(env === 'demo'
       ? 'Connexion acceptée, mais NinjaTrader ne donne accès à aucun compte. Vérifie que les accès en lecture sont cochés. Si c\'est un compte prop firm, NinjaTrader peut encore le refuser : utilise alors l\'extension Chrome.'
       : 'Connexion acceptée, mais NinjaTrader ne donne accès à aucun compte. Vérifie que les accès en lecture sont cochés, puis recommence.', 422)

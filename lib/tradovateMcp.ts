@@ -228,7 +228,7 @@ function rawText(result: any, max: number): string {
   return `${result.isError ? '[isError] ' : ''}${parts.join('\n')}`.slice(0, max)
 }
 
-export async function mcpProbe(resource: string, token: string): Promise<{ accounts: string[]; tools: string[]; server: string | null; sample: string | null; error: string | null; extra: Record<string, string> | null }> {
+export async function mcpProbe(resource: string, token: string): Promise<{ accounts: string[]; tools: string[]; server: string | null; sample: string | null; error: string | null; extra: Record<string, string> | null; identity: string | null; identityProvider: string | null }> {
   const session = { id: null as string | null }
   let id = 0
   const init = await rpc(resource, token, session, {
@@ -272,6 +272,8 @@ export async function mcpProbe(resource: string, token: string): Promise<{ accou
   // Aucun compte : on garde les réponses brutes utiles pour comprendre (comptes masqués par
   // NinjaTrader, ou format que Caldra ne lit pas encore). Lecture seule, rien n'est modifié.
   let extra: Record<string, string> | null = null
+  let identity: string | null = null
+  let identityProvider: string | null = null
   if (accounts.length === 0) {
     extra = {}
     const call = async (key: string, body: any, max: number) => {
@@ -283,11 +285,23 @@ export async function mcpProbe(resource: string, token: string): Promise<{ accou
       extra.resources = JSON.stringify((r?.resources || []).map((x: any) => x.uri)).slice(0, 800)
     } catch (e: any) { extra.resources = `ERR ${String(e?.message || e).slice(0, 300)}` }
     await call('my_portfolio', { method: 'tools/call', params: { name: 'my_portfolio', arguments: {} } }, 2500)
-    await call('user_profile', { method: 'tools/call', params: { name: 'user_profile', arguments: {} } }, 1500)
+    // Compte NinjaTrader qui a donné l'accord : souvent un compte perso (Google) resté
+    // connecté dans le navigateur, et non l'identifiant Tradovate donné par la prop firm.
+    try {
+      const r = await rpc(resource, token, session, { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'user_profile', arguments: {} } })
+      extra.user_profile = rawText(r, 1500)
+      const p = mcpPayload(r)
+      const idn = p && typeof p === 'object' ? (p.identity || p.user || p) : null
+      const v = idn && typeof idn === 'object' ? String(idn.email || idn.userName || idn.username || idn.name || '').trim() : ''
+      identity = v ? v.slice(0, 120) : null
+      // name vaut par exemple « Google:1152… » pour un compte ouvert avec Google.
+      const prov = /^(google|apple|facebook|microsoft)\s*:/i.exec(String(idn?.name || ''))?.[1]
+      identityProvider = prov ? prov[0].toUpperCase() + prov.slice(1).toLowerCase() : null
+    } catch (e: any) { extra.user_profile = `ERR ${String(e?.message || e).slice(0, 300)}` }
     await call('fill_history', { method: 'tools/call', params: { name: 'fill_history', arguments: { startDate: 'last 30 days' } } }, 1500)
     await call('account_list', { method: 'resources/read', params: { uri: 'tradovate://account-list' } }, 800)
     const keep = ['my_portfolio', 'user_profile', 'fill_history', 'position_history', 'order_history', 'performance_summary', 'describe']
     extra.schemas = JSON.stringify(toolDefs.filter((t: any) => keep.includes(t?.name)).map((t: any) => ({ n: t.name, d: String(t.description || '').slice(0, 300), s: t.inputSchema }))).slice(0, 5000)
   }
-  return { accounts: [...new Set(accounts)].slice(0, 50), tools, server, sample, error, extra }
+  return { accounts: [...new Set(accounts)].slice(0, 50), tools, server, sample, error, extra, identity, identityProvider }
 }

@@ -23,6 +23,8 @@ export default function ConnectTradovate() {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [opening, setOpening] = useState(false)
   const [authUrl, setAuthUrl] = useState<string | null>(null)
+  const [via, setVia] = useState<'tab' | 'copy'>('tab')
+  const [copy, setCopy] = useState<null | 'ok' | 'manual'>(null)
   const [pasted, setPasted] = useState('')
   const [checking, setChecking] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -47,32 +49,68 @@ export default function ConnectTradovate() {
     load()
   }, [load])
 
-  async function open() {
-    if (opening) return
-    setErr(null)
-    setDone(null)
-    setOpening(true)
-    // Onglet ouvert pendant le clic (sinon le navigateur le bloque comme pop-up), puis
-    // dirigé vers NinjaTrader une fois l'adresse prête. Sans lien vers cette page.
-    const w = window.open('', '_blank')
-    if (w) { try { w.opener = null } catch {} }
+  // Prépare une demande NinjaTrader (state + PKCE gardés côté serveur) et renvoie son lien.
+  async function startAuth(): Promise<string | null> {
     try {
       const r = await fetch('/api/tradovate/mcp/start', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ env }),
       })
       const j = await r.json().catch(() => ({}))
       if (!r.ok || !j.url) {
-        w?.close()
         setErr(r.status === 401 ? 'Ta session Caldra a expiré. Reconnecte-toi puis réessaie.'
           : r.status === 429 ? 'Trop de tentatives. Réessaie dans une minute.'
           : j.error || 'Impossible de préparer la connexion, réessaie.')
-        return
+        return null
       }
       setAuthUrl(j.url)
-      if (w) w.location.href = j.url
+      return j.url
     } catch {
-      w?.close()
       setErr('Erreur réseau, réessaie.')
+      return null
+    }
+  }
+
+  async function open() {
+    if (opening) return
+    setErr(null)
+    setDone(null)
+    setCopy(null)
+    setVia('tab')
+    setOpening(true)
+    // Onglet ouvert pendant le clic (sinon le navigateur le bloque comme pop-up), puis
+    // dirigé vers NinjaTrader une fois l'adresse prête. Sans lien vers cette page.
+    const w = window.open('', '_blank')
+    if (w) { try { w.opener = null } catch {} }
+    try {
+      const url = await startAuth()
+      if (url && w) w.location.href = url
+      else if (!url) w?.close()
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  // Fenêtre privée : NinjaTrader réutilise sans rien demander le compte déjà connecté dans
+  // le navigateur (souvent un compte perso ouvert avec Google, sans compte de trading). Ouvert
+  // dans une fenêtre privée, le lien force la page de connexion.
+  async function privateLink() {
+    if (opening) return
+    // Lien déjà prêt : on le recopie tel quel. En demander un nouveau rendrait caduc celui
+    // que le trader a peut-être déjà ouvert dans sa fenêtre privée.
+    if (authUrl && via === 'copy') {
+      try { await navigator.clipboard.writeText(authUrl); setCopy('ok') } catch { setCopy('manual') }
+      return
+    }
+    setErr(null)
+    setDone(null)
+    setCopy(null)
+    setVia('copy')
+    setOpening(true)
+    try {
+      const url = await startAuth()
+      if (url) {
+        try { await navigator.clipboard.writeText(url); setCopy('ok') } catch { setCopy('manual') }
+      }
     } finally {
       setOpening(false)
     }
@@ -89,6 +127,8 @@ export default function ConnectTradovate() {
       })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) {
+        // Lien NinjaTrader devenu caduc (déjà utilisé, expiré…) : retour à l'étape 2.
+        if (j.restart) { setAuthUrl(null); setPasted(''); setCopy(null) }
         setErr(r.status === 401 ? 'Ta session Caldra a expiré. Reconnecte-toi puis recommence.'
           : r.status === 429 ? 'Trop de tentatives. Réessaie dans une minute.'
           : j.error || 'Connexion impossible, recommence à l\'étape 2.')
@@ -171,19 +211,35 @@ export default function ConnectTradovate() {
 
           {/* 2. Autorisation NinjaTrader */}
           <section className="cn-card">
-            <StepHead n={2} title="Autorise Caldra sur NinjaTrader" state={authUrl ? 'ok' : 'todo'} label={authUrl ? 'Page ouverte' : 'À faire'} />
+            <StepHead n={2} title="Autorise Caldra sur NinjaTrader" state={authUrl ? 'ok' : 'todo'} label={authUrl ? (via === 'copy' ? 'Lien prêt' : 'Page ouverte') : 'À faire'} />
             <ol className="cn-steps">
               <li><span>Connecte-toi avec tes identifiants Tradovate{env === 'demo' ? <> (pour une prop firm, <b>ceux qu'elle t'a donnés</b>)</> : null}.</span></li>
               <li><span>Si NinjaTrader le demande, signe l'accord d'utilisation de l'API.</span></li>
               <li><span>Laisse les accès en lecture cochés et <b>décoche les trois actions</b> : Trade, Manage Alerts, Manage Risk Settings. La page indique « NinjaTrader MCP » : c'est le nom du service officiel.</span></li>
               <li><span>Clique <b>Approve</b>.</span></li>
             </ol>
-            <button type="button" className="cn-btn" onClick={open} disabled={opening}>{opening ? 'Ouverture…' : authUrl ? 'Rouvrir la page NinjaTrader' : 'Ouvrir la page NinjaTrader'}</button>
-            {authUrl && <p className="tv-small">La page ne s'est pas ouverte ? <a className="tv-link" href={authUrl} target="_blank" rel="noopener noreferrer">Ouvre-la ici</a>.</p>}
+            <button type="button" className="cn-btn" onClick={open} disabled={opening}>{opening && via === 'tab' ? 'Ouverture…' : authUrl && via === 'tab' ? 'Rouvrir la page NinjaTrader' : 'Ouvrir la page NinjaTrader'}</button>
+            {authUrl && via === 'tab' && <p className="tv-small">La page ne s'est pas ouverte ? <a className="tv-link" href={authUrl} target="_blank" rel="noopener noreferrer">Ouvre-la ici</a>.</p>}
+            <div className="tv-private">
+              <p className="tv-p2">
+                <b>NinjaTrader saute la connexion et affiche tout de suite « Ce site est inaccessible » ?</b> Il reprend le compte déjà connecté dans ce navigateur{env === 'demo' ? ', souvent ton compte NinjaTrader perso au lieu de celui de ta prop firm' : ''}.
+                Copie le lien, ouvre une fenêtre privée (Ctrl+Maj+N dans Chrome, Cmd+Maj+N sur Mac), colle-le dans la barre d'adresse et connecte-toi avec le bon identifiant.
+                Colle ensuite à l'étape 3 l'adresse de la page d'arrivée de cette fenêtre.
+              </p>
+              <button type="button" className="tv-ghost" onClick={privateLink} disabled={opening}>
+                {opening && via === 'copy' ? 'Préparation…' : copy === 'ok' ? 'Lien copié' : 'Copier le lien pour une fenêtre privée'}
+              </button>
+              {copy === 'manual' && authUrl && (
+                <div className="cn-field tv-field">
+                  <label htmlFor="tv-link">Lien à copier dans la fenêtre privée</label>
+                  <input id="tv-link" className="cn-input" type="text" readOnly value={authUrl} onFocus={e => e.currentTarget.select()} />
+                </div>
+              )}
+            </div>
           </section>
 
           {/* 3. Adresse de la page d'arrivée */}
-          <section className={`cn-card${authUrl ? '' : ' tv-off'}`}>
+          <section className={`cn-card${authUrl || err ? '' : ' tv-off'}`}>
             <StepHead n={3} title="Colle l'adresse de la page d'arrivée" state={checking ? 'wait' : 'todo'} label={checking ? 'Vérification…' : 'À faire'} />
             <p className="tv-p">
               Après Approve, ton navigateur affiche <b>« Ce site est inaccessible »</b> à l'adresse 127.0.0.1 : c'est normal, rien n'est installé sur ton ordinateur.
@@ -220,7 +276,7 @@ export default function ConnectTradovate() {
       </details>
       <details className="cn-help">
         <summary>Ma prop firm est-elle compatible ?<Ico d={P.chev} /></summary>
-        <div className="cn-help-b"><p>Les comptes prop firm Tradovate tournent sur l'environnement de démo : choisis « Prop firm, évaluation ou démo ». NinjaTrader ne les annonce pas encore officiellement. Si la connexion est refusée ou si aucun compte n'apparaît, utilise l'extension Chrome (lien en bas de page).</p></div>
+        <div className="cn-help-b"><p>Les comptes prop firm Tradovate tournent sur l'environnement de démo : choisis « Prop firm, évaluation ou démo » et connecte-toi avec l'identifiant Tradovate que ta prop firm t'a donné, dans une fenêtre privée si ton navigateur est déjà connecté à un autre compte NinjaTrader. NinjaTrader ne les annonce pas encore officiellement. Si la connexion est refusée ou si aucun compte n'apparaît, utilise l'extension Chrome (lien en bas de page).</p></div>
       </details>
       <details className="cn-help">
         <summary>J'ai un compte réel et un compte prop firm<Ico d={P.chev} /></summary>
@@ -297,6 +353,13 @@ const css = `
   .tv-link{padding:0;border:0;background:none;color:${C.tm};font:inherit;font-size:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:nowrap}
   .tv-link:hover{color:#fff}
   .tv-note{margin-top:20px;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.08);color:#f5c26b}
+  .tv-private{margin-top:18px;padding-top:16px;border-top:1px solid ${C.b}}
+  .tv-p2{margin:0;font-size:13px;line-height:1.55;color:${C.td}}
+  .tv-p2 b{color:#fff;font-weight:500}
+  .tv-ghost{width:100%;height:46px;margin-top:14px;border:1px solid ${C.b2};border-radius:13px;background:transparent;color:#fff;font:inherit;font-size:14px;font-weight:500;cursor:pointer;transition:border-color .15s,background .15s}
+  .tv-ghost:hover{border-color:${C.b3};background:rgba(255,255,255,.03)}
+  .tv-ghost:disabled{opacity:.5;cursor:default}
+  .tv-ghost:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
   .tv-foot{margin:18px 0 0;text-align:center;font-size:13px;line-height:1.5;color:${C.te}}
   .tv-opt:focus-visible,.tv-link:focus-visible{outline:2px solid ${C.v};outline-offset:2px}
 `
