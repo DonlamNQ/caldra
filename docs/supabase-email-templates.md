@@ -1,60 +1,64 @@
-# Templates d'emails Caldra (Supabase Auth)
+# Modèles d'emails Caldra (Supabase Auth)
 
-Les emails d'authentification (« Confirm your signup », etc.) sont gérés par **Supabase**, pas par le code de l'app. Ils se personnalisent dans :
+Les emails d'authentification (inscription, connexion par lien, mot de passe, changement d'adresse) sont envoyés par **Supabase** via Amazon SES, pas par le code de l'app. Ils se collent dans :
 
 **Supabase Dashboard → Authentication → Emails → Templates**
 
-Pour chaque template ci-dessous : copie le bloc HTML dans le champ **Message body**, et mets le **Subject** indiqué. Les variables `{{ .ConfirmationURL }}`, `{{ .Token }}`, `{{ .SiteURL }}`, `{{ .Email }}` sont remplies par Supabase.
+Pour chaque modèle : le **Subject** indiqué, puis le bloc HTML dans **Message body** (onglet Source).
 
-> Pense aussi à régler **Authentication → URL Configuration** : Site URL = `https://getcaldra.com`.
+Même style que les emails envoyés par l'app (`lib/emailLayout.ts`, refait le 2026-12-13) : fond noir, carte `#0c0d10`, violet `#9984d8`, bouton blanc, Geist puis police système, tutoiement, pas d'emoji. Fichier généré : refaire les deux ensemble si le style change.
 
-Palette : fond `#08080d`, carte `#0f0f16`, accent `#7c3aed`, texte `#e8e6e0`.
+## Liens : `token_hash` plutôt que `{{ .ConfirmationURL }}`
+
+Les boutons pointent directement vers `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=…`. La route vérifie le jeton (`verifyOtp`) et ouvre la session **dans le navigateur où le lien est cliqué**, même si l'inscription a eu lieu ailleurs (Safari puis l'app Gmail sur iPhone, ordinateur puis téléphone). Types : `email` (inscription et lien de connexion), `recovery`, `email_change`, `invite`.
+
+L'ancien lien `{{ .ConfirmationURL }}` reste géré par `/auth/callback` (échange du code, sinon reprise côté serveur par `caldra_claim_auth_code`), donc un modèle non mis à jour continue de fonctionner.
+
+Prérequis : **Authentication → URL Configuration → Site URL = `https://getcaldra.com`**.
 
 ---
 
-## 1. Confirm signup (confirmation d'inscription)
+## 1. Confirm signup (confirmation d’inscription)
 
-**Subject :** `Confirme ton compte Caldra`
+**Subject :** `Active ton compte Caldra`
 
 ```html
 <!DOCTYPE html>
 <html lang="fr">
-<body style="margin:0;padding:0;background:#08080d;font-family:'Helvetica Neue',Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#08080d;padding:40px 16px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#0f0f16;border:1px solid rgba(255,255,255,.08);border-radius:16px;overflow:hidden;">
-        <tr><td style="height:3px;background:linear-gradient(90deg,transparent,#7c3aed,transparent);"></td></tr>
-        <tr><td style="padding:40px 40px 0;text-align:center;">
-          <div style="font-size:16px;font-weight:700;letter-spacing:6px;text-transform:uppercase;color:#fff;">CALD<span style="color:#7c3aed;">RA</span></div>
-        </td></tr>
-        <tr><td style="padding:28px 40px 8px;">
-          <h1 style="margin:0;font-size:22px;font-weight:600;color:#fff;text-align:center;">Bienvenue</h1>
-        </td></tr>
-        <tr><td style="padding:0 40px;">
-          <p style="margin:0;font-size:14px;line-height:1.7;color:rgba(232,230,224,.6);text-align:center;">
-            Plus qu'une étape : confirme ton adresse email pour activer ton compte et démarrer ton essai de 7 jours.
-          </p>
-        </td></tr>
-        <tr><td style="padding:32px 40px;text-align:center;">
-          <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:8px;">
-            Confirmer mon email →
-          </a>
-        </td></tr>
-        <tr><td style="padding:0 40px 36px;">
-          <p style="margin:0;font-size:12px;line-height:1.6;color:rgba(232,230,224,.3);text-align:center;">
-            Si le bouton ne fonctionne pas, copie ce lien dans ton navigateur :<br>
-            <a href="{{ .ConfirmationURL }}" style="color:#7c3aed;word-break:break-all;">{{ .ConfirmationURL }}</a>
-          </p>
-        </td></tr>
-        <tr><td style="padding:20px 40px;border-top:1px solid rgba(255,255,255,.06);">
-          <p style="margin:0;font-size:11px;color:rgba(232,230,224,.25);text-align:center;">
-            Tu n'as pas créé de compte Caldra ? Ignore simplement cet email.
-          </p>
-        </td></tr>
-      </table>
-      <p style="margin:20px 0 0;font-size:11px;color:rgba(232,230,224,.2);">Caldra · Intelligence comportementale pour traders</p>
-    </td></tr>
-  </table>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Caldra</title>
+</head>
+<body style="margin:0;padding:0;background:#000000;-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px">Un clic pour activer ton compte, puis tu configures tes règles de trading.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background:#000000">
+  <tr><td align="center" style="padding:36px 14px 40px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
+      <tr><td style="padding:0 6px 20px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+        <a href="https://getcaldra.com" style="text-decoration:none"><span style="font-size:13px;font-weight:600;letter-spacing:8px;color:#ffffff">CALDRA</span><span style="font-size:7px;font-weight:600;letter-spacing:3px;color:#9984d8;vertical-align:middle">SESSION</span></a>
+      </td></tr>
+      <tr><td bgcolor="#0c0d10" style="background:#0c0d10;border:1px solid #1f2026;border-radius:16px;padding:30px 28px 26px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<p style="margin:0 0 10px;font-size:11px;line-height:1.4;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:#9984d8">Bienvenue</p>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em;color:#ffffff">Confirme ton adresse email</h1>
+<p style="margin:0 0 14px;font-size:14.5px;line-height:1.65;color:#d9dbe0">Un clic sur le bouton active ton compte. Tu arrives ensuite sur la configuration de tes règles de trading, une question par écran.</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 6px">
+  <tr><td bgcolor="#ffffff" style="border-radius:10px">
+    <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email" style="display:inline-block;padding:13px 22px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;font-weight:500;line-height:1;color:#000000;text-decoration:none;border-radius:10px">Activer mon compte</a>
+  </td></tr>
+</table>
+<p style="margin:0 0 14px;font-size:14.5px;line-height:1.65;color:#9a9ca3">Le lien fonctionne sur n’importe quel appareil, même si l’inscription a eu lieu ailleurs.</p>
+<p style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#6b6e76">Si le bouton ne s'ouvre pas, copie ce lien dans ton navigateur :<br><a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email" style="color:#9a9ca3;word-break:break-all;text-decoration:underline">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email</a></p>
+      </td></tr>
+      <tr><td style="padding:20px 6px 0;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:#6b6e76">
+        Tu reçois cet email car un compte Caldra a été créé avec cette adresse. Si ce n’est pas toi, ignore-le : aucun compte ne sera activé.<br><br>Caldra · <a href="https://getcaldra.com" style="color:#6b6e76;text-decoration:underline">getcaldra.com</a> · <a href="mailto:contact@getcaldra.com" style="color:#6b6e76;text-decoration:underline">contact@getcaldra.com</a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
 </body>
 </html>
 ```
@@ -63,145 +67,136 @@ Palette : fond `#08080d`, carte `#0f0f16`, accent `#7c3aed`, texte `#e8e6e0`.
 
 ## 2. Magic Link (connexion par lien)
 
-**Subject :** `Ton lien de connexion Caldra`
+**Subject :** `Ton lien de connexion à Caldra`
 
 ```html
 <!DOCTYPE html>
 <html lang="fr">
-<body style="margin:0;padding:0;background:#08080d;font-family:'Helvetica Neue',Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#08080d;padding:40px 16px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#0f0f16;border:1px solid rgba(255,255,255,.08);border-radius:16px;overflow:hidden;">
-        <tr><td style="height:3px;background:linear-gradient(90deg,transparent,#7c3aed,transparent);"></td></tr>
-        <tr><td style="padding:40px 40px 0;text-align:center;">
-          <div style="font-size:16px;font-weight:700;letter-spacing:6px;text-transform:uppercase;color:#fff;">CALD<span style="color:#7c3aed;">RA</span></div>
-        </td></tr>
-        <tr><td style="padding:28px 40px 8px;">
-          <h1 style="margin:0;font-size:22px;font-weight:600;color:#fff;text-align:center;">Connexion à Caldra</h1>
-        </td></tr>
-        <tr><td style="padding:0 40px;">
-          <p style="margin:0;font-size:14px;line-height:1.7;color:rgba(232,230,224,.6);text-align:center;">
-            Clique sur le bouton ci-dessous pour te connecter. Ce lien expire dans 1 heure.
-          </p>
-        </td></tr>
-        <tr><td style="padding:32px 40px;text-align:center;">
-          <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:8px;">
-            Me connecter →
-          </a>
-        </td></tr>
-        <tr><td style="padding:0 40px 36px;">
-          <p style="margin:0;font-size:12px;line-height:1.6;color:rgba(232,230,224,.3);text-align:center;">
-            Lien direct :<br>
-            <a href="{{ .ConfirmationURL }}" style="color:#7c3aed;word-break:break-all;">{{ .ConfirmationURL }}</a>
-          </p>
-        </td></tr>
-        <tr><td style="padding:20px 40px;border-top:1px solid rgba(255,255,255,.06);">
-          <p style="margin:0;font-size:11px;color:rgba(232,230,224,.25);text-align:center;">
-            Tu n'as pas demandé ce lien ? Ignore cet email, ton compte reste protégé.
-          </p>
-        </td></tr>
-      </table>
-      <p style="margin:20px 0 0;font-size:11px;color:rgba(232,230,224,.2);">Caldra · Intelligence comportementale pour traders</p>
-    </td></tr>
-  </table>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Caldra</title>
+</head>
+<body style="margin:0;padding:0;background:#000000;-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px">Un clic pour ouvrir ton espace Caldra, sans mot de passe.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background:#000000">
+  <tr><td align="center" style="padding:36px 14px 40px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
+      <tr><td style="padding:0 6px 20px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+        <a href="https://getcaldra.com" style="text-decoration:none"><span style="font-size:13px;font-weight:600;letter-spacing:8px;color:#ffffff">CALDRA</span><span style="font-size:7px;font-weight:600;letter-spacing:3px;color:#9984d8;vertical-align:middle">SESSION</span></a>
+      </td></tr>
+      <tr><td bgcolor="#0c0d10" style="background:#0c0d10;border:1px solid #1f2026;border-radius:16px;padding:30px 28px 26px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<p style="margin:0 0 10px;font-size:11px;line-height:1.4;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:#9984d8">Connexion</p>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em;color:#ffffff">Ton lien de connexion</h1>
+<p style="margin:0 0 14px;font-size:14.5px;line-height:1.65;color:#d9dbe0">Un clic sur le bouton ouvre ton espace Caldra, sans mot de passe. Le lien est valable une heure et ne sert qu’une fois.</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 6px">
+  <tr><td bgcolor="#ffffff" style="border-radius:10px">
+    <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email" style="display:inline-block;padding:13px 22px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;font-weight:500;line-height:1;color:#000000;text-decoration:none;border-radius:10px">Me connecter</a>
+  </td></tr>
+</table>
+<p style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#6b6e76">Si le bouton ne s'ouvre pas, copie ce lien dans ton navigateur :<br><a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email" style="color:#9a9ca3;word-break:break-all;text-decoration:underline">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email</a></p>
+      </td></tr>
+      <tr><td style="padding:20px 6px 0;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:#6b6e76">
+        Tu n’as pas demandé ce lien ? Ignore cet email, ton compte reste protégé.<br><br>Caldra · <a href="https://getcaldra.com" style="color:#6b6e76;text-decoration:underline">getcaldra.com</a> · <a href="mailto:contact@getcaldra.com" style="color:#6b6e76;text-decoration:underline">contact@getcaldra.com</a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
 </body>
 </html>
 ```
 
 ---
 
-## 3. Reset Password (réinitialisation du mot de passe)
+## 3. Reset Password (mot de passe oublié)
 
-**Subject :** `Réinitialise ton mot de passe Caldra`
+**Subject :** `Choisis un nouveau mot de passe`
 
 ```html
 <!DOCTYPE html>
 <html lang="fr">
-<body style="margin:0;padding:0;background:#08080d;font-family:'Helvetica Neue',Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#08080d;padding:40px 16px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#0f0f16;border:1px solid rgba(255,255,255,.08);border-radius:16px;overflow:hidden;">
-        <tr><td style="height:3px;background:linear-gradient(90deg,transparent,#7c3aed,transparent);"></td></tr>
-        <tr><td style="padding:40px 40px 0;text-align:center;">
-          <div style="font-size:16px;font-weight:700;letter-spacing:6px;text-transform:uppercase;color:#fff;">CALD<span style="color:#7c3aed;">RA</span></div>
-        </td></tr>
-        <tr><td style="padding:28px 40px 8px;">
-          <h1 style="margin:0;font-size:22px;font-weight:600;color:#fff;text-align:center;">Mot de passe oublié ?</h1>
-        </td></tr>
-        <tr><td style="padding:0 40px;">
-          <p style="margin:0;font-size:14px;line-height:1.7;color:rgba(232,230,224,.6);text-align:center;">
-            Clique ci-dessous pour choisir un nouveau mot de passe. Ce lien expire dans 1 heure.
-          </p>
-        </td></tr>
-        <tr><td style="padding:32px 40px;text-align:center;">
-          <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:8px;">
-            Réinitialiser mon mot de passe →
-          </a>
-        </td></tr>
-        <tr><td style="padding:0 40px 36px;">
-          <p style="margin:0;font-size:12px;line-height:1.6;color:rgba(232,230,224,.3);text-align:center;">
-            Lien direct :<br>
-            <a href="{{ .ConfirmationURL }}" style="color:#7c3aed;word-break:break-all;">{{ .ConfirmationURL }}</a>
-          </p>
-        </td></tr>
-        <tr><td style="padding:20px 40px;border-top:1px solid rgba(255,255,255,.06);">
-          <p style="margin:0;font-size:11px;color:rgba(232,230,224,.25);text-align:center;">
-            Tu n'as pas demandé ça ? Ignore cet email, ton mot de passe reste inchangé.
-          </p>
-        </td></tr>
-      </table>
-      <p style="margin:20px 0 0;font-size:11px;color:rgba(232,230,224,.2);">Caldra · Intelligence comportementale pour traders</p>
-    </td></tr>
-  </table>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Caldra</title>
+</head>
+<body style="margin:0;padding:0;background:#000000;-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px">Le lien pour choisir ton nouveau mot de passe Caldra, valable une heure.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background:#000000">
+  <tr><td align="center" style="padding:36px 14px 40px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
+      <tr><td style="padding:0 6px 20px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+        <a href="https://getcaldra.com" style="text-decoration:none"><span style="font-size:13px;font-weight:600;letter-spacing:8px;color:#ffffff">CALDRA</span><span style="font-size:7px;font-weight:600;letter-spacing:3px;color:#9984d8;vertical-align:middle">SESSION</span></a>
+      </td></tr>
+      <tr><td bgcolor="#0c0d10" style="background:#0c0d10;border:1px solid #1f2026;border-radius:16px;padding:30px 28px 26px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<p style="margin:0 0 10px;font-size:11px;line-height:1.4;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:#9984d8">Mot de passe</p>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em;color:#ffffff">Choisis un nouveau mot de passe</h1>
+<p style="margin:0 0 14px;font-size:14.5px;line-height:1.65;color:#d9dbe0">Tu as demandé à changer ton mot de passe Caldra. Le bouton t’amène sur la page où le choisir. Le lien est valable une heure et ne sert qu’une fois.</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 6px">
+  <tr><td bgcolor="#ffffff" style="border-radius:10px">
+    <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery" style="display:inline-block;padding:13px 22px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;font-weight:500;line-height:1;color:#000000;text-decoration:none;border-radius:10px">Choisir mon mot de passe</a>
+  </td></tr>
+</table>
+<p style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#6b6e76">Si le bouton ne s'ouvre pas, copie ce lien dans ton navigateur :<br><a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery" style="color:#9a9ca3;word-break:break-all;text-decoration:underline">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery</a></p>
+      </td></tr>
+      <tr><td style="padding:20px 6px 0;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:#6b6e76">
+        Tu n’as rien demandé ? Ignore cet email, ton mot de passe actuel reste valable.<br><br>Caldra · <a href="https://getcaldra.com" style="color:#6b6e76;text-decoration:underline">getcaldra.com</a> · <a href="mailto:contact@getcaldra.com" style="color:#6b6e76;text-decoration:underline">contact@getcaldra.com</a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
 </body>
 </html>
 ```
 
 ---
 
-## 4. Change Email Address (changement d'email)
+## 4. Change Email Address (changement d’adresse)
 
 **Subject :** `Confirme ta nouvelle adresse email`
 
 ```html
 <!DOCTYPE html>
 <html lang="fr">
-<body style="margin:0;padding:0;background:#08080d;font-family:'Helvetica Neue',Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#08080d;padding:40px 16px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#0f0f16;border:1px solid rgba(255,255,255,.08);border-radius:16px;overflow:hidden;">
-        <tr><td style="height:3px;background:linear-gradient(90deg,transparent,#7c3aed,transparent);"></td></tr>
-        <tr><td style="padding:40px 40px 0;text-align:center;">
-          <div style="font-size:16px;font-weight:700;letter-spacing:6px;text-transform:uppercase;color:#fff;">CALD<span style="color:#7c3aed;">RA</span></div>
-        </td></tr>
-        <tr><td style="padding:28px 40px 8px;">
-          <h1 style="margin:0;font-size:22px;font-weight:600;color:#fff;text-align:center;">Changement d'email</h1>
-        </td></tr>
-        <tr><td style="padding:0 40px;">
-          <p style="margin:0;font-size:14px;line-height:1.7;color:rgba(232,230,224,.6);text-align:center;">
-            Confirme que <strong style="color:#e8e6e0;">{{ .Email }}</strong> est bien ta nouvelle adresse pour ton compte Caldra.
-          </p>
-        </td></tr>
-        <tr><td style="padding:32px 40px;text-align:center;">
-          <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:8px;">
-            Confirmer cette adresse →
-          </a>
-        </td></tr>
-        <tr><td style="padding:0 40px 36px;">
-          <p style="margin:0;font-size:12px;line-height:1.6;color:rgba(232,230,224,.3);text-align:center;">
-            Lien direct :<br>
-            <a href="{{ .ConfirmationURL }}" style="color:#7c3aed;word-break:break-all;">{{ .ConfirmationURL }}</a>
-          </p>
-        </td></tr>
-        <tr><td style="padding:20px 40px;border-top:1px solid rgba(255,255,255,.06);">
-          <p style="margin:0;font-size:11px;color:rgba(232,230,224,.25);text-align:center;">
-            Tu n'es pas à l'origine de ce changement ? Contacte-nous immédiatement.
-          </p>
-        </td></tr>
-      </table>
-      <p style="margin:20px 0 0;font-size:11px;color:rgba(232,230,224,.2);">Caldra · Intelligence comportementale pour traders</p>
-    </td></tr>
-  </table>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Caldra</title>
+</head>
+<body style="margin:0;padding:0;background:#000000;-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px">Confirme le changement d’adresse de ton compte Caldra.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background:#000000">
+  <tr><td align="center" style="padding:36px 14px 40px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
+      <tr><td style="padding:0 6px 20px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+        <a href="https://getcaldra.com" style="text-decoration:none"><span style="font-size:13px;font-weight:600;letter-spacing:8px;color:#ffffff">CALDRA</span><span style="font-size:7px;font-weight:600;letter-spacing:3px;color:#9984d8;vertical-align:middle">SESSION</span></a>
+      </td></tr>
+      <tr><td bgcolor="#0c0d10" style="background:#0c0d10;border:1px solid #1f2026;border-radius:16px;padding:30px 28px 26px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<p style="margin:0 0 10px;font-size:11px;line-height:1.4;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:#9984d8">Adresse email</p>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em;color:#ffffff">Confirme ta nouvelle adresse</h1>
+<p style="margin:0 0 14px;font-size:14.5px;line-height:1.65;color:#d9dbe0">Tu as demandé à remplacer <b style="color:#ffffff;font-weight:500">{{ .Email }}</b> par <b style="color:#ffffff;font-weight:500">{{ .NewEmail }}</b> sur ton compte Caldra. Confirme pour terminer le changement.</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 6px">
+  <tr><td bgcolor="#ffffff" style="border-radius:10px">
+    <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email_change" style="display:inline-block;padding:13px 22px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;font-weight:500;line-height:1;color:#000000;text-decoration:none;border-radius:10px">Confirmer la nouvelle adresse</a>
+  </td></tr>
+</table>
+<p style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#6b6e76">Si le bouton ne s'ouvre pas, copie ce lien dans ton navigateur :<br><a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email_change" style="color:#9a9ca3;word-break:break-all;text-decoration:underline">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email_change</a></p>
+      </td></tr>
+      <tr><td style="padding:20px 6px 0;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:#6b6e76">
+        Tu n’as pas fait cette demande ? Ne clique pas et écris-nous à contact@getcaldra.com.<br><br>Caldra · <a href="https://getcaldra.com" style="color:#6b6e76;text-decoration:underline">getcaldra.com</a> · <a href="mailto:contact@getcaldra.com" style="color:#6b6e76;text-decoration:underline">contact@getcaldra.com</a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
 </body>
 </html>
 ```
@@ -210,41 +205,44 @@ Palette : fond `#08080d`, carte `#0f0f16`, accent `#7c3aed`, texte `#e8e6e0`.
 
 ## 5. Invite user (invitation)
 
-**Subject :** `Tu es invité·e sur Caldra`
+**Subject :** `Ton accès à Caldra est prêt`
 
 ```html
 <!DOCTYPE html>
 <html lang="fr">
-<body style="margin:0;padding:0;background:#08080d;font-family:'Helvetica Neue',Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#08080d;padding:40px 16px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#0f0f16;border:1px solid rgba(255,255,255,.08);border-radius:16px;overflow:hidden;">
-        <tr><td style="height:3px;background:linear-gradient(90deg,transparent,#7c3aed,transparent);"></td></tr>
-        <tr><td style="padding:40px 40px 0;text-align:center;">
-          <div style="font-size:16px;font-weight:700;letter-spacing:6px;text-transform:uppercase;color:#fff;">CALD<span style="color:#7c3aed;">RA</span></div>
-        </td></tr>
-        <tr><td style="padding:28px 40px 8px;">
-          <h1 style="margin:0;font-size:22px;font-weight:600;color:#fff;text-align:center;">Tu es invité·e</h1>
-        </td></tr>
-        <tr><td style="padding:0 40px;">
-          <p style="margin:0;font-size:14px;line-height:1.7;color:rgba(232,230,224,.6);text-align:center;">
-            Rejoins Caldra et laisse l'outil surveiller chaque trade en temps réel pour t'éviter les décisions impulsives.
-          </p>
-        </td></tr>
-        <tr><td style="padding:32px 40px;text-align:center;">
-          <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:8px;">
-            Accepter l'invitation →
-          </a>
-        </td></tr>
-        <tr><td style="padding:20px 40px;border-top:1px solid rgba(255,255,255,.06);">
-          <p style="margin:0;font-size:11px;color:rgba(232,230,224,.25);text-align:center;">
-            Tu ne connais pas Caldra ? Ignore simplement cet email.
-          </p>
-        </td></tr>
-      </table>
-      <p style="margin:20px 0 0;font-size:11px;color:rgba(232,230,224,.2);">Caldra · Intelligence comportementale pour traders</p>
-    </td></tr>
-  </table>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Caldra</title>
+</head>
+<body style="margin:0;padding:0;background:#000000;-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px">Accepte l’invitation pour ouvrir ton espace Caldra.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background:#000000">
+  <tr><td align="center" style="padding:36px 14px 40px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
+      <tr><td style="padding:0 6px 20px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+        <a href="https://getcaldra.com" style="text-decoration:none"><span style="font-size:13px;font-weight:600;letter-spacing:8px;color:#ffffff">CALDRA</span><span style="font-size:7px;font-weight:600;letter-spacing:3px;color:#9984d8;vertical-align:middle">SESSION</span></a>
+      </td></tr>
+      <tr><td bgcolor="#0c0d10" style="background:#0c0d10;border:1px solid #1f2026;border-radius:16px;padding:30px 28px 26px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<p style="margin:0 0 10px;font-size:11px;line-height:1.4;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:#9984d8">Invitation</p>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em;color:#ffffff">Ton accès à Caldra est prêt</h1>
+<p style="margin:0 0 14px;font-size:14.5px;line-height:1.65;color:#d9dbe0">Caldra suit chacun de tes trades en direct et te prévient quand ton comportement s’écarte de ton plan. Accepte l’invitation pour ouvrir ton espace.</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 6px">
+  <tr><td bgcolor="#ffffff" style="border-radius:10px">
+    <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite" style="display:inline-block;padding:13px 22px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;font-weight:500;line-height:1;color:#000000;text-decoration:none;border-radius:10px">Accepter l’invitation</a>
+  </td></tr>
+</table>
+<p style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#6b6e76">Si le bouton ne s'ouvre pas, copie ce lien dans ton navigateur :<br><a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite" style="color:#9a9ca3;word-break:break-all;text-decoration:underline">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite</a></p>
+      </td></tr>
+      <tr><td style="padding:20px 6px 0;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:#6b6e76">
+        Tu ne t’attendais pas à cette invitation ? Ignore simplement cet email.<br><br>Caldra · <a href="https://getcaldra.com" style="color:#6b6e76;text-decoration:underline">getcaldra.com</a> · <a href="mailto:contact@getcaldra.com" style="color:#6b6e76;text-decoration:underline">contact@getcaldra.com</a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
 </body>
 </html>
 ```
@@ -253,48 +251,41 @@ Palette : fond `#08080d`, carte `#0f0f16`, accent `#7c3aed`, texte `#e8e6e0`.
 
 ## 6. Reauthentication (code de confirmation)
 
-⚠️ Ce template utilise `{{ .Token }}` (code à 6 chiffres), **pas** `{{ .ConfirmationURL }}`. Supabase envoie un code OTP, pas un lien.
-
 **Subject :** `Ton code de confirmation Caldra`
 
 ```html
 <!DOCTYPE html>
 <html lang="fr">
-<body style="margin:0;padding:0;background:#08080d;font-family:'Helvetica Neue',Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#08080d;padding:40px 16px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#0f0f16;border:1px solid rgba(255,255,255,.08);border-radius:16px;overflow:hidden;">
-        <tr><td style="height:3px;background:linear-gradient(90deg,transparent,#7c3aed,transparent);"></td></tr>
-        <tr><td style="padding:40px 40px 0;text-align:center;">
-          <div style="font-size:16px;font-weight:700;letter-spacing:6px;text-transform:uppercase;color:#fff;">CALD<span style="color:#7c3aed;">RA</span></div>
-        </td></tr>
-        <tr><td style="padding:28px 40px 8px;">
-          <h1 style="margin:0;font-size:22px;font-weight:600;color:#fff;text-align:center;">Confirme ton identité</h1>
-        </td></tr>
-        <tr><td style="padding:0 40px;">
-          <p style="margin:0;font-size:14px;line-height:1.7;color:rgba(232,230,224,.6);text-align:center;">
-            Saisis ce code pour confirmer ton action. Il expire dans quelques minutes.
-          </p>
-        </td></tr>
-        <tr><td style="padding:28px 40px;text-align:center;">
-          <div style="display:inline-block;background:#08080d;border:1px solid rgba(124,58,237,.4);border-radius:10px;padding:18px 32px;font-size:32px;font-weight:700;letter-spacing:10px;color:#fff;">
-            {{ .Token }}
-          </div>
-        </td></tr>
-        <tr><td style="padding:0 40px 36px;">
-          <p style="margin:0;font-size:12px;line-height:1.6;color:rgba(232,230,224,.3);text-align:center;">
-            Ne partage jamais ce code. L'équipe Caldra ne te le demandera jamais.
-          </p>
-        </td></tr>
-        <tr><td style="padding:20px 40px;border-top:1px solid rgba(255,255,255,.06);">
-          <p style="margin:0;font-size:11px;color:rgba(232,230,224,.25);text-align:center;">
-            Tu n'es pas à l'origine de cette demande ? Ignore cet email.
-          </p>
-        </td></tr>
-      </table>
-      <p style="margin:20px 0 0;font-size:11px;color:rgba(232,230,224,.2);">Caldra · Intelligence comportementale pour traders</p>
-    </td></tr>
-  </table>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Caldra</title>
+</head>
+<body style="margin:0;padding:0;background:#000000;-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px">Ton code pour confirmer l’opération en cours sur Caldra.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background:#000000">
+  <tr><td align="center" style="padding:36px 14px 40px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
+      <tr><td style="padding:0 6px 20px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+        <a href="https://getcaldra.com" style="text-decoration:none"><span style="font-size:13px;font-weight:600;letter-spacing:8px;color:#ffffff">CALDRA</span><span style="font-size:7px;font-weight:600;letter-spacing:3px;color:#9984d8;vertical-align:middle">SESSION</span></a>
+      </td></tr>
+      <tr><td bgcolor="#0c0d10" style="background:#0c0d10;border:1px solid #1f2026;border-radius:16px;padding:30px 28px 26px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<p style="margin:0 0 10px;font-size:11px;line-height:1.4;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:#9984d8">Vérification</p>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em;color:#ffffff">Ton code de confirmation</h1>
+<p style="margin:0 0 14px;font-size:14.5px;line-height:1.65;color:#d9dbe0">Saisis ce code dans Caldra pour confirmer l’opération en cours. Il ne sert qu’une fois.</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 18px">
+  <tr><td bgcolor="#15161a" style="background:#15161a;border:1px solid #1f2026;border-radius:12px;padding:16px 22px;font-size:30px;line-height:1;font-weight:600;letter-spacing:8px;color:#ffffff">{{ .Token }}</td></tr>
+</table>
+      </td></tr>
+      <tr><td style="padding:20px 6px 0;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:#6b6e76">
+        Tu n’es pas à l’origine de cette demande ? Change ton mot de passe et écris-nous à contact@getcaldra.com.<br><br>Caldra · <a href="https://getcaldra.com" style="color:#6b6e76;text-decoration:underline">getcaldra.com</a> · <a href="mailto:contact@getcaldra.com" style="color:#6b6e76;text-decoration:underline">contact@getcaldra.com</a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
 </body>
 </html>
 ```

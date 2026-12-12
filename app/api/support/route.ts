@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   if (!checkLimit(user.id)) {
-    return NextResponse.json({ error: 'Trop de messages — réessaie plus tard.' }, { status: 429 })
+    return NextResponse.json({ error: 'Plusieurs messages viennent de partir. Réessaie dans quelques minutes.' }, { status: 429 })
   }
 
   let body: { subject?: string; message?: string }
@@ -38,8 +38,8 @@ export async function POST(req: NextRequest) {
 
   const message = (body.message ?? '').trim()
   const subject = (body.subject ?? '').trim()
-  if (!message) return NextResponse.json({ error: 'Le message est vide.' }, { status: 400 })
-  if (message.length > 5000) return NextResponse.json({ error: 'Message trop long.' }, { status: 400 })
+  if (!message) return NextResponse.json({ error: 'Écris ton message avant de l\'envoyer.' }, { status: 400 })
+  if (message.length > 5000) return NextResponse.json({ error: 'Message trop long : 5 000 caractères au maximum.' }, { status: 400 })
 
   // Récupère le plan pour donner du contexte au support (best-effort)
   let plan: string | undefined
@@ -61,11 +61,12 @@ export async function POST(req: NextRequest) {
     subject,
     message,
     plan,
+    userId: user.id,
   })
 
   if (!sent) {
     return NextResponse.json(
-      { error: "Envoi impossible pour le moment. Écris-nous à contact@getcaldra.com." },
+      { error: "Le message n'a pas pu partir. Réessaie dans un instant ou écris directement à contact@getcaldra.com." },
       { status: 502 }
     )
   }

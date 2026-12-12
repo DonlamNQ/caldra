@@ -147,7 +147,7 @@ async function saveAndNotify(
     // Un message groupé par canal : toutes les alertes du trade, principale en tête.
     await Promise.all([
       alertToEmail
-        ? sendAlertEmail({ to: userEmail as string, alertType: alertToEmail.type, level: alertToEmail.level, message: alertToEmail.message, sessionDate: today, detail: alertToEmail.detail })
+        ? sendAlertEmail({ to: userEmail as string, alertType: alertToEmail.type, level: alertToEmail.level, message: alertToEmail.message, sessionDate: today, detail: alertToEmail.detail, extraAlerts: sorted.filter(a => a !== alertToEmail) })
         : Promise.resolve(),
       webhookUrl ? sendWebhookAlertGroup(webhookUrl, sorted, today) : Promise.resolve(),
       (tgToken && tgChat) ? sendTelegramAlertGroup(tgToken, tgChat, sorted, today) : Promise.resolve(),

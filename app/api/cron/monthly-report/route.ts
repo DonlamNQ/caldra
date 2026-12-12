@@ -120,6 +120,7 @@ export async function GET(req: NextRequest) {
         weekLabel: monthLabel,
         weekStart: rangeStartStr,
         pdfBase64,
+        firstName: (user.user_metadata as any)?.first_name ?? null,
         stats: data.summary,
       })
       sent++

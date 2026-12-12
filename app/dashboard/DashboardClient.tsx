@@ -3153,7 +3153,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <button className="btn btn-p" onClick={send} disabled={status === 'sending' || !message.trim()}>{status === 'sending' ? 'Envoi…' : 'Envoyer'}</button>
-              {status === 'sent' && <span className="fm-msg" style={{ color: C.g }}>Message envoyé. Réponse sous 24 h ouvrées.</span>}
+              {status === 'sent' && <span className="fm-msg" style={{ color: C.g }}>Message envoyé. Une copie arrive dans ta boîte mail, réponse sous 24 h ouvrées.</span>}
               {status === 'error' && <span className="fm-msg" style={{ color: DANGER }}>{errMsg}</span>}
             </div>
           </div>
