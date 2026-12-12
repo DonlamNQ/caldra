@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { sendAlertEmail, sendWebhookAlertGroup, sendTelegramAlertGroup } from './brevo'
-import { alertLabel } from './alertLabels'
+import { groupNotif, notifIcon, sortByLevel, fmt } from './notifContent'
 import { newsConflict } from './economic-calendar'
 import { isMaxPlan, MAX_ONLY_DETECTORS, isVip } from './plans'
 import { detectorEnabled, detectorThreshold } from './detectors'
@@ -57,80 +57,7 @@ export type Alert = {
   detail: Record<string, unknown>
 }
 
-// Durée lisible pour les notifs (s / min / h).
-function durFR(sec: number): string {
-  const s = Math.round(Number(sec) || 0)
-  if (s < 90) return `${s}s`
-  const m = Math.round(s / 60)
-  return m < 90 ? `${m} min` : `${(m / 60).toFixed(1).replace('.0', '')}h`
-}
-
-// Notif = le HOOK humain : ton communicatif + le CHIFFRE/contexte clé tissé
-// naturellement (pas un dump technique). Le détail complet reste au dashboard (feed).
-function buildPushContent(a: Alert): { title: string; body: string } {
-  const d = a.detail as any
-  const hhmm = (v: unknown) => String(v ?? '').slice(0, 5)
-  switch (a.type) {
-    case 'revenge_sizing':
-      return { title: '⚠️ Revenge sizing', body: `Tu as ×${d.ratio} ta taille après une perte. Respire avant le prochain.` }
-    case 'immediate_reentry':
-      return { title: '⚡ Re-entrée rapide', body: `Repositionné ${durFR(d.seconds_since_exit)} après ta sortie. Laisse retomber.` }
-    case 'consecutive_losses':
-      return { title: '📉 Pertes en série', body: `${d.count} pertes d'affilée. Fais une pause avant de continuer.` }
-    case 'drawdown_alert':
-      return a.level === 3
-        ? { title: '🔴 Drawdown max atteint', body: `Limite de perte du jour atteinte (${d.drawdown_pct}%). Coupe — tu as fait ta part.` }
-        : { title: '⚠️ Drawdown', body: `Tu approches ta limite de perte (${d.drawdown_pct}% / ${d.max_allowed}%). Ralentis.` }
-    case 'outside_session':
-      return { title: '🕐 Hors session', body: `Tu trades à ${hhmm(d.entry_time)}, hors de ta fenêtre (${hhmm(d.session_start)}–${hhmm(d.session_end)}).` }
-    case 'overtrading':
-      return a.level === 2
-        ? { title: '🚫 Limite de trades', body: `${d.current}/${d.max} trades — stop pour aujourd'hui.` }
-        : { title: '📊 Overtrading', body: `${d.current}/${d.max} trades. Sois sélectif sur la suite.` }
-    case 'stop_not_respected':
-      return { title: '🛑 Stop non respecté', body: `Perte à ${d.loss_pct}% (ton risque max : ${d.max_risk_pct}%). Reprends la main.` }
-    case 'risk_exceeded':
-      return { title: '⚖️ Risk dépassé', body: `Risque ${d.risk_pct}% sur ce trade (max ${d.max_risk_pct}%). Réduis la taille.` }
-    case 'news_trading':
-      return a.level === 3
-        ? { title: '📰 News interdite en challenge', body: `Tu trades sur ${d.title} (${d.currency}). Beaucoup de firmes l'interdisent — tu risques une violation.` }
-        : { title: '📰 Trade pendant news', body: `Tu trades pendant ${d.title} (${d.currency}). Là, c'est le hasard qui décide.` }
-    case 'consistency_rule':
-      return { title: '⚖️ Consistance du challenge', body: `Ta meilleure journée pèse ${d.day_share}% de ton profit (max ${d.max_share}%). Étale tes gains.` }
-    case 'near_target_oversizing':
-      return { title: '🏁 Ligne d\'arrivée', body: `À ${d.progress_pct}% de ton objectif, tu ×${d.ratio} ta taille. Ne grille pas le challenge si près du but.` }
-    case 'averaging_down':
-      return { title: '🔻 Acharnement directionnel', body: `${d.symbol} ${d.direction} : 2 pertes d'affilée sur ce setup, et tu repars. Stop.` }
-    case 'euphoria_sizing':
-      return { title: '🚀 Sizing d\'euphorie', body: 'Tu grossis ta taille après un gain. La confiance n\'est pas une stratégie.' }
-    case 'overleverage':
-      return { title: '⚙️ Sur-exposition', body: `Levier ×${d.leverage} sur ce trade (max ${d.max_leverage}×). Un petit mouvement suffit.` }
-    case 'no_stop':
-      return { title: '🚨 Aucun stop-loss', body: `${d.symbol} fermé sans stop. Risque non borné — protège-toi.` }
-    case 'accelerating_frequency':
-      return { title: '⏱️ Cadence qui s\'emballe', body: `Tes entrées passent à ${durFR(d.last_gap_sec)} (vs ${durFR(d.median_gap_sec)} d'habitude). C'est le tilt — ralentis.` }
-    case 'drawdown_override':
-      return { title: '🔴 Limite dépassée', body: `Déjà à ${d.prior_drawdown_pct}% de perte (max ${d.max_allowed}%) et tu continues. Arrête-toi.` }
-    case 'cut_winners_hold_losers':
-      return { title: '✂️ Tu coupes tes gains', body: `Gagnants tenus ${durFR(d.avg_win_sec)} vs perdants ${durFR(d.avg_loss_sec)}. Inverse la logique.` }
-    case 'end_of_day_desperation':
-      return { title: '🌙 Fin de session', body: `${d.minutes_to_close} min avant la clôture, en perte. Méfie-toi du rattrapage.` }
-    case 'unfamiliar_symbol':
-      return { title: '🧭 Actif inhabituel', body: `${d.symbol} n'est pas dans tes instruments habituels — sûr de ton setup ?` }
-    case 'profit_giveback':
-      return { title: '📉 Gains rendus', body: `Tu as rendu ${d.given_back_pct}% de ton pic de gain du jour. Verrouille ce qu'il reste.` }
-    case 'last_cartridge':
-      return { title: '🎯 Dernière cartouche', body: 'Une perte de plus au risque max et tu touches ta limite du jour. Mieux vaut t\'arrêter là.' }
-    case 'hot_reversal':
-      return { title: '🔄 Retournement à chaud', body: `Tu repars sur ${d.symbol} en sens inverse ${durFR(d.seconds_since_exit)} après une perte. Flip à chaud, pas analyse.` }
-    case 'daily_target_reached':
-      return { title: '🎯 Objectif du jour atteint', body: 'Tu as atteint ton objectif de gain du jour et tu continues. Savoir s\'arrêter gagnant fait partie du plan.' }
-    case 'position_stacking':
-      return { title: '📚 Empilement', body: `${d.count} positions ${d.direction === 'long' ? 'longues' : 'short'} en même temps sur ${d.symbol}. Tout ton risque au même endroit.` }
-    default:
-      return { title: a.message, body: '' }
-  }
-}
+// Textes et icônes des notifications : lib/notifContent.ts (groupNotif, notifIcon).
 
 // Quand une alerte « sur-ensemble » plus sévère est présente sur le même trade,
 // on masque la version plus faible qui dit la même chose — évite la cascade de
@@ -149,21 +76,6 @@ function suppressRedundant(alerts: Alert[]): Alert[] {
     const supersets = REDUNDANT_WHEN[a.type]
     return !supersets || !supersets.some(s => present.has(s))
   })
-}
-
-// Corps groupé d'un push : hook communicatif de l'alerte PRINCIPALE (la plus grave)
-// + les autres alertes NOMMÉES. Au-delà de 3 alertes au total, on résume le surplus
-// (« + N autres ») — un téléphone coupe les messages longs. `sorted` doit être trié
-// par niveau décroissant.
-function groupedPushContent(sorted: Alert[]): { title: string; body: string } {
-  const { title, body } = buildPushContent(sorted[0])
-  const others = sorted.slice(1)
-  if (others.length === 0) return { title, body }
-  const named = others.slice(0, 2).map(a => alertLabel(a.type))
-  const remaining = others.length - named.length
-  let extra = `Aussi : ${named.join(', ')}`
-  if (remaining > 0) extra += ` + ${remaining} autre${remaining > 1 ? 's' : ''}`
-  return { title, body: `${body} ${extra}.` }
 }
 
 async function saveAndNotify(
@@ -203,7 +115,7 @@ async function saveAndNotify(
   // webhook, Telegram), dans TOUS les modes (prop firm compris). Niveau = alerte la
   // plus grave, titre = alerte principale, les autres sont nommées dans le corps.
   // Toutes les alertes restent enregistrées en base (feed du dashboard inchangé).
-  const sorted = [...alerts].sort((a, b) => b.level - a.level)
+  const sorted = sortByLevel(alerts)
   const top = sorted[0]
   const hotAlerts = sorted.filter(a => a.level >= 2)
 
@@ -242,12 +154,12 @@ async function saveAndNotify(
     ])
   }
 
-  // Push — UNE seule notification par trade, dans tous les modes (prop firm compris).
-  // Titre = alerte principale, corps = son hook + les autres alertes nommées (résumé
-  // au-delà de 3). Déclenché dès la 1re alerte (tout niveau).
+  // Push : UNE seule notification par trade, dans tous les modes (prop firm compris).
+  // Titre = alerte principale, corps = son message + les autres alertes nommées (résumé
+  // au-delà de 3), icône propre à l'alerte. Déclenché dès la 1re alerte (tout niveau).
   await import('./push').then(({ sendPushToUser }) => {
-    const { title, body } = groupedPushContent(sorted)
-    return sendPushToUser(trade.user_id, title, body, top.level)
+    const { title, body } = groupNotif(sorted)
+    return sendPushToUser(trade.user_id, title, body, top.level, '/dashboard', undefined, notifIcon(top.type))
   }).catch(() => {})
 
   return alerts
@@ -361,7 +273,6 @@ async function maybeChallengeNudges(rules: Record<string, any>, ctx: ChallengeCt
   const totalLimit = preset.total * capital / 100
   const totalUsedPct = totalLimit > 0 ? Math.round(Math.max(0, -cumPnl) / totalLimit * 100) : 0
   const objPct = targetAmt > 0 ? Math.round(cumPnl / targetAmt * 100) : 0
-  const fmtEur = (v: number) => `€${Math.round(v).toLocaleString('fr-FR')}`
   const { today } = userDay(rules)
 
   const { data: stateRows } = await supabase.from('notif_state').select('kind, value').eq('user_id', rules.user_id)
@@ -375,23 +286,23 @@ async function maybeChallengeNudges(rules: Record<string, any>, ctx: ChallengeCt
 
   // Marge totale entamée (≥ 80 %) → 1 push par jour.
   if (totalUsedPct >= 80 && seen.get('chal-total') !== today) {
-    await sendPushToUser(rules.user_id, 'Marge de challenge entamée',
-      `Tu as consommé ${Math.min(100, totalUsedPct)} % de ta marge totale. Protège ton compte avant de continuer.`,
-      3, '/dashboard', 'chal-total')
+    await sendPushToUser(rules.user_id, 'Marge du challenge',
+      `Tu as utilisé ${Math.min(100, totalUsedPct)}\u00a0% de ta perte maximale autorisée. Réduis ta taille pour protéger ton compte.`,
+      3, '/dashboard', 'chal-total', notifIcon('challenge'))
     await mark('chal-total', today)
   }
 
   // Jalons d'objectif (1× par challenge ; repérés par la date d'activation).
   if (targetAmt > 0) {
     if (objPct >= 100 && seen.get('chal-obj-done') !== startedAt) {
-      await sendPushToUser(rules.user_id, 'Objectif de phase atteint',
-        `Objectif ${phaseLabel} atteint. Sécurise tes gains et lance la validation.`,
-        1, '/dashboard', 'chal-obj-done')
+      await sendPushToUser(rules.user_id, 'Objectif atteint',
+        `Tu as atteint l'objectif de ta ${phaseLabel.toLowerCase()}. Sécurise tes gains et vérifie les conditions de validation.`,
+        1, '/dashboard', 'chal-obj-done', notifIcon('positive'))
       await mark('chal-obj-done', startedAt)
     } else if (objPct >= 75 && objPct < 100 && seen.get('chal-obj-75') !== startedAt) {
-      await sendPushToUser(rules.user_id, 'Tu approches de ton objectif',
-        `Plus que ${fmtEur(Math.max(0, targetAmt - cumPnl))} pour valider ta ${phaseLabel}. Reste discipliné.`,
-        1, '/dashboard', 'chal-obj-75')
+      await sendPushToUser(rules.user_id, 'Objectif en vue',
+        `Plus que ${fmt.money(Math.max(0, targetAmt - cumPnl))} pour valider ta ${phaseLabel.toLowerCase()}. Garde le même rythme jusqu'au bout.`,
+        1, '/dashboard', 'chal-obj-75', notifIcon('challenge'))
       await mark('chal-obj-75', startedAt)
     }
   }

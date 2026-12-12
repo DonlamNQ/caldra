@@ -1,4 +1,4 @@
-﻿import { alertLabel } from './alertLabels'
+﻿import { groupNotif, alertNotif, notifIcon } from './notifContent'
 
 interface WeeklyReportEmailOpts {
   to: string
@@ -110,8 +110,9 @@ export async function sendAlertEmail(opts: AlertEmailOpts): Promise<void> {
   const apiKey = process.env.BREVO_API_KEY
   if (!apiKey || !opts.to) return
 
-  const typeFmt = opts.alertType.replace(/_/g, ' ')
-  const subject = `⛔ Alerte Caldra — ${opts.message}`
+  const htmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const { title, body } = alertNotif({ type: opts.alertType, level: opts.level, message: opts.message, detail: opts.detail })
+  const subject = `Alerte Caldra : ${title}`
 
   const res = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
@@ -133,12 +134,12 @@ export async function sendAlertEmail(opts: AlertEmailOpts): Promise<void> {
     </div>
 
     <!-- Body -->
-    <div style="background:#ffffff;border:1px solid #e5e7eb;border-top:2px solid #dc3218;border-bottom:none;padding:28px 28px 24px">
+    <div style="background:#ffffff;border:1px solid #e5e7eb;border-top:2px solid #7c3aed;border-bottom:none;padding:28px 28px 24px">
       <p style="margin:0 0 16px">Bonjour,</p>
 
-      <p style="margin:0 0 16px">Une alerte critique vient d'être détectée sur ta session du <strong>${opts.sessionDate}</strong>.</p>
+      <p style="margin:0 0 16px">Une alerte critique vient d'être détectée sur ta session du <strong>${sessionDay(opts.sessionDate)}</strong>.</p>
 
-      <p style="margin:0 0 16px"><strong>${opts.message}</strong> — ${typeFmt} (niveau ${opts.level}/3).</p>
+      <p style="margin:0 0 16px"><strong>${htmlEsc(title)}</strong><br>${htmlEsc(body)}</p>
 
       <p style="margin:0 0 16px">C'est le signal de t'arrêter pour aujourd'hui. Continuer dans cet état augmente le risque de prises de décisions impulsives et de pertes supplémentaires.</p>
 
@@ -152,7 +153,7 @@ export async function sendAlertEmail(opts: AlertEmailOpts): Promise<void> {
     <div style="background:#fafafa;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;padding:14px 28px">
       <p style="margin:0;font-size:11px;color:#9ca3af">
         Caldra · <a href="https://getcaldra.com" style="color:#9ca3af;text-decoration:none">getcaldra.com</a>
-        &nbsp;·&nbsp; <a href="https://getcaldra.com/settings/rules" style="color:#9ca3af;text-decoration:none">Gérer les alertes</a>
+        &nbsp;·&nbsp; <a href="https://getcaldra.com/dashboard" style="color:#9ca3af;text-decoration:none">Gérer les alertes</a>
       </p>
     </div>
 
@@ -221,33 +222,25 @@ export async function sendSupportMessage(opts: SupportMessageOpts): Promise<bool
 }
 
 // ── Notifications groupées (un trade = un message par canal) ────────────────
-// Un même trade peut déclencher plusieurs alertes ; on n'envoie qu'UN message par
-// canal, construit autour de l'alerte la plus grave (= principale) avec les autres
-// nommées dans le corps. Au-delà de 3 alertes au total, le reste est résumé (le
-// téléphone/Telegram coupent les messages longs).
+// Mêmes textes que le push (lib/notifContent.ts) : titre = alerte principale,
+// message naturel avec le chiffre clé, autres alertes nommées en fin de message.
+// Pas d'emoji : couleur violette selon la gravité et icône de l'alerte (Discord).
 
-export type AlertDigestItem = { type: string; level: number; message: string }
+export type AlertDigestItem = { type: string; level: number; message: string; detail?: Record<string, unknown> | null }
 
-function lvlEmoji(level: number): string {
-  return level >= 3 ? '🔴' : level >= 2 ? '🟠' : '🟡'
+const APP_URL = 'https://getcaldra.com'
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+
+// « 2026-12-12 » → « 12 décembre »
+function sessionDay(date: string): string {
+  const [y, m, d] = String(date || '').split('-').map(Number)
+  if (!y || !m || !d) return date
+  return `${d} ${MONTHS[m - 1]}`
 }
 
-// Alerte principale (plus grave) + ligne « Aussi : … » nommant les autres.
-function alertDigest(alerts: AlertDigestItem[]): { top: AlertDigestItem; extra: string } {
-  const sorted = [...alerts].sort((a, b) => b.level - a.level)
-  const top = sorted[0]
-  const others = sorted.slice(1)
-  const named = others.slice(0, 2).map(a => alertLabel(a.type))
-  const remaining = others.length - named.length
-  let extra = ''
-  if (named.length) {
-    extra = `Aussi : ${named.join(', ')}`
-    if (remaining > 0) extra += ` + ${remaining} autre${remaining > 1 ? 's' : ''}`
-  }
-  return { top, extra }
-}
+const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-// Webhook Slack/Discord — une seule notification groupée pour le trade.
+// Webhook Slack/Discord : une seule notification groupée pour le trade.
 export async function sendWebhookAlertGroup(
   webhookUrl: string,
   alerts: AlertDigestItem[],
@@ -255,37 +248,35 @@ export async function sendWebhookAlertGroup(
 ): Promise<void> {
   if (!webhookUrl || !alerts.length) return
 
-  const { top, extra } = alertDigest(alerts)
-  const emoji = lvlEmoji(top.level)
-  const typeFmt = alertLabel(top.type)
-  const desc = extra ? `${top.message}\n${extra}` : top.message
-
-  const isDiscord = webhookUrl.includes('discord.com')
-  const body = isDiscord
+  const { title, body, level, type } = groupNotif(alerts)
+  const isDiscord = /discord(app)?\.com/.test(webhookUrl)
+  const payload = isDiscord
     ? {
         username: 'Caldra',
+        avatar_url: `${APP_URL}/icon-192.png`,
         embeds: [{
-          color: top.level >= 3 ? 0xff5a3d : top.level >= 2 ? 0xffab00 : 0x94a3b8,
-          title: `${emoji} L${top.level} · ${typeFmt}`,
-          description: desc,
-          footer: { text: `Caldra · Session ${sessionDate}` },
-          url: 'https://getcaldra.com/dashboard',
+          color: level >= 3 ? 0x6d4fd6 : level >= 2 ? 0x9984d8 : 0x5c6070,
+          title,
+          description: body,
+          thumbnail: { url: `${APP_URL}${notifIcon(type)}` },
+          footer: { text: `Session du ${sessionDay(sessionDate)}` },
+          url: `${APP_URL}/dashboard`,
         }],
       }
     : {
         username: 'Caldra',
-        icon_emoji: ':bar_chart:',
-        text: `${emoji} *L${top.level} · ${typeFmt}*\n${desc}\n<https://getcaldra.com/dashboard|Ouvrir le dashboard>`,
+        icon_url: `${APP_URL}/icon-192.png`,
+        text: `*${escHtml(title)}*\n${escHtml(body)}\n<${APP_URL}/dashboard|Ouvrir Caldra>`,
       }
 
   await fetch(webhookUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
   }).catch(() => {})
 }
 
-// Telegram (Bot API, canal Max) — une seule notification groupée pour le trade.
+// Telegram (Bot API, canal Max) : une seule notification groupée pour le trade.
 export async function sendTelegramAlertGroup(
   botToken: string,
   chatId: string,
@@ -293,14 +284,11 @@ export async function sendTelegramAlertGroup(
   sessionDate: string
 ): Promise<void> {
   if (!botToken || !chatId || !alerts.length) return
-  const { top, extra } = alertDigest(alerts)
-  const emoji = lvlEmoji(top.level)
-  const typeFmt = alertLabel(top.type)
-  const desc = extra ? `${top.message}\n${extra}` : top.message
-  const text = `${emoji} *L${top.level} · ${typeFmt}*\n${desc}\n\nCaldra · Session ${sessionDate}`
+  const { title, body } = groupNotif(alerts)
+  const text = `<b>${escHtml(title)}</b>\n${escHtml(body)}\n\n<i>Session du ${sessionDay(sessionDate)}</i>`
   await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'Markdown', disable_web_page_preview: true }),
+    body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
   }).catch(() => {})
 }

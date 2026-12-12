@@ -7,7 +7,8 @@ export async function sendPushToUser(
   body: string,
   level: number,
   url = '/dashboard',
-  tag?: string
+  tag?: string,
+  icon?: string            // image propre à l'alerte (public/notif) ; l'iPhone affiche toujours le logo
 ): Promise<void> {
   if (!process.env.VAPID_PRIVATE_KEY) return
 
@@ -29,7 +30,7 @@ export async function sendPushToUser(
 
   if (!subs?.length) return
 
-  const payload = JSON.stringify({ title, body, level, url, tag })
+  const payload = JSON.stringify({ title, body, level, url, tag, icon })
 
   await Promise.allSettled(
     subs.map(sub =>

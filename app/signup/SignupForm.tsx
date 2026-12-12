@@ -103,37 +103,37 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
         <div className="grid2">
           <div className="fld">
             <label htmlFor="first">Prénom</label>
-            <input id="first" className="inp" type="text" value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="Jean" required autoComplete="given-name" />
+            <input id="first" className="inp" type="text" value={firstName} onChange={e => setFirstName(e.target.value)} required autoComplete="given-name" />
           </div>
           <div className="fld">
             <label htmlFor="last">Nom <small>(optionnel)</small></label>
-            <input id="last" className="inp" type="text" value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Dupont" autoComplete="family-name" />
+            <input id="last" className="inp" type="text" value={lastName} onChange={e => setLastName(e.target.value)} autoComplete="family-name" />
           </div>
         </div>
 
         <div className="fld">
           <label htmlFor="email">Email</label>
-          <input id="email" className="inp" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="trader@exemple.com" required autoComplete="email" />
+          <input id="email" className="inp" type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" />
         </div>
 
         <div className="fld">
           <label htmlFor="phone">Téléphone <small>(optionnel)</small></label>
-          <input id="phone" className="inp" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+33 6 00 00 00 00" autoComplete="tel" />
+          <input id="phone" className="inp" type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" />
         </div>
 
         <div className="fld">
           <label htmlFor="address">Adresse</label>
-          <input id="address" className="inp" type="text" value={address} onChange={e => setAddress(e.target.value)} placeholder="12 rue de la Bourse" required autoComplete="street-address" />
+          <input id="address" className="inp" type="text" value={address} onChange={e => setAddress(e.target.value)} required autoComplete="street-address" />
         </div>
 
         <div className="grid-cp">
           <div className="fld">
             <label htmlFor="postal">Code postal</label>
-            <input id="postal" className="inp" type="text" value={postal} onChange={e => setPostal(e.target.value)} placeholder="75002" required autoComplete="postal-code" />
+            <input id="postal" className="inp" type="text" value={postal} onChange={e => setPostal(e.target.value)} required autoComplete="postal-code" />
           </div>
           <div className="fld">
             <label htmlFor="city">Ville</label>
-            <input id="city" className="inp" type="text" value={city} onChange={e => setCity(e.target.value)} placeholder="Paris" required autoComplete="address-level2" />
+            <input id="city" className="inp" type="text" value={city} onChange={e => setCity(e.target.value)} required autoComplete="address-level2" />
           </div>
         </div>
 
@@ -145,8 +145,8 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
         </div>
 
         <div className="fld">
-          <label htmlFor="password">Mot de passe</label>
-          <input id="password" className="inp" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="8 caractères minimum" required autoComplete="new-password" />
+          <label htmlFor="password">Mot de passe <span style={{ opacity: .55, fontWeight: 400 }}>(8 caractères minimum)</span></label>
+          <input id="password" className="inp" type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="new-password" />
           {password.length > 0 && (
             <div className="meter">
               <div className="meter-b"><i style={{ width: `${(strength / 3) * 100}%`, background: strengthColor[strength] }} /></div>
@@ -157,7 +157,7 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
 
         <div className="fld">
           <label htmlFor="confirm">Confirmer le mot de passe</label>
-          <input id="confirm" className={mismatch ? 'inp bad' : 'inp'} type="password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Répète ton mot de passe" required autoComplete="new-password" />
+          <input id="confirm" className={mismatch ? 'inp bad' : 'inp'} type="password" value={confirm} onChange={e => setConfirm(e.target.value)} required autoComplete="new-password" />
           {mismatch && <span className="hint bad">Les mots de passe ne correspondent pas</span>}
         </div>
 

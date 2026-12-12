@@ -46,7 +46,7 @@ export default function LoginPage() {
       <form className="am-form" onSubmit={handleSubmit}>
         <div className="fld">
           <label htmlFor="email">Email</label>
-          <input id="email" className="inp" type="email" name="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="trader@exemple.com" required autoComplete="email" />
+          <input id="email" className="inp" type="email" name="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" />
         </div>
 
         <div className="fld">
@@ -54,7 +54,7 @@ export default function LoginPage() {
             <label htmlFor="password">Mot de passe</label>
             <a href="/forgot-password">Mot de passe oublié&nbsp;?</a>
           </div>
-          <input id="password" className="inp" type="password" name="password" placeholder="••••••••" required autoComplete="current-password" />
+          <input id="password" className="inp" type="password" name="password" required autoComplete="current-password" />
         </div>
 
         {error && <div className="msg msg-err" role="alert">{error}</div>}

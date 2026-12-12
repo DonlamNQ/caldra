@@ -56,12 +56,12 @@ export default function ConnectIbkr() {
       <form className="cn-card" onSubmit={submit} noValidate>
         <div className="cn-field">
           <label htmlFor="ib-token">Token Flex</label>
-          <input id="ib-token" className="cn-input" value={token} onChange={e => setToken(e.target.value)} placeholder="ex. 123456789012345678" inputMode="numeric" autoComplete="off" />
+          <input id="ib-token" className="cn-input" value={token} onChange={e => setToken(e.target.value)} inputMode="numeric" autoComplete="off" />
           <small>La longue suite de chiffres générée par le Flex Web Service.</small>
         </div>
         <div className="cn-field">
           <label htmlFor="ib-query">ID de requête</label>
-          <input id="ib-query" className="cn-input" value={queryId} onChange={e => setQueryId(e.target.value)} placeholder="ex. 987654" inputMode="numeric" autoComplete="off" />
+          <input id="ib-query" className="cn-input" value={queryId} onChange={e => setQueryId(e.target.value)} inputMode="numeric" autoComplete="off" />
           <small>Le numéro de ta requête Trade Confirmation (Query ID).</small>
         </div>
 

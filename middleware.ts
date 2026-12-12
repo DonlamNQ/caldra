@@ -10,6 +10,8 @@ const RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   '/api/ingest':   { max: 60,  windowMs: 60_000 },
   '/api/waitlist': { max: 5,   windowMs: 60_000 },
   '/api/api-key':  { max: 10,  windowMs: 60_000 },
+  '/api/tradovate/heartbeat': { max: 30, windowMs: 60_000 },
+  '/api/tradovate/link':      { max: 10, windowMs: 60_000 },
 }
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>()
 
@@ -122,7 +124,10 @@ export async function middleware(request: NextRequest) {
 export const config = {
   // Inclut les routes /api/ pour que le rate limiting s'applique.
   // L'auth guard est court-circuité plus haut pour /api/ (return NextResponse.next()).
+  // Les fichiers statiques de public/ (icônes de notification, manifest, service
+  // worker, paquet de l'extension Tradovate) sont exclus : Discord, l'OS ou iOS les
+  // chargent sans cookie de session.
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico).*)',
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|json|js|txt|xml|woff2?|zip)$).*)',
   ],
 }

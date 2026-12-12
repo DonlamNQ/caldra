@@ -84,6 +84,8 @@ caldra/
 ├── lib/
 │   ├── engine.ts                     # 9 détecteurs comportementaux → INSERT alerts
 │   ├── alertLabels.ts                # Mapping type d'alerte → libellé FR (UI)
+│   ├── notifContent.ts               # Textes des notifications (push, Discord, Slack, Telegram, toast)
+│   ├── alertIcons.ts                 # Glyphes SVG par type d'alerte (profil, aide, toast, PNG des notifs)
 │   ├── economic-calendar.ts          # Fenêtres news pour le détecteur news_trading
 │   ├── propfirms.ts                  # Presets prop firm + règles « Personnalisé » (prop_firm='custom',
 │   │                                 #   valeurs dans detector_config.__propfirm : steps, daily, total,
@@ -221,15 +223,22 @@ quand une alerte plus précise du même trade est présente (`revenge_sizing`←
 **Une seule notification par trade et par canal** (`saveAndNotify`) : push, webhook
 Slack/Discord et Telegram envoient UN message groupé par trade dans tous les modes (prop
 firm compris). Niveau = alerte la plus grave, titre = alerte principale, les autres sont
-nommées dans le corps (résumé « + N autres » au-delà de 3). Groupage dans
-`sendWebhookAlertGroup` / `sendTelegramAlertGroup` (`lib/brevo.ts`) + `groupedPushContent`
-(`lib/engine.ts`). L'email reste 1/session par type critique (inchangé).
+nommées en fin de corps (« Autres alertes sur ce trade : x, y et N autres. »). Textes
+centralisés dans `lib/notifContent.ts` (`alertNotif`, `groupNotif`) : ton naturel au
+tutoiement, phrases chiffrées, pas d'emoji, pas de « Aussi ». Icône par type
+(`notifIcon` → `public/notif/<type>.png`, glyphes de `lib/alertIcons.ts`, PNG générés par
+`node scripts/gen-notif-icons.mjs`). Sur iPhone, iOS impose « de Caldra » et l'icône de
+l'app : les icônes par alerte ne s'affichent que sur Android et ordinateur. Envoi dans
+`sendWebhookAlertGroup` / `sendTelegramAlertGroup` (`lib/brevo.ts`). L'email reste
+1/session par type critique (inchangé).
 
 Libellés FR centralisés dans `lib/alertLabels.ts` (`alertLabel(type)`) — réutilisés par
 `AlertFeed` et la grille de métriques du dashboard. **Tout nouveau détecteur doit être
-ajouté à : `engine.ts` (logique) + `buildPushContent` (push) + `alertLabels.ts` (libellé) +
+ajouté à : `engine.ts` (logique) + `lib/notifContent.ts` (`alertNotif`, texte des notifs) +
+`lib/alertIcons.ts` (icône, puis `node scripts/gen-notif-icons.mjs`) + `alertLabels.ts` (libellé) +
 `alertTechnical.ts` (détail feed) + `alertConsequences.ts` (conséquence) + `lib/detectors.ts`
-(`DETECTOR_DEFS` on/off + seuils) + la grille du dashboard + `lib/plans.ts`
+(`DETECTOR_DEFS` on/off + seuils) + la grille du dashboard + la liste de l'onglet Aide
+(`SupportPanel`) + `lib/plans.ts`
 (`MAX_ONLY_DETECTORS` si réservé au plan Max).**
 
 ---
@@ -407,10 +416,11 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - **`middleware.ts`** : `/api/billing/webhook` et `/api/waitlist` explicitement listés comme routes publiques
 
 ### 🎨 Conventions visuelles à respecter
-- **PnL neutre (`#e2e8f0`) sur l'écran Session (live)** — anti-biais cognitif pendant le trading. **Analytics (revue rétrospective) : vert/rouge CIBLÉ** — réservé aux **valeurs P&L chiffrées** (P&L net, gain attendu, € par symbole, meilleur/pire trade, Long/Short, label par jour) et à la **ligne de la courbe d'equity**. Les barres, le donut win rate et les jauges restent **neutres** (la direction/magnitude porte déjà le signe) — anti-saturation, depuis 2026-06-21. SVG : pas de texte d'axe en `<text>` avec `preserveAspectRatio="none"` (ça s'étire) → libellés en HTML superposé ; traits de courbe en `vectorEffect="non-scaling-stroke"`.
+- **Chiffres en blanc partout** (Session et Analytics, P&L compris : le signe + / − porte le sens). **Vert/rouge réservé aux courbes** (courbe de session, courbe d'equity, graphiques P&L). **Barres neutres qui passent au violet quand ça devient trop** : garde-fous et marges du challenge dès 80 %, schémas les plus fréquents dès 60 %. Le violet est la marque de Caldra (depuis 2026-12-12). SVG : pas de texte d'axe en `<text>` avec `preserveAspectRatio="none"` (ça s'étire) → libellés en HTML superposé ; traits de courbe en `vectorEffect="non-scaling-stroke"`.
 - **Accent app** : dashboard aligné sur le site public depuis 2026-12-11 (fond `#000`, cartes `#050607`, violet `#9984d8` réservé aux données, boutons blancs, Geist partout, aucune police mono) ; palette dans `C_DARK` de `DashboardClient.tsx`
 - **Logo** : CALDRA `letterSpacing: 8`, SESSION `letterSpacing: 3`, fontSize 7
-- **Calendrier** : jours avec trades = `#1a1a2e` bg + border rouge ; sans trades = `#0d0d1a` bg + border `#1e1e35`
+- **Score comportemental** : anneau fin sans graduations (`ScoreDial`), en teintes de violet selon le score (`scoreTone` : pâle = bon, violet profond = mauvais), même logique dans le Calendrier (barre du jour, légende, point violet profond les jours avec alerte grave). **Niveaux d'alerte** (`levelPill`) : N3 violet plein, N2 contour violet, N1 neutre.
+- **Formulaires et Intégrations** : pas de texte indicatif (placeholder) dans les champs, le libellé suffit ; badge de statut seulement pour une plateforme connectée (ou en erreur), « Prochainement » sinon rien ; boutons « Se connecter »
 - **PnlChart** : toujours rendu (même à 0 trade), couleur ligne `#e2e8f0`, grille `#1e1e35`
 - **Inputs number** : pas de flèches (webkit-appearance: none + moz-appearance: textfield)
 

@@ -52,12 +52,12 @@ export default function ResetPasswordPage() {
           <form className="am-form" onSubmit={handleSubmit}>
             <div className="fld">
               <label htmlFor="password">Nouveau mot de passe</label>
-              <input id="password" className="inp" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="8 caractères minimum" required autoComplete="new-password" />
+              <input id="password" className="inp" type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="new-password" />
             </div>
 
             <div className="fld">
               <label htmlFor="confirm">Confirmer</label>
-              <input id="confirm" className={mismatch ? 'inp bad' : 'inp'} type="password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Répète ton mot de passe" required autoComplete="new-password" />
+              <input id="confirm" className={mismatch ? 'inp bad' : 'inp'} type="password" value={confirm} onChange={e => setConfirm(e.target.value)} required autoComplete="new-password" />
               {mismatch && <span className="hint bad">Les mots de passe ne correspondent pas</span>}
             </div>
 

@@ -9,8 +9,8 @@ self.addEventListener('push', e => {
   e.waitUntil(
     self.registration.showNotification(data.title || 'Caldra', {
       body: data.body || '',
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: data.icon || '/icon-192.png',      // icône de l'alerte (Android, ordinateur)
+      badge: '/notif/badge.png',                // logo monochrome de la barre d'état Android
       data: { url: data.url || '/dashboard' },
       tag: data.tag || 'caldra-alert',
       renotify: true,

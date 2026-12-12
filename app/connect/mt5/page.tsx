@@ -47,16 +47,16 @@ export default function ConnectMt5() {
       <form className="cn-card" onSubmit={submit} noValidate>
         <div className="cn-field">
           <label htmlFor="mt5-login">Numéro de compte</label>
-          <input id="mt5-login" className="cn-input" value={login} onChange={e => setLogin(e.target.value)} placeholder="ex. 25584260" inputMode="numeric" autoComplete="off" />
+          <input id="mt5-login" className="cn-input" value={login} onChange={e => setLogin(e.target.value)} inputMode="numeric" autoComplete="off" />
         </div>
         <div className="cn-field">
           <label htmlFor="mt5-server">Serveur</label>
-          <input id="mt5-server" className="cn-input" value={server} onChange={e => setServer(e.target.value)} placeholder="ex. XMGlobal-MT5 15" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+          <input id="mt5-server" className="cn-input" value={server} onChange={e => setServer(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
         </div>
         <div className="cn-field">
           <label htmlFor="mt5-pw">Mot de passe investisseur</label>
           <div className="cn-in-wrap">
-            <input id="mt5-pw" className="cn-input pw" value={password} onChange={e => setPassword(e.target.value)} type={showPw ? 'text' : 'password'} placeholder="••••••••" autoComplete="off" />
+            <input id="mt5-pw" className="cn-input pw" value={password} onChange={e => setPassword(e.target.value)} type={showPw ? 'text' : 'password'} autoComplete="off" />
             <button type="button" className="cn-eye" onClick={() => setShowPw(v => !v)} aria-pressed={showPw}>{showPw ? 'Masquer' : 'Afficher'}</button>
           </div>
           <small>Pas ton mot de passe principal : le mot de passe <b>investisseur</b> ne permet que de lire le compte. Caldra ne peut ni passer d'ordre ni retirer d'argent.</small>

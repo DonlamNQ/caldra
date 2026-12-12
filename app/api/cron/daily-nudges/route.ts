@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { sendPushToUser } from '@/lib/push'
+import { notifIcon } from '@/lib/notifContent'
 import { isMaxPlan, isVip } from '@/lib/plans'
 
 // Cron quotidien « nudges » : envoie sur le téléphone (push serveur, même app fermée)
@@ -47,6 +48,12 @@ function buildDays(trades: { entry_time?: string }[], alerts: { type?: string; l
 
 // Session propre = aucune alerte de niveau 2 ou 3.
 const cleanDay = (d: Day): boolean => d.warn === 0 && d.critical === 0
+
+// « Score moyen de 72/100, avec 3 sessions propres sur 4. »
+function weeklyRecap(avg: number, clean: number, total: number): string {
+  const sessions = clean > 1 ? 'sessions propres' : 'session propre'
+  return `Score moyen de ${avg}/100, avec ${clean} ${sessions} sur ${total}.`
+}
 // Nb de sessions (jours de trading) propres consécutives, les plus récentes d'abord.
 const cleanSessionStreak = (days: Day[]): number => {
   let s = 0
@@ -141,13 +148,13 @@ export async function GET(req: NextRequest) {
     // ── Messages de SOUTIEN (neutres, pas des « positifs ») — hors quota ──────
     // 1) Reprise après une session difficile (récente).
     if (lastDaysAgo <= 2 && (last.score < 40 || last.critical > 0) && state.get('hard') !== last.date) {
-      await sendPushToUser(uid, 'Après une session difficile', 'Reprends posément, respecte ta fenêtre et ton risque.', 1, '/dashboard', 'nudge-hard')
+      await sendPushToUser(uid, 'Après une session difficile', "Aujourd'hui, reprends calmement avec ta taille habituelle et dans tes horaires.", 1, '/dashboard', 'nudge-hard')
       await setState('hard', last.date)
       sent++
     }
     // 2) Inactivité ≥ 5 jours.
     if (lastDaysAgo >= 5 && state.get('idle') !== last.date) {
-      await sendPushToUser(uid, 'Ça fait un moment', `${lastDaysAgo} jours sans trader. Reprends en revoyant tes règles avant de te relancer.`, 1, '/dashboard', 'nudge-idle')
+      await sendPushToUser(uid, 'Ça fait un moment', `${lastDaysAgo} jours sans trader. Avant de reprendre, relis tes règles et ton dernier bilan.`, 1, '/dashboard', 'nudge-idle')
       await setState('idle', last.date)
       sent++
     }
@@ -172,8 +179,8 @@ export async function GET(req: NextRequest) {
         if (wk.length > 0 && state.get('weekly') !== weekKey) {
           const isMax = isMaxPlan(planByUser.get(uid)) || isVip(emailByUser.get(uid))
           picked = isMax
-            ? { title: 'Ton rapport hebdo est prêt', body: 'Ta semaine est bouclée — ouvre Caldra pour consulter ton rapport hebdomadaire.', kind: 'nudge-weekly', dedupKey: 'weekly', dedupVal: weekKey }
-            : { title: 'Bilan de ta semaine', body: `Score moyen ${Math.round(wk.reduce((s, d) => s + d.score, 0) / wk.length)}/100 · ${wk.filter(cleanDay).length} session(s) propre(s) sur ${wk.length}.`, kind: 'nudge-weekly', dedupKey: 'weekly', dedupVal: weekKey }
+            ? { title: 'Ton rapport hebdo est prêt', body: 'Ta semaine est bouclée. Ton rapport hebdomadaire t\'attend dans Caldra.', kind: 'nudge-weekly', dedupKey: 'weekly', dedupVal: weekKey }
+            : { title: 'Bilan de ta semaine', body: weeklyRecap(Math.round(wk.reduce((s, d) => s + d.score, 0) / wk.length), wk.filter(cleanDay).length, wk.length), kind: 'nudge-weekly', dedupKey: 'weekly', dedupVal: weekKey }
         }
       }
 
@@ -185,7 +192,7 @@ export async function GET(req: NextRequest) {
         const streak = cleanSessionStreak(days)
         const reached = [3, 5, 10, 20].filter(m => m <= streak).pop()
         if (reached && Number(state.get('clean_streak') || 0) < reached) {
-          picked = { title: 'Série de discipline', body: `${reached} sessions propres d'affilée.`, kind: 'nudge-clean-streak', dedupKey: 'clean_streak', dedupVal: String(reached) }
+          picked = { title: 'Série de discipline', body: `${reached} sessions propres d'affilée. Ton cadre tient, continue comme ça.`, kind: 'nudge-clean-streak', dedupKey: 'clean_streak', dedupVal: String(reached) }
         }
       }
 
@@ -200,8 +207,8 @@ export async function GET(req: NextRequest) {
           if (!tradedAfter) {
             const coolOff = dayAlerts.some((a: any) => a.type === 'consecutive_losses')
             picked = coolOff
-              ? { title: 'Sang-froid', body: "Après une série de pertes, tu t'es arrêté. C'est la bonne réaction.", kind: 'nudge-guard', dedupKey: 'guard', dedupVal: evalDay.date }
-              : { title: 'Limite respectée', body: "Tu as atteint ta limite et tu t'es arrêté. C'est le comportement visé.", kind: 'nudge-guard', dedupKey: 'guard', dedupVal: evalDay.date }
+              ? { title: 'Sang-froid', body: "Après ta série de pertes d'hier, tu as su t'arrêter. C'est exactement la bonne réaction.", kind: 'nudge-guard', dedupKey: 'guard', dedupVal: evalDay.date }
+              : { title: 'Limite respectée', body: "Hier, tu as atteint ta limite et tu as su t'arrêter. C'est le bon réflexe.", kind: 'nudge-guard', dedupKey: 'guard', dedupVal: evalDay.date }
           }
         }
       }
@@ -210,12 +217,12 @@ export async function GET(req: NextRequest) {
       // surveillance n'a pas été interrompue (sinon l'absence d'alerte ne prouve rien).
       if (!picked && evalYesterday && evalDay.warn === 0) {
         if (monitoringContinuous(acctsByUser.get(uid) || [], evalDay.date)) {
-          picked = { title: 'Session propre', body: 'Journée sans alerte comportementale. Ton cadre a tenu, quel que soit le résultat.', kind: 'nudge-clean', dedupKey: 'clean', dedupVal: evalDay.date }
+          picked = { title: 'Session propre', body: 'Aucune alerte hier : ton cadre a tenu, quel que soit le résultat.', kind: 'nudge-clean', dedupKey: 'clean', dedupVal: evalDay.date }
         }
       }
 
       if (picked && (!picked.dedupKey || state.get(picked.dedupKey) !== picked.dedupVal)) {
-        await sendPushToUser(uid, picked.title, picked.body, 1, '/dashboard', picked.kind)
+        await sendPushToUser(uid, picked.title, picked.body, 1, '/dashboard', picked.kind, notifIcon('positive'))
         if (picked.dedupKey) await setState(picked.dedupKey, picked.dedupVal!)
         await setState('pos_day', todayStr)
         sent++

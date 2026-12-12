@@ -11,6 +11,8 @@ import { alertTechnical } from '@/lib/alertTechnical'
 import { randomNote } from '@/lib/coachNotes'
 import { isMaxPlan, isPaidPlan, MAX_ONLY_DETECTORS } from '@/lib/plans'
 import { DETECTOR_DEFS } from '@/lib/detectors'
+import { ALERT_ICONS } from '@/lib/alertIcons'
+import { alertNotif } from '@/lib/notifContent'
 import { PROPFIRM_PRESETS, PROPFIRM_PHASES, targetForPhase, resolvePropFirm, readCustomPropFirm, customPreset, phasesFor, CUSTOM_PROPFIRM_ID, CUSTOM_DEFAULTS, type PropFirmPhase } from '@/lib/propfirms'
 import { rulesTz, tzOffsetMin, detectTz, TZ_GROUPS, tzLabel } from '@/lib/tz'
 // ── Palette ────────────────────────────────────────────────────────────────────
@@ -149,7 +151,6 @@ function fmtEur(v: number) { return `${v >= 0 ? '+€' : '-€'}${Math.abs(v).to
 function fmtTime(iso: string) {
   return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 }
-function scoreColor(s: number, C: Palette) { return s >= 70 ? C.g : s >= 40 ? C.o : C.red }
 
 function fmtDuration(entry: string, exit?: string | null): string {
   if (!exit) return '—'
@@ -169,11 +170,6 @@ function consecutiveLosses(trades: TradeRow[]): number {
   return streak
 }
 
-function metricScore(alerts: AlertRow[], type: string): number {
-  const count = alerts.filter(a => (a.type ?? (a as any).pattern ?? '').includes(type)).length
-  return Math.max(0, 100 - count * 25)
-}
-
 // ── LiveClock ──────────────────────────────────────────────────────────────────
 function LiveClock() {
   const C = useContext(ThemeCtx)
@@ -185,58 +181,54 @@ function LiveClock() {
   return <span style={{ fontFamily: SANS, fontSize: 11, color: C.td }}>{time}</span>
 }
 
-// ── BehavioralRadar ────────────────────────────────────────────────────────────
-function BehavioralRadar({ sizing, risk, reentry, drawdown, discipline }: {
-  sizing: number; risk: number; reentry: number; drawdown: number; discipline: number
-}) {
-  const C = useContext(ThemeCtx)
-  const labels = ['Sizing', 'Risk', 'Re-entrée', 'Drawdown', 'Horaires']
-  const values = [sizing, risk, reentry, drawdown, discipline]
-  const n = 5, W = 168, H = 168, cx = 84, cy = 78, r = 54
-
-  function axisAngle(i: number) { return (i * 2 * Math.PI / n) - Math.PI / 2 }
-  function pt(i: number, radius: number): [number, number] {
-    return [cx + radius * Math.cos(axisAngle(i)), cy + radius * Math.sin(axisAngle(i))]
-  }
-  function polyPath(radius: number) {
-    return Array.from({ length: n }, (_, i) => {
-      const [x, y] = pt(i, radius)
-      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`
-    }).join(' ') + 'Z'
-  }
-
-  const dataPts = values.map((v, i) => pt(i, r * Math.max(v, 4) / 100))
-  const dataPath = dataPts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ') + 'Z'
-  const avg = Math.round(values.reduce((a, b) => a + b) / n)
-  const col = scoreColor(avg, C)
-
+// ── BehaviorProfile — tous les types d'alerte suivis ─────────────────────────────
+// Un repère par détecteur actif pour ce compte (plan, réglages, mode prop firm) ; ceux
+// déclenchés aujourd'hui ressortent en violet avec leur nombre, en tête de liste.
+function AlertIcon({ type, size = 13 }: { type: string; size?: number }) {
   return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ overflow: 'visible' }}>
-      {[0.25, 0.5, 0.75, 1].map((lv, k) => (
-        <path key={k} d={polyPath(r * lv)} fill="none"
-          stroke={lv === 1 ? C.b2 : C.b} strokeWidth={lv === 1 ? 0.8 : 0.5} />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: ALERT_ICONS[type] ?? ALERT_ICONS.averaging_down }} />
+  )
+}
+
+function trackedDetectors(plan: string | undefined, rules: TradingRules | null): string[] {
+  const r = (rules ?? {}) as any
+  const cfg = r.detector_config || {}
+  const propActive = !!((r.prop_firm_active ?? !!r.prop_firm) && r.prop_firm)
+  const max = isMaxPlan(plan)
+  return DETECTOR_DEFS.map(d => d.type).filter(t =>
+    (max || !MAX_ONLY_DETECTORS.has(t)) &&
+    cfg?.[t]?.enabled !== false &&
+    ((t !== 'consistency_rule' && t !== 'near_target_oversizing') || propActive) &&
+    (t !== 'no_stop' || !!r.require_stop_loss) &&                                 // opt-in
+    (t !== 'daily_target_reached' || Number(cfg?.daily_target_reached?.target) > 0) // sans objectif, jamais déclenché
+  )
+}
+
+function BehaviorProfile({ alerts, plan, rules }: { alerts: AlertRow[]; plan?: string; rules: TradingRules | null }) {
+  const fired = new Map<string, { count: number; level: number }>()
+  for (const a of alerts) {
+    const t = a.type ?? ''
+    if (!t) continue
+    const f = fired.get(t) ?? { count: 0, level: 0 }
+    f.count += 1
+    f.level = Math.max(f.level, a.level ?? 1)
+    fired.set(t, f)
+  }
+  const tracked = trackedDetectors(plan, rules)
+  const types = [...tracked, ...[...fired.keys()].filter(t => !tracked.includes(t))]
+  const items = types.map((t, i) => ({ type: t, i, ...(fired.get(t) ?? { count: 0, level: 0 }) }))
+    .sort((x, y) => (y.count > 0 ? 1 : 0) - (x.count > 0 ? 1 : 0) || y.level - x.level || y.count - x.count || x.i - y.i)
+  return (
+    <div className="bp">
+      {items.map(it => (
+        <span key={it.type} className={`bp-chip${it.count ? ' on' : ''}${it.level >= 3 ? ' l3' : ''}`} title={it.count ? `Déclenchée ${it.count} fois aujourd’hui` : 'Aucune alerte aujourd’hui'}>
+          <AlertIcon type={it.type} />
+          {alertLabel(it.type)}
+          {it.count > 1 && <em>×{it.count}</em>}
+        </span>
       ))}
-      {Array.from({ length: n }, (_, i) => {
-        const [x, y] = pt(i, r)
-        return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke={C.b} strokeWidth={0.5} />
-      })}
-      <path d={dataPath} fill={col} fillOpacity={0.11}
-        stroke={col} strokeWidth={1.2} strokeLinejoin="round" />
-      {dataPts.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r={2.5} fill={col} />
-      ))}
-      {values.map((v, i) => {
-        const [x, y] = pt(i, r + 23)
-        const anchor = x < cx - 4 ? 'end' : x > cx + 4 ? 'start' : 'middle'
-        const vc = v >= 70 ? C.g : v >= 40 ? C.o : C.tm
-        return (
-          <g key={i}>
-            <text x={x} y={y - 3} textAnchor={anchor} fontSize={10} fill={C.td} fontFamily={SANS}>{labels[i]}</text>
-            <text x={x} y={y + 10} textAnchor={anchor} fontSize={11} fill={vc} fontWeight="600" fontFamily={SANS}>{v}</text>
-          </g>
-        )
-      })}
-    </svg>
+    </div>
   )
 }
 
@@ -580,10 +572,9 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
   const dailyUsedPct = dailyLimit > 0 ? Math.min(100, Math.round(todayLoss / dailyLimit * 100)) : 0
   const totalUsedPct = totalLimit > 0 ? Math.min(100, Math.round(totalLoss / totalLimit * 100)) : 0
   const fmt = (v: number) => `€${Math.round(v).toLocaleString('fr-FR')}`
-  const RED = '#ef6f5e', ORANGE = '#ffab00'
-  // Neutre tant que la marge est confortable ; orange/rouge seulement si ça devient
-  // critique (anti-biais : pas de vert sur l'écran Session live).
-  const dangerCol = (used: number) => used >= 80 ? RED : used >= 55 ? ORANGE : C.tx
+  // Chiffres en blanc ; la barre reste neutre tant que la marge est confortable et
+  // passe au violet dès 80 % consommés (anti-biais : pas de vert sur l'écran Session).
+  const barCol = (used: number) => used >= 80 ? C.red : C.b3
 
   const milestone = targetPct === 0
     ? 'Compte financé. Protège tes gains, respecte tes marges.'
@@ -606,10 +597,10 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
         <span style={{ fontSize: 11.5, color: C.td }}>{label}</span>
-        <span style={{ fontSize: 11.5, fontFamily: SANS, color: neutral ? C.tx : dangerCol(used), fontWeight: 600 }}>{value}</span>
+        <span style={{ fontSize: 11.5, fontFamily: SANS, color: C.tx, fontWeight: 600 }}>{value}</span>
       </div>
       <div style={{ height: 7, background: 'rgba(255,255,255,.06)', borderRadius: 4, overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${used}%`, background: neutral ? C.tm : dangerCol(used), borderRadius: 4, transition: 'width .4s' }} />
+        <div style={{ height: '100%', width: `${used}%`, background: neutral ? C.tm : barCol(used), borderRadius: 4, transition: 'width .4s' }} />
       </div>
     </div>
   )
@@ -734,9 +725,9 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
         <div className="sl-top-r">
           {inProp && <PropFirmChip start={propFirmStart} />}
           <div className="ca-legend">
-            <span><i style={{ background: C.g }} />70 et plus</span>
-            <span><i style={{ background: C.o }} />40 à 69</span>
-            <span><i style={{ background: DANGER }} />moins de 40</span>
+            <span><i style={{ background: scoreTone(85, C) }} />70 et plus</span>
+            <span><i style={{ background: scoreTone(55, C) }} />40 à 69</span>
+            <span><i style={{ background: scoreTone(15, C) }} />moins de 40</span>
           </div>
         </div>
       </div>
@@ -774,7 +765,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
               const tone = scoreTone(s.score, C)
               return (
                 <button key={d} className={cls} onClick={() => setSelectedDate(dateStr)}>
-                  <span className="ca-n">{d}{s.alertCount > 0 && <i style={{ background: s.criticalAlerts > 0 ? DANGER : C.o }} />}</span>
+                  <span className="ca-n">{d}{s.alertCount > 0 && <i style={{ background: s.criticalAlerts > 0 ? scoreTone(0, C) : C.b3 }} />}</span>
                   <b>{s.score}</b>
                   <small>{fmtEur(s.pnl)}</small>
                   <span className="ca-bar" style={{ background: tone }} />
@@ -805,11 +796,10 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
                 {sel.alerts.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
                     {groupAlerts(sel.alerts as any).slice(0, 4).map((a, i) => {
-                      const lc = levelColor(a.level, C)
                       return (
                         <div key={i} className="sl-al">
                           <div className="sl-al-h" style={{ marginBottom: 0 }}>
-                            <span className="sl-lvl" style={{ color: lc, borderColor: `${lc}55` }}>N{a.level}</span>
+                            <span className="sl-lvl" style={levelPill(a.level, C)}>N{a.level}</span>
                             <b>{alertLabel(a.type)}</b>
                             {a.count > 1 && <time>×{a.count}</time>}
                           </div>
@@ -1094,11 +1084,10 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
   const jSorted = [...jt].sort((a, b) => new Date(a.exit_time ?? a.entry_time).getTime() - new Date(b.exit_time ?? b.entry_time).getTime())
   let cum = 0, peak = 0, maxDD = 0
   const equity = jSorted.map(t => { cum += t.pnl ?? 0; if (cum > peak) peak = cum; if (peak - cum > maxDD) maxDD = peak - cum; return cum })
-  // Vert/rouge CIBLÉ : réservé aux valeurs P&L chiffrées et à la courbe d'equity.
-  // Tout le reste (barres, donut, jauges) reste neutre/accent — anti-saturation.
-  // La direction/magnitude d'une barre porte déjà le signe, pas besoin de la colorer.
-  const GREEN = C.g, RED = '#ef6f5e'
-  const pnlCol = (v: number) => v > 0 ? GREEN : v < 0 ? RED : C.tm
+  // Tous les chiffres en blanc (le signe + / − porte déjà le sens). Vert/rouge réservé
+  // à la courbe d'equity ; les barres restent neutres et passent au violet quand
+  // c'est « trop » (schémas les plus fréquents).
+  const pnlCol = (_v: number) => C.tx
   const BAR = C.b3            // barres neutres
   const symMaxAbs = Math.max(1, ...bySymbol.map(([, d]) => Math.abs(d.pnl)))
   // Données des diagrammes additionnels
@@ -1209,7 +1198,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
               const avg = ds.length > 0 ? Math.round(ds.reduce((s, d) => s + d.score, 0) / ds.length) : null
               return (
                 <div key={name}>
-                  <b style={{ color: avg == null ? C.te : scoreTone(avg, C) }}>{avg ?? '—'}</b>
+                  <b style={{ color: avg == null ? C.te : C.tx }}>{avg ?? '—'}</b>
                   <small>{name}</small>
                 </div>
               )
@@ -1414,15 +1403,30 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
 }
 
 // ── IntegrationsPanel ──────────────────────────────────────────────────────────
+// « 1 compte réel suivi », « 2 comptes suivis : 1 réel, 1 démo »
+function ctEnvsLabel(envs: string[]): string {
+  if (!envs.length) return 'Compte relié en lecture seule.'
+  const live = envs.filter(e => e !== 'demo').length
+  const demo = envs.length - live
+  if (envs.length === 1) return live ? '1 compte réel suivi, en lecture seule.' : '1 compte démo suivi, en lecture seule.'
+  const parts = [live && `${live} réel${live > 1 ? 's' : ''}`, demo && `${demo} démo`].filter(Boolean).join(', ')
+  return `${envs.length} comptes suivis en lecture seule : ${parts}.`
+}
+
 function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtraderConn, ctraderConflict, ctraderPending, userId, lastTradeAt, plan, initialTgToken, initialTgChat, propFirmStart, onUpgrade }: { onUpgrade?: () => void; apiKeyPrefix: string | null; initialWebhook: string | null; ctraderConn: boolean; setCtraderConn: (v: boolean) => void; ctraderConflict?: boolean; ctraderPending?: boolean; userId: string; lastTradeAt: string | null; plan?: string; initialTgToken?: string | null; initialTgChat?: string | null; propFirmStart?: string | null }) {
   const C = useContext(ThemeCtx)
+
+  // « à l'instant », « il y a 4 min », « il y a 2 h », « il y a 3 j »
+  const relTime = (iso: string) => {
+    const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+    return mins < 1 ? "à l'instant" : mins < 60 ? `il y a ${mins} min` : mins < 1440 ? `il y a ${Math.floor(mins / 60)} h` : `il y a ${Math.floor(mins / 1440)} j`
+  }
 
   // Indicateur de santé : « est-ce que Caldra reçoit bien tes trades ? »
   const health = (() => {
     if (!lastTradeAt) return { dot: 'rgba(255,255,255,.18)', color: C.te, text: "Aucun trade reçu pour l'instant. Connecte une plateforme ci-dessous, puis fais (ou attends) un trade." }
     const diffMs = Date.now() - new Date(lastTradeAt).getTime()
-    const mins = Math.floor(diffMs / 60000)
-    const rel = mins < 1 ? "à l'instant" : mins < 60 ? `il y a ${mins} min` : mins < 1440 ? `il y a ${Math.floor(mins / 60)} h` : `il y a ${Math.floor(mins / 1440)} j`
+    const rel = relTime(lastTradeAt)
     return diffMs < 86_400_000
       ? { dot: C.g, color: C.g, text: `Données actives · dernier trade reçu ${rel}.` }
       : { dot: '#f59e0b', color: '#f59e0b', text: `Dernier trade reçu ${rel}. Si tu trades en ce moment, vérifie que ta plateforme (ou ton EA) tourne bien.` }
@@ -1440,6 +1444,8 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
   const notifInp: React.CSSProperties = { width: '100%', background: C.bg, border: `.5px solid ${C.b2}`, borderRadius: 8, padding: '10px 13px', color: C.tx, fontSize: 12.5, fontFamily: SANS, outline: 'none', boxSizing: 'border-box' }
 
   const [webhookSave, setWebhookSave] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [savedHook, setSavedHook] = useState(!!initialWebhook)
+  const [savedTg, setSavedTg] = useState(!!(initialTgToken && initialTgChat))
 
   const [ctDisconnecting, setCtDisconnecting] = useState(false)
 
@@ -1452,23 +1458,25 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
   useEffect(() => {
     setCtLive({ connected: ctraderConn, pending: !!ctraderPending, conflict: !!ctraderConflict })
   }, [ctraderConn, ctraderPending, ctraderConflict])
+  const [ctEnvs, setCtEnvs] = useState<string[]>([])   // environnement de chaque compte suivi (live / demo)
   useEffect(() => {
-    // On arrête de poller UNIQUEMENT une fois connecté. En conflit OU en attente,
-    // on continue : si le conflit se libère côté worker (l'autre compte se
-    // déconnecte), le dashboard bascule en "connecté" en live, sans refresh.
-    if (ctLive.connected) return
+    // On arrête de poller UNIQUEMENT une fois connecté (une dernière lecture sert à
+    // lister les comptes suivis). En conflit OU en attente, on continue : si le
+    // conflit se libère côté worker, le dashboard bascule en "connecté" sans refresh.
     const supabase = createClient()
     let alive = true
     const poll = async () => {
-      const { data } = await supabase.from('ctrader_accounts').select('ctid_trader_account_id,status').eq('user_id', userId)
+      const { data } = await supabase.from('ctrader_accounts').select('ctid_trader_account_id,status,environment').eq('user_id', userId)
       if (!alive || !data) return
       const conflict = data.some((r: any) => r.status === 'conflict')
-      const resolved = data.some((r: any) => r.ctid_trader_account_id != null)
-      const connected = resolved && !conflict
-      setCtLive({ connected, pending: data.length > 0 && !resolved && !conflict, conflict })
+      const resolvedRows = data.filter((r: any) => r.ctid_trader_account_id != null)
+      const connected = resolvedRows.length > 0 && !conflict
+      setCtEnvs(resolvedRows.map((r: any) => String(r.environment || 'live')))
+      setCtLive({ connected, pending: data.length > 0 && !resolvedRows.length && !conflict, conflict })
       if (connected) setCtraderConn(true)
     }
     poll()
+    if (ctLive.connected) return () => { alive = false }
     const id = setInterval(poll, 5000)
     return () => { alive = false; clearInterval(id) }
   }, [ctLive.connected, setCtraderConn])
@@ -1478,6 +1486,7 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
     await fetch('/api/ctrader/disconnect', { method: 'POST' })
     setCtraderConn(false)
     setCtLive({ connected: false, pending: false, conflict: false })
+    setCtEnvs([])
     setCtDisconnecting(false)
   }
 
@@ -1487,18 +1496,18 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
   // ── MT5 par identifiants (worker Python) ──────────────────────────────────
   const [mt5Status, setMt5Status] = useState<string | null>(null)   // null | pending | connected | auth_failed | error | broker_unavailable
   const [mt5Has, setMt5Has] = useState(false)                        // une connexion existe en base
-  const [mt5Info, setMt5Info] = useState<{ login: string; server: string } | null>(null)
+  const [mt5Info, setMt5Info] = useState<{ login: string; server: string; sync: string | null } | null>(null)
   const [mt5Saving, setMt5Saving] = useState(false)
-  const [mt5Checked, setMt5Checked] = useState(false)   // 1re lecture faite (évite d'afficher « Non connecté » au chargement)
+  const [mt5Checked, setMt5Checked] = useState(false)   // 1re lecture faite (évite d'afficher le bouton au mauvais moment)
   useEffect(() => {
     const supabase = createClient()
     let alive = true
     const poll = async () => {
-      const { data } = await supabase.from('mt5_accounts').select('status, mt5_login, mt5_server').eq('user_id', userId)
+      const { data } = await supabase.from('mt5_accounts').select('status, mt5_login, mt5_server, last_sync_at').eq('user_id', userId)
       if (!alive || !data) return
       setMt5Has(data.length > 0)
       setMt5Status(data.length > 0 ? (data[0] as any).status ?? 'pending' : null)
-      setMt5Info(data.length > 0 ? { login: (data[0] as any).mt5_login, server: (data[0] as any).mt5_server } : null)
+      setMt5Info(data.length > 0 ? { login: (data[0] as any).mt5_login, server: (data[0] as any).mt5_server, sync: (data[0] as any).last_sync_at ?? null } : null)
       setMt5Checked(true)
     }
     poll()
@@ -1518,14 +1527,16 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
   const [ibkrHas, setIbkrHas] = useState(false)
   const [ibkrSaving, setIbkrSaving] = useState(false)
   const [ibkrChecked, setIbkrChecked] = useState(false)
+  const [ibkrSync, setIbkrSync] = useState<string | null>(null)
   useEffect(() => {
     const supabase = createClient()
     let alive = true
     const poll = async () => {
-      const { data } = await supabase.from('ibkr_accounts').select('status').eq('user_id', userId)
+      const { data } = await supabase.from('ibkr_accounts').select('status, last_sync_at').eq('user_id', userId)
       if (!alive || !data) return
       setIbkrHas(data.length > 0)
       setIbkrStatus(data.length > 0 ? (data[0] as any).status ?? 'pending' : null)
+      setIbkrSync(data.length > 0 ? (data[0] as any).last_sync_at ?? null : null)
       setIbkrChecked(true)
     }
     poll()
@@ -1636,7 +1647,11 @@ namespace CaldraBot
         body: JSON.stringify({ ...current, slack_webhook_url: webhookUrl || null, telegram_bot_token: (intIsMax && tgToken) || null, telegram_chat_id: (intIsMax && tgChat) || null }),
       })
       setWebhookSave(res.ok ? 'saved' : 'error')
-      if (res.ok) setTimeout(() => setWebhookSave('idle'), 3000)
+      if (res.ok) {
+        setSavedHook(!!webhookUrl)
+        setSavedTg(!!(intIsMax && tgToken && tgChat))
+        setTimeout(() => setWebhookSave('idle'), 3000)
+      }
     } catch {
       setWebhookSave('error')
     }
@@ -1650,8 +1665,8 @@ namespace CaldraBot
     <span className={`st${pulse ? ' pulse' : ''}`} style={{ color: toneCol(tone), borderColor: `${toneCol(tone)}40`, background: tone === 'off' ? 'transparent' : `${toneCol(tone)}10` }}><i />{label}</span>
   )
 
-  const mt5Badge = !mt5Checked ? badge('Vérification…', 'off', true)
-    : !mt5Has ? badge('Non connecté', 'off')
+  // Badge uniquement quand une connexion existe (connectée, en cours ou en erreur).
+  const mt5Badge = !mt5Checked || !mt5Has ? null
     : mt5Status === 'connected' ? badge('Connecté', 'ok')
     : mt5Status === 'auth_failed' ? badge('Identifiants refusés', 'err')
     : mt5Status === 'error' ? badge('Erreur', 'err')
@@ -1660,9 +1675,8 @@ namespace CaldraBot
   const ctBadge = ctLive.conflict ? badge('Conflit', 'err')
     : ctLive.connected ? badge('Connecté', 'ok')
     : ctLive.pending ? badge('Connexion en cours', 'wait', true)
-    : badge('Non connecté', 'off')
-  const ibBadge = !ibkrChecked ? badge('Vérification…', 'off', true)
-    : !ibkrHas ? badge('Non connecté', 'off')
+    : null
+  const ibBadge = !ibkrChecked || !ibkrHas ? null
     : ibkrStatus === 'connected' ? badge('Connecté', 'ok')
     : ibkrStatus === 'auth_failed' ? badge('Token refusé', 'err')
     : ibkrStatus === 'error' ? badge('Erreur', 'err')
@@ -1670,7 +1684,6 @@ namespace CaldraBot
 
   const connectedCount = (mt5Status === 'connected' ? 1 : 0) + (ctLive.connected ? 1 : 0) + (ibkrStatus === 'connected' ? 1 : 0)
   const healthTone: Tone = !lastTradeAt ? 'off' : (Date.now() - new Date(lastTradeAt).getTime() < 86_400_000) ? 'ok' : 'wait'
-  const tgReady = !!(tgToken && tgChat)
 
   return (
     <div className="sl sl-narrow">
@@ -1690,7 +1703,7 @@ namespace CaldraBot
         <div><b style={{ color: C.tx, fontWeight: 500 }}>Réception des trades · </b>{health.text}</div>
       </div>
 
-      <div className="sec-h"><h2>Plateformes</h2><p>Sans bot à installer pour MetaTrader 5, cTrader et Interactive Brokers.</p></div>
+      <div className="sec-h"><h2>Plateformes</h2></div>
       <section className="int-grid" data-tour="integrations">
         {/* MetaTrader 5 — connexion par identifiants (page dédiée) */}
         <div className="sl-card int-card">
@@ -1700,13 +1713,17 @@ namespace CaldraBot
             {mt5Badge}
           </div>
           <p className="int-p">
-            {mt5Has
-              ? (mt5Status === 'auth_failed'
-                  ? 'Identifiants refusés par le broker. Vérifie surtout le mot de passe de CE compte (idéalement le mot de passe investisseur), puis le numéro et le serveur, au caractère près.'
-                  : mt5Status === 'broker_unavailable'
-                  ? 'Identifiants enregistrés. Ton broker n’est pas encore pris en charge : on l’active et tes trades remonteront automatiquement dès que c’est prêt.'
-                  : 'Tes trades MT5 remontent automatiquement.')
-              : 'Connecte ton compte avec ton numéro, ton mot de passe investisseur et ton serveur. Rien à installer sur ta machine.'}
+            {!mt5Has
+              ? 'Il te faut ton numéro de compte, le nom du serveur et ton mot de passe investisseur, qui donne un accès en lecture seule.'
+              : mt5Status === 'auth_failed'
+              ? 'Identifiants refusés par le broker. Vérifie surtout le mot de passe de CE compte (idéalement le mot de passe investisseur), puis le numéro et le serveur, au caractère près.'
+              : mt5Status === 'broker_unavailable'
+              ? 'Identifiants enregistrés. Ton broker n’est pas encore pris en charge : on l’active et tes trades remonteront automatiquement dès que c’est prêt.'
+              : mt5Status === 'error'
+              ? 'La connexion au serveur du broker a échoué. Vérifie tes identifiants ou réessaie dans quelques minutes.'
+              : mt5Status === 'connected'
+              ? (mt5Info?.sync ? `Dernière synchronisation ${relTime(mt5Info.sync)}.` : 'Première synchronisation en cours.')
+              : 'Connexion au serveur de ton broker en cours. Cette carte se met à jour toute seule.'}
           </p>
           {mt5Has && mt5Info && <div className="int-meta">Compte {mt5Info.login} · {mt5Info.server}</div>}
           <div className="int-act">
@@ -1716,7 +1733,7 @@ namespace CaldraBot
                 <button className="btn btn-s btn-sm" onClick={disconnectMt5} disabled={mt5Saving}>{mt5Saving ? 'Déconnexion…' : 'Déconnecter'}</button>
               </>
             ) : mt5Checked ? (
-              <a className="btn btn-p btn-sm" href="/connect/mt5">Connecter MetaTrader 5</a>
+              <a className="btn btn-p btn-sm" href="/connect/mt5">Se connecter</a>
             ) : null}
           </div>
         </div>
@@ -1733,16 +1750,20 @@ namespace CaldraBot
               <div><b style={{ color: C.tx, fontWeight: 500 }}>Ce compte cTrader est déjà relié à un autre compte Caldra.</b> Un compte de trading ne peut être connecté qu’à un seul compte Caldra : déconnecte-le de l’autre compte, ou connecte un autre compte cTrader.</div>
             </div>
           )}
-          <p className="int-p">
-            {ctLive.connected
-              ? 'Tes trades cTrader remontent automatiquement par connexion sécurisée. Aucun bot à maintenir.'
-              : 'Connexion en un clic avec ton compte cTrader : les trades remontent automatiquement, sans bot à installer.'}
-          </p>
+          {!ctLive.conflict && (
+            <p className="int-p">
+              {ctLive.connected
+                ? ctEnvsLabel(ctEnvs)
+                : ctLive.pending
+                ? 'Autorisation reçue. Caldra récupère tes comptes, cette carte se met à jour toute seule.'
+                : 'Tu te connectes sur la page officielle de cTrader avec ton cTrader ID, puis tu autorises un accès en lecture seule à tes comptes.'}
+            </p>
+          )}
           <div className="int-act">
             {ctLive.connected ? (
               <button className="btn btn-s btn-sm" onClick={disconnectCtrader} disabled={ctDisconnecting}>{ctDisconnecting ? 'Déconnexion…' : 'Déconnecter'}</button>
             ) : (
-              <a className="btn btn-p btn-sm" href="/api/ctrader/connect">Connecter cTrader</a>
+              <a className="btn btn-p btn-sm" href="/api/ctrader/connect">Se connecter</a>
             )}
           </div>
         </div>
@@ -1755,17 +1776,24 @@ namespace CaldraBot
             {ibBadge}
           </div>
           <p className="int-p">
-            {ibkrHas
-              ? (ibkrStatus === 'auth_failed'
-                  ? 'Token Flex refusé par IBKR. Reconnecte-toi avec un token valide.'
-                  : 'Tes trades IBKR remontent automatiquement via le Flex Web Service.')
-              : 'Via le Flex Web Service, avec un token en lecture seule. Gratuit, rien à installer, compatible futures.'}
+            {!ibkrHas
+              ? 'Il te faut un token Flex et l’identifiant d’une requête Flex « Trade Confirmation », à créer dans le portail client IBKR.'
+              : ibkrStatus === 'auth_failed'
+              ? 'Token Flex refusé par IBKR. Corrige-le avec un token valide.'
+              : ibkrStatus === 'error'
+              ? 'La synchronisation avec IBKR a échoué. Vérifie ton token et l’identifiant de requête, ou réessaie plus tard.'
+              : ibkrStatus === 'connected'
+              ? (ibkrSync ? `Dernière synchronisation ${relTime(ibkrSync)}.` : 'Première synchronisation en cours.')
+              : 'Token enregistré. La première synchronisation est en cours.'}
           </p>
           <div className="int-act">
             {ibkrHas ? (
-              <button className="btn btn-s btn-sm" onClick={disconnectIbkr} disabled={ibkrSaving}>{ibkrSaving ? 'Déconnexion…' : 'Déconnecter'}</button>
+              <>
+                {(ibkrStatus === 'auth_failed' || ibkrStatus === 'error') && <a className="btn btn-p btn-sm" href="/connect/ibkr">Corriger mon token</a>}
+                <button className="btn btn-s btn-sm" onClick={disconnectIbkr} disabled={ibkrSaving}>{ibkrSaving ? 'Déconnexion…' : 'Déconnecter'}</button>
+              </>
             ) : ibkrChecked ? (
-              <a className="btn btn-p btn-sm" href="/connect/ibkr">Connecter Interactive Brokers</a>
+              <a className="btn btn-p btn-sm" href="/connect/ibkr">Se connecter</a>
             ) : null}
           </div>
         </div>
@@ -1792,12 +1820,12 @@ namespace CaldraBot
           <div className="int-h">
             <div className="int-logo">DC</div>
             <div style={{ minWidth: 0 }}><h3>Discord</h3><small>Webhook · tous les plans</small></div>
-            {webhookUrl ? badge('Configuré', 'ok') : badge('Non configuré', 'off')}
+            {savedHook && badge('Configuré', 'ok')}
           </div>
           <p className="int-p">Colle l’URL du webhook de ton salon : Paramètres du salon, Intégrations, Webhooks.</p>
           <div className="fm-field" style={{ marginTop: 'auto' }}>
             <label htmlFor="int-discord">URL du webhook</label>
-            <input id="int-discord" className="fm-input" value={webhookUrl} onChange={e => { setWebhookUrl(e.target.value); setWebhookSave('idle') }} placeholder="https://discord.com/api/webhooks/…" />
+            <input id="int-discord" className="fm-input" value={webhookUrl} onChange={e => { setWebhookUrl(e.target.value); setWebhookSave('idle') }} />
           </div>
         </div>
 
@@ -1806,17 +1834,18 @@ namespace CaldraBot
           <div className="int-h">
             <div className="int-logo">TG</div>
             <div style={{ minWidth: 0 }}><h3>Telegram {!intIsMax && <span className="tag max">MAX</span>}</h3><small>Bot personnel · plan Max</small></div>
-            {intIsMax ? (tgReady ? badge('Configuré', 'ok') : badge('Non configuré', 'off')) : null}
+            {intIsMax && savedTg && badge('Configuré', 'ok')}
           </div>
+          {intIsMax && <p className="int-p">Crée ton bot avec @BotFather pour obtenir son token, puis récupère ton Chat ID avec @userinfobot.</p>}
           {intIsMax ? (
             <div className="fm-grid" style={{ marginTop: 'auto' }}>
               <div className="fm-field">
                 <label htmlFor="int-tg-token">Token du bot</label>
-                <input id="int-tg-token" className="fm-input" value={tgToken} onChange={e => { setTgToken(e.target.value); setWebhookSave('idle') }} placeholder="Créé via @BotFather" />
+                <input id="int-tg-token" className="fm-input" value={tgToken} onChange={e => { setTgToken(e.target.value); setWebhookSave('idle') }} />
               </div>
               <div className="fm-field">
                 <label htmlFor="int-tg-chat">Chat ID</label>
-                <input id="int-tg-chat" className="fm-input" value={tgChat} onChange={e => { setTgChat(e.target.value); setWebhookSave('idle') }} placeholder="Obtenu via @userinfobot" />
+                <input id="int-tg-chat" className="fm-input" value={tgChat} onChange={e => { setTgChat(e.target.value); setWebhookSave('idle') }} />
               </div>
             </div>
           ) : (
@@ -2343,50 +2372,35 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
 // ── Toast notification system ──────────────────────────────────────────────────
 interface ToastItem { id: string; alert: AlertRow; exiting: boolean }
 
-const LVL_TOAST: Record<number, { label: string; color: string; bg: string; border: string; dot: string }> = {
-  1: { label: 'L1', color: 'rgba(245,166,35,.85)', bg: 'rgba(245,166,35,.07)', border: 'rgba(245,166,35,.22)', dot: '#f5a623' },
-  2: { label: 'L2', color: 'rgba(220,130,0,.9)',   bg: 'rgba(220,130,0,.08)',  border: 'rgba(220,130,0,.28)',  dot: '#dc8200' },
-  3: { label: 'L3', color: 'rgba(239,111,94,.95)',  bg: 'rgba(239,111,94,.1)',   border: 'rgba(239,111,94,.4)',   dot: '#ef6f5e' },
-}
-
 function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: string) => void }) {
+  const C = useContext(ThemeCtx)
   const level = toast.alert.level ?? toast.alert.severity ?? 1
-  const cfg = LVL_TOAST[level] ?? LVL_TOAST[1]
-  const type = alertLabel(toast.alert.type ?? (toast.alert as any).pattern).toUpperCase()
+  const type = toast.alert.type ?? (toast.alert as any).pattern ?? ''
+  const { title, body } = alertNotif({ type, level, message: toast.alert.message, detail: (toast.alert as any).detail ?? null })
   return (
     <div
       onClick={() => onDismiss(toast.id)}
       style={{
-        width: 310,
-        background: '#0c0c18',
-        border: `1px solid ${cfg.border}`,
-        boxShadow: `0 12px 40px rgba(0,0,0,.6), 0 0 0 .5px rgba(255,255,255,.03)`,
-        padding: '13px 15px 13px 18px',
-        cursor: 'pointer',
-        pointerEvents: 'auto' as const,
-        position: 'relative' as const,
+        width: 330, maxWidth: 'calc(100vw - 32px)', boxSizing: 'border-box',
+        display: 'flex', gap: 12, alignItems: 'flex-start',
+        background: C.sf, border: `1px solid ${C.b2}`, borderRadius: 14,
+        boxShadow: '0 16px 44px rgba(0,0,0,.5)',
+        padding: '12px 14px', cursor: 'pointer', pointerEvents: 'auto' as const, fontFamily: SANS,
         animation: toast.exiting
           ? 'toastOut .28s cubic-bezier(.4,0,1,1) forwards'
           : 'toastIn .38s cubic-bezier(.16,1,.3,1)',
-        overflow: 'hidden',
       }}
     >
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: cfg.dot }} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 7 }}>
-        <div style={{ width: 5, height: 5, background: cfg.dot, flexShrink: 0 }} />
-        <span style={{
-          color: cfg.color, fontSize: 9, fontWeight: 600, letterSpacing: '.18em',
-          fontFamily: SANS, background: cfg.bg, border: `1px solid ${cfg.border}`,
-          padding: '1px 5px',
-        }}>{cfg.label}</span>
-        <span style={{
-          color: 'rgba(216,213,232,.32)', fontSize: 8.5, fontFamily: SANS,
-          letterSpacing: '.06em', flex: 1, overflow: 'hidden',
-          textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const,
-        }}>{type}</span>
-        <span style={{ color: 'rgba(216,213,232,.2)', fontSize: 11 }}>✕</span>
+      <span style={{ width: 34, height: 34, borderRadius: 9, background: C.sf2, border: `1px solid ${C.b}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.red, flexShrink: 0 }}>
+        <AlertIcon type={type} size={17} />
+      </span>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+          <b style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 500, color: C.tx, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>{title}</b>
+          <span className="sl-lvl" style={levelPill(level, C)}>N{level}</span>
+        </div>
+        <p style={{ margin: 0, color: C.td, fontSize: 12.5, lineHeight: 1.5 }}>{body}</p>
       </div>
-      <p style={{ margin: 0, color: 'rgba(216,213,232,.72)', fontSize: 11.5, lineHeight: 1.55, fontFamily: SANS }}>{toast.alert.message}</p>
     </div>
   )
 }
@@ -2742,12 +2756,12 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
             <div className="sl-ct"><h2>Informations personnelles</h2></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="fm-grid">
-                <div className="fm-field"><label htmlFor="pf-first">Prénom</label><input id="pf-first" className="fm-input" value={firstName} onChange={e => { setFirstName(e.target.value); setSave('idle') }} placeholder="Prénom" autoComplete="given-name" /></div>
-                <div className="fm-field"><label htmlFor="pf-last">Nom</label><input id="pf-last" className="fm-input" value={lastName} onChange={e => { setLastName(e.target.value); setSave('idle') }} placeholder="Nom" autoComplete="family-name" /></div>
+                <div className="fm-field"><label htmlFor="pf-first">Prénom</label><input id="pf-first" className="fm-input" value={firstName} onChange={e => { setFirstName(e.target.value); setSave('idle') }} autoComplete="given-name" /></div>
+                <div className="fm-field"><label htmlFor="pf-last">Nom</label><input id="pf-last" className="fm-input" value={lastName} onChange={e => { setLastName(e.target.value); setSave('idle') }} autoComplete="family-name" /></div>
               </div>
               <div className="fm-field">
                 <label htmlFor="pf-phone">Téléphone</label>
-                <input id="pf-phone" className="fm-input" value={phone} onChange={e => { setPhone(e.target.value); setSave('idle') }} placeholder="+33 6 00 00 00 00" autoComplete="tel" />
+                <input id="pf-phone" className="fm-input" value={phone} onChange={e => { setPhone(e.target.value); setSave('idle') }} autoComplete="tel" />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <button className="btn btn-p" onClick={saveProfile} disabled={save === 'saving' || (!profileDirty && save !== 'error')}>{save === 'saving' ? 'Enregistrement…' : 'Enregistrer'}</button>
@@ -2762,7 +2776,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
             <div className="fm-field">
               <label htmlFor="pf-email">Email</label>
               <div style={{ display: 'flex', gap: 8 }}>
-                <input id="pf-email" className="fm-input" value={email} onChange={e => { setEmail(e.target.value); setEmailSave('idle') }} placeholder="email@exemple.com" type="email" autoComplete="email" />
+                <input id="pf-email" className="fm-input" value={email} onChange={e => { setEmail(e.target.value); setEmailSave('idle') }} type="email" autoComplete="email" />
                 <button className="btn btn-s" onClick={changeEmail} disabled={emailSave === 'saving' || !email || email === userEmail}>{emailSave === 'saving' ? 'Envoi…' : 'Changer'}</button>
               </div>
             </div>
@@ -2792,7 +2806,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
             <div className="fm-field">
               <label htmlFor="pf-del">Pour confirmer, tape SUPPRIMER</label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <input id="pf-del" className="fm-input" style={{ maxWidth: 240 }} value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} placeholder="SUPPRIMER" autoComplete="off" />
+                <input id="pf-del" className="fm-input" style={{ maxWidth: 240 }} value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} autoComplete="off" />
                 <button className="btn btn-d" onClick={deleteAccount} disabled={deleteConfirm !== 'SUPPRIMER' || deleting}>{deleting ? 'Suppression…' : 'Supprimer définitivement'}</button>
               </div>
             </div>
@@ -2809,6 +2823,8 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
   const [message, setMessage] = useState('')
   const [status, setStatus] = useState<'idle'|'sending'|'sent'|'error'>('idle')
   const [errMsg, setErrMsg] = useState('')
+  const [showAll, setShowAll] = useState<{ brokers?: boolean; props?: boolean; dets?: boolean }>({})
+  const toggleAll = (k: 'brokers' | 'props' | 'dets') => setShowAll(s => ({ ...s, [k]: !s[k] }))
 
   async function send() {
     if (!message.trim()) return
@@ -2833,37 +2849,46 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
   }
 
   const faq: Array<{ q: string; a: string }> = [
-    { q: 'Comment connecter mon broker ?', a: "Onglet Intégrations : connecte un compte MetaTrader 5, cTrader ou Interactive Brokers, sans bot à installer. Pour une plateforme non listée, une clé API (section Avancé) permet d'envoyer tes trades via /api/ingest. Le dashboard se met à jour en temps réel dès qu'un trade arrive." },
+    { q: 'Comment connecter mon broker ?', a: "Onglet Intégrations : choisis MetaTrader 5, cTrader ou Interactive Brokers et appuie sur Se connecter. Pour une plateforme non listée, une clé API (section Avancé) permet d'envoyer tes trades via /api/ingest. Le dashboard se met à jour en temps réel dès qu'un trade arrive." },
+    { q: 'Caldra peut-il passer des ordres sur mon compte ?', a: "Non. Toutes les connexions sont en lecture seule : mot de passe investisseur pour MetaTrader 5, accès en lecture aux comptes pour cTrader, token Flex pour Interactive Brokers. Caldra lit tes trades, il ne peut ni ouvrir ni fermer une position." },
+    { q: 'En combien de temps un trade apparaît-il ?', a: "Avec MetaTrader 5 et cTrader, en général moins d'une minute après l'ouverture ou la clôture. Avec Interactive Brokers, compte quelques minutes, le temps qu'IBKR publie la confirmation du trade. L'onglet Intégrations indique la dernière synchronisation." },
+    { q: 'Je ne reçois pas les notifications, que faire ?', a: "Sur iPhone, installe d'abord Caldra sur l'écran d'accueil (Partager, puis « Sur l'écran d'accueil »), ouvre l'app depuis cette icône et appuie sur Activer les notifications. Sur Android et sur ordinateur, autorise les notifications pour Caldra dans ton navigateur. Tu reçois une seule notification par trade, même s'il déclenche plusieurs alertes." },
     { q: 'Comment le score de session est-il calculé ?', a: 'Tu pars de 100 et chaque alerte retire des points selon sa gravité : 18 pour le niveau 3, 8 pour le niveau 2, 3 pour le niveau 1. Le score mesure ta discipline pendant la session, pas ton P&L.' },
     { q: 'À quoi servent les alertes ?', a: "Caldra surveille 23 schémas de comportement (revenge sizing, re-entrées impulsives, overtrading, drawdown…) et te prévient en direct, au moment où ça se produit. Les seuils se règlent dans l'onglet Règles." },
+    { q: 'Comment fonctionne le mode prop firm ?', a: "Dans l'onglet Règles (plan Max), choisis ta prop firm ou des règles personnalisées, puis ta phase. Caldra suit alors ta marge de perte journalière et totale, ton objectif et, si la firme l'impose, la règle de consistance. Ton score comportemental, lui, reste calculé sur toute ton activité." },
+    { q: 'Quelle différence entre Pro et Max ?', a: "Pro inclut 14 détecteurs, dont le revenge sizing, le rapport mensuel et l'historique illimité. Max ajoute les 9 autres détecteurs, le mode prop firm, le rapport hebdomadaire, les règles configurables et les alertes Telegram." },
+    { q: 'Comment changer de plan ou résilier ?', a: "Onglet Abonnement : chaque plan a son bouton pour y passer. Le bouton Gérer l'abonnement ouvre ton espace Stripe, où tu mets à jour ta carte ou résilies." },
     { q: 'Mes données sont-elles privées ?', a: "Oui. Chaque trade est rattaché à ton compte uniquement, isolé par les règles de sécurité de la base de données. Tu peux exporter ou supprimer toutes tes données depuis l'onglet Profil." },
   ]
 
-  const detectors: Array<{ label: string; desc: string; max?: boolean }> = [
-    { label: 'Hors horaires', desc: 'Trade ouvert en dehors de ta fenêtre de session.' },
-    { label: 'Re-entrée immédiate', desc: 'Tu te repositionnes trop vite après une sortie.' },
-    { label: 'Overtrading', desc: 'Tu approches ou dépasses ton nombre max de trades.' },
-    { label: 'Désespoir de fin de session', desc: 'Trade dans les dernières minutes, déjà en perte.' },
-    { label: 'Actif inhabituel', desc: 'Symbole hors de tes instruments habituels.' },
-    { label: 'Pertes consécutives', desc: 'Série de pertes d’affilée sur la session.' },
-    { label: 'Drawdown', desc: 'Tu approches ou atteins ta limite de perte du jour.' },
-    { label: 'Stop non respecté', desc: 'Perte réalisée au-delà de ton risque par trade.' },
-    { label: 'Risk dépassé', desc: 'Position trop grande pour ton risque par trade.' },
-    { label: 'Sur-exposition', desc: 'Levier au-delà de ton seuil maximum.' },
-    { label: 'Aucun stop', desc: 'Trade fermé sans stop-loss (option à activer).' },
-    { label: 'Revenge sizing', desc: 'Tu augmentes ta taille après une perte.' },
-    { label: 'Dernière cartouche', desc: 'Une perte de plus au risque max atteindrait ta limite du jour.' },
-    { label: 'Retournement à chaud', desc: 'Retour rapide sur le même actif en sens inverse après une perte.' },
-    { label: 'Sizing d’euphorie', desc: 'Tu augmentes ta taille après un gain.', max: true },
-    { label: 'Acharnement directionnel', desc: 'Tu réattaques le même sens après 2 pertes.', max: true },
-    { label: 'Cadence qui s’emballe', desc: 'Tes entrées s’accélèrent alors que tu perds.', max: true },
-    { label: 'Tu coupes tes gains', desc: 'Gagnants tenus bien moins longtemps que les perdants.', max: true },
-    { label: 'Drawdown franchi', desc: 'Tu continues à trader après avoir dépassé ta limite.', max: true },
-    { label: 'Trade pendant news', desc: 'Entrée à ±10 min d’une news à fort impact.', max: true },
-    { label: 'Gains rendus', desc: 'Tu rends une bonne partie de ton pic de gain du jour.', max: true },
-    { label: 'Objectif du jour atteint', desc: 'Tu continues alors que ton objectif de gain du jour est atteint.', max: true },
-    { label: 'Empilement', desc: 'Plusieurs positions ouvertes en même temps, même actif, même sens.', max: true },
+  // Les 6 premiers sont affichés d'emblée, le reste derrière « voir plus ».
+  const detectors: Array<{ type: string; desc: string }> = [
+    { type: 'revenge_sizing', desc: 'Tu augmentes ta taille après une perte.' },
+    { type: 'immediate_reentry', desc: 'Tu te repositionnes trop vite après une sortie.' },
+    { type: 'consecutive_losses', desc: 'Série de pertes d’affilée sur la session.' },
+    { type: 'drawdown_alert', desc: 'Tu approches ou atteins ta limite de perte du jour.' },
+    { type: 'overtrading', desc: 'Tu approches ou dépasses ton nombre max de trades.' },
+    { type: 'outside_session', desc: 'Trade ouvert en dehors de ta fenêtre de session.' },
+    { type: 'end_of_day_desperation', desc: 'Trade dans les dernières minutes, déjà en perte.' },
+    { type: 'unfamiliar_symbol', desc: 'Symbole hors de tes instruments habituels.' },
+    { type: 'stop_not_respected', desc: 'Perte réalisée au-delà de ton risque par trade.' },
+    { type: 'risk_exceeded', desc: 'Position trop grande pour ton risque par trade.' },
+    { type: 'overleverage', desc: 'Levier au-delà de ton seuil maximum.' },
+    { type: 'no_stop', desc: 'Trade fermé sans stop-loss (option à activer).' },
+    { type: 'last_cartridge', desc: 'Une perte de plus au risque max atteindrait ta limite du jour.' },
+    { type: 'hot_reversal', desc: 'Retour rapide sur le même actif en sens inverse après une perte.' },
+    { type: 'euphoria_sizing', desc: 'Tu augmentes ta taille après un gain.' },
+    { type: 'averaging_down', desc: 'Tu réattaques le même sens après 2 pertes.' },
+    { type: 'accelerating_frequency', desc: 'Tes entrées s’accélèrent alors que tu perds.' },
+    { type: 'cut_winners_hold_losers', desc: 'Gagnants tenus bien moins longtemps que les perdants.' },
+    { type: 'drawdown_override', desc: 'Tu continues à trader après avoir dépassé ta limite.' },
+    { type: 'news_trading', desc: 'Entrée à ±10 min d’une news à fort impact.' },
+    { type: 'profit_giveback', desc: 'Tu rends une bonne partie de ton pic de gain du jour.' },
+    { type: 'daily_target_reached', desc: 'Tu continues alors que ton objectif de gain du jour est atteint.' },
+    { type: 'position_stacking', desc: 'Plusieurs positions ouvertes en même temps, même actif, même sens.' },
   ]
+  const FIRST = 6
+  const shownDets = showAll.dets ? detectors : detectors.slice(0, FIRST)
 
   // ⚠️ Listes dérivées des serveurs connus des terminaux MT5 installés sur le VPS.
   // À ajuster si on ajoute/retire un terminal broker.
@@ -2890,11 +2915,11 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="fm-field">
               <label htmlFor="sup-subject">Sujet</label>
-              <input id="sup-subject" className="fm-input" value={subject} onChange={e => setSubject(e.target.value)} placeholder="Ex. connexion cTrader, facturation…" />
+              <input id="sup-subject" className="fm-input" value={subject} onChange={e => setSubject(e.target.value)} />
             </div>
             <div className="fm-field">
               <label htmlFor="sup-msg">Message</label>
-              <textarea id="sup-msg" className="fm-input" value={message} onChange={e => { setMessage(e.target.value); if (status !== 'sending') setStatus('idle') }} placeholder="Décris ta question ou ton problème, avec ton broker si c’est une question de connexion." />
+              <textarea id="sup-msg" className="fm-input" value={message} onChange={e => { setMessage(e.target.value); if (status !== 'sending') setStatus('idle') }} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <button className="btn btn-p" onClick={send} disabled={status === 'sending' || !message.trim()}>{status === 'sending' ? 'Envoi…' : 'Envoyer'}</button>
@@ -2920,9 +2945,15 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
       <div className="sl-card">
         <div className="sl-ct"><h2>Brokers et prop firms compatibles</h2><span>MetaTrader 5</span></div>
         <div className="chips-k">Brokers</div>
-        <div className="chips">{mt5Brokers.map(b => <span key={b}>{b}</span>)}</div>
+        <div className="chips">
+          {(showAll.brokers ? mt5Brokers : mt5Brokers.slice(0, FIRST)).map(b => <span key={b}>{b}</span>)}
+          {mt5Brokers.length > FIRST && <button type="button" className="chip-more" onClick={() => toggleAll('brokers')}>{showAll.brokers ? 'Voir moins' : `+${mt5Brokers.length - FIRST} autres`}</button>}
+        </div>
         <div className="chips-k">Prop firms</div>
-        <div className="chips">{propFirms.map(b => <span key={b}>{b}</span>)}</div>
+        <div className="chips">
+          {(showAll.props ? propFirms : propFirms.slice(0, FIRST)).map(b => <span key={b}>{b}</span>)}
+          {propFirms.length > FIRST && <button type="button" className="chip-more" onClick={() => toggleAll('props')}>{showAll.props ? 'Voir moins' : `+${propFirms.length - FIRST} autres`}</button>}
+        </div>
         <div className="callout" style={{ marginTop: 18 }}>
           <div>Ton broker n’apparaît pas, ou tu vois le statut « Broker bientôt disponible » ? <a href="mailto:contact@getcaldra.com?subject=Broker%20non%20disponible" style={{ color: C.tx }}>Écris-nous</a> avec son nom : on l’active en général sous 24 à 48 h.</div>
         </div>
@@ -2932,13 +2963,17 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
         <div className="sl-ct"><h2>Les 23 détecteurs</h2><span>14 dans Pro, les 23 dans Max</span></div>
         <p className="rg-desc">Caldra repère ces schémas en direct. Les seuils chiffrés se règlent dans l’onglet Règles, les autres suivent une logique fixe.</p>
         <div className="det-cat">
-          {detectors.map(d => (
-            <div key={d.label}>
-              <b>{d.label}{d.max && <span className="tag max">MAX</span>}</b>
+          {shownDets.map(d => (
+            <div key={d.type}>
+              <b><span className="det-ic"><AlertIcon type={d.type} size={14} /></span>{alertLabel(d.type)}{MAX_ONLY_DETECTORS.has(d.type) && <span className="tag max">MAX</span>}</b>
               <p>{d.desc}</p>
             </div>
           ))}
         </div>
+        <button type="button" className="see-more" onClick={() => toggleAll('dets')}>
+          {showAll.dets ? 'Voir moins' : `Voir les ${detectors.length - FIRST} autres détecteurs`}
+          <span style={{ display: 'flex', transform: showAll.dets ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .2s' }}><Ico name="chev" size={13} /></span>
+        </button>
       </div>
 
       <div className="callout">
@@ -2981,9 +3016,9 @@ function Ico({ name, size = 16 }: { name: string; size?: number }) {
 
 const DANGER = '#ef6f5e'
 
-// Barre d'onglets mobile : collée au bas de l'écran, juste au-dessus de la barre d'accueil iOS.
+// Barre d'onglets mobile : fine, à 12 px au-dessus de la zone sûre (barre d'accueil iOS).
 // Les éléments flottants (menu Configuration, toasts, barre d'enregistrement) se placent au-dessus.
-const TB_B = 'max(8px, calc(env(safe-area-inset-bottom) - 8px))'
+const TB_B = 'calc(12px + env(safe-area-inset-bottom))'
 
 function shellCss(C: Palette) {
   const dark = C.bg === '#000000'
@@ -3097,7 +3132,13 @@ function shellCss(C: Palette) {
   .sl-det{display:flex;gap:22px;flex-wrap:wrap;margin:2px 8px 8px 62px;padding:12px 14px;border-radius:10px;background:${C.bg};border:1px solid ${C.b};animation:fadeIn .15s}
   .sl-det small{display:block;font-size:11px;color:${C.te};margin-bottom:2px}
   .sl-det span{font-size:12.5px;color:${C.tm};font-variant-numeric:tabular-nums}
-  .sl-radar{display:flex;flex-direction:column;align-items:center}
+  .bp{display:flex;flex-wrap:wrap;gap:6px}
+  .bp-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 8px;border-radius:99px;border:1px solid ${C.b};font-size:12px;line-height:1.25;color:${C.te};white-space:nowrap}
+  .bp-chip svg{flex-shrink:0;opacity:.65}
+  .bp-chip.on{color:${C.tx};border-color:${C.red}59;background:${C.red}14}
+  .bp-chip.on svg{color:${C.red};opacity:1}
+  .bp-chip.on.l3{border-color:${C.red}a6;background:${C.red}2b}
+  .bp-chip em{font-style:normal;font-size:11px;color:${C.red};font-variant-numeric:tabular-nums}
   .sl-mini{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;margin-top:10px}
   .sl-mini div{text-align:center;padding:8px 4px;border-radius:10px;background:${C.bg};border:1px solid ${C.b}}
   .sl-mini b{display:block;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
@@ -3342,6 +3383,11 @@ function shellCss(C: Palette) {
   .chips span{font-size:12.5px;color:${C.tm};background:${C.bg};border:1px solid ${C.b2};border-radius:8px;padding:5px 10px}
   .chips-k{font-size:12px;color:${C.te};margin:16px 0 8px}
   .chips-k:first-child{margin-top:0}
+  .chip-more{font:inherit;font-size:12.5px;color:${C.td};background:none;border:1px dashed ${C.b2};border-radius:8px;padding:5px 10px;cursor:pointer;transition:color .15s,border-color .15s}
+  .chip-more:hover{color:${C.tx};border-color:${C.b3}}
+  .det-ic{display:flex;color:${C.red};flex-shrink:0}
+  .see-more{font:inherit;font-size:12.5px;color:${C.td};background:none;border:0;padding:0;margin-top:14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:color .15s}
+  .see-more:hover{color:${C.tx}}
 
   @media(max-width:1180px){
     .det-list{grid-template-columns:1fr}
@@ -3380,30 +3426,38 @@ function shellCss(C: Palette) {
   `
 }
 
-// ── ScoreDial — score comportemental, grand anneau gradué ────────────────────────
-function scoreTone(score: number, C: Palette) { return score >= 70 ? C.g : score >= 40 ? C.o : DANGER }
+// ── Teintes de violet (identité Caldra) ──────────────────────────────────────────
+// Le violet porte l'attention : pâle et calme quand le score est bon, profond et saturé
+// quand la session se dégrade. Interpolation continue entre trois teintes.
+function mixHex(a: string, b: string, t: number): string {
+  const p = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+  const [x, y] = [p(a), p(b)]
+  const k = Math.max(0, Math.min(1, t))
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('')
+}
+function scoreTone(score: number, C: Palette): string {
+  const [hi, mid, lo] = C.bg === C_DARK.bg ? ['#d4cbf5', '#9984d8', '#7149ec'] : ['#a798de', '#6f5bc4', '#4c2bc4']
+  const s = Math.max(0, Math.min(100, score))
+  return s >= 55 ? mixHex(mid, hi, (s - 55) / 45) : mixHex(lo, mid, s / 55)
+}
+
+// ── ScoreDial — score comportemental, anneau fin ─────────────────────────────────
 function ScoreDial({ score, size = 148 }: { score: number; size?: number }) {
   const C = useContext(ThemeCtx)
   const col = scoreTone(score, C)
-  const r = size / 2 - 10
+  const sw = size >= 120 ? 4 : 3.5
+  const r = size / 2 - sw
   const circ = 2 * Math.PI * r
-  const ticks = Array.from({ length: 40 }, (_, i) => i)
   return (
     <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Score comportemental ${score} sur 100`}>
-        {ticks.map(i => {
-          const a = (i / 40) * 2 * Math.PI - Math.PI / 2
-          const r1 = size / 2 - 1, r2 = size / 2 - 4
-          const on = i / 40 < score / 100
-          const f = (v: number) => Math.round(v * 100) / 100
-          return <line key={i} x1={f(size / 2 + r1 * Math.cos(a))} y1={f(size / 2 + r1 * Math.sin(a))} x2={f(size / 2 + r2 * Math.cos(a))} y2={f(size / 2 + r2 * Math.sin(a))}
-            stroke={on ? col : C.b2} strokeWidth={1.2} strokeLinecap="round" style={{ transition: 'stroke .5s' }} />
-        })}
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={C.b} strokeWidth={7} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={col} strokeWidth={7} strokeLinecap="round"
-          strokeDasharray={circ} strokeDashoffset={circ * (1 - score / 100)}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .5s' }} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={C.b} strokeWidth={sw} />
+        {score > 0 && (
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={col} strokeWidth={sw} strokeLinecap="round"
+            strokeDasharray={circ} strokeDashoffset={circ * (1 - score / 100)}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .5s' }} />
+        )}
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         <span style={{ fontSize: size * 0.3, fontWeight: 500, letterSpacing: '-.04em', lineHeight: 1, color: C.tx, fontVariantNumeric: 'tabular-nums' }}>{score}</span>
@@ -3433,11 +3487,21 @@ function groupAlerts(alerts: AlertRow[]) {
   return [...map.values()].sort((x, y) => (y.created_at ? new Date(y.created_at).getTime() : 0) - (x.created_at ? new Date(x.created_at).getTime() : 0))
 }
 
-function levelColor(lvl: number, C: Palette) { return lvl >= 3 ? DANGER : lvl >= 2 ? C.red : C.o }
+// Niveaux d'alerte en violet : N3 plein (violet profond), N2 contour violet, N1 neutre.
+function levelColor(lvl: number, C: Palette) { return lvl >= 3 ? scoreTone(0, C) : lvl >= 2 ? C.red : C.td }
+function levelPill(lvl: number, C: Palette): React.CSSProperties {
+  if (lvl >= 3) { const v = scoreTone(0, C); return { color: '#fff', borderColor: v, background: v } }
+  if (lvl >= 2) return { color: C.red, borderColor: `${C.red}59`, background: `${C.red}14` }
+  return { color: C.td, borderColor: C.b2, background: 'transparent' }
+}
+function levelBorder(lvl: number, C: Palette): string | undefined {
+  return lvl >= 2 ? `${levelColor(lvl, C)}40` : undefined
+}
 
 // ── SessionLive — écran principal ─────────────────────────────────────────────────
-function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rules, connected, challenge, challengeTrades }: {
+function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rules, connected, challenge, challengeTrades, plan }: {
   trades: TradeRow[]; alerts: AlertRow[]; stats: SessionStats; financialPnl: number
+  plan?: string
   yesterdayStats: { score: number; pnl: number; alerts: number } | null
   rules: TradingRules | null; connected?: boolean
   challenge?: ChallengeData | null
@@ -3493,13 +3557,11 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
     ? 'Un comportement à risque a été détecté. Reste attentif.'
     : 'Plusieurs alertes actives. Relis tes règles avant de continuer.'
 
-  const mSizing = metricScore(alerts, 'revenge_sizing')
-  const mRisk = metricScore(alerts, 'drawdown')
-  const mReentry = metricScore(alerts, 'reentry')
-  const mDrawdown = Math.max(0, 100 - ddPct)
-  const mDiscipline = metricScore(alerts, 'outside_session')
+  const firedTypes = new Set(alerts.map(a => a.type).filter(Boolean)).size
+  const trackedCount = trackedDetectors(plan, rules).length
 
-  const guardCol = (pct: number) => pct >= 100 ? DANGER : pct >= 80 ? C.o : C.tm
+  // Barre neutre, violette dès 80 % de la limite ; chiffres toujours en blanc.
+  const guardCol = (pct: number) => pct >= 80 ? C.red : C.b3
   const fmtMoney = (v: number) => `€${Math.round(v).toLocaleString('fr-FR')}`
   const guards = [
     { label: 'Perte du jour', value: ddLimit > 0 ? `${fmtMoney(ddLoss)} / ${fmtMoney(ddLimit)}` : '—', pct: ddPct },
@@ -3547,7 +3609,7 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
           <div className="sl-ct"><h2>Garde-fous</h2><span>tes limites du jour</span></div>
           {guards.map(g => (
             <div key={g.label} className="sl-guard">
-              <div className="sl-guard-h"><span>{g.label}</span><b style={{ color: g.pct >= 80 ? guardCol(g.pct) : C.tx }}>{g.value}</b></div>
+              <div className="sl-guard-h"><span>{g.label}</span><b style={{ color: C.tx }}>{g.value}</b></div>
               <div className="sl-track"><div className="sl-fill" style={{ width: `${Math.max(g.pct, g.pct > 0 ? 3 : 0)}%`, background: guardCol(g.pct) }} /></div>
             </div>
           ))}
@@ -3578,12 +3640,11 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
           ) : (
             <div className="sl-feed">
               {grouped.map(a => {
-                const col = levelColor(a.level, C)
                 const tech = alertTechnical(a.type, a.detail)
                 return (
-                  <div key={a.type} className="sl-al" style={{ borderColor: `${col}40` }}>
+                  <div key={a.type} className="sl-al" style={{ borderColor: levelBorder(a.level, C) }}>
                     <div className="sl-al-h">
-                      <span className="sl-lvl" style={{ color: col, borderColor: `${col}55`, background: `${col}14` }}>N{a.level}</span>
+                      <span className="sl-lvl" style={levelPill(a.level, C)}>N{a.level}</span>
                       <b>{alertLabel(a.type)}</b>
                       {a.count > 1 && <span style={{ fontSize: 11.5, color: C.td }}>×{a.count}</span>}
                       {a.created_at && <time>{fmtTime(a.created_at)}</time>}
@@ -3618,7 +3679,7 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
                 )
                 const top = [...tradeAlerts].sort((a, b) => (b.level ?? b.severity ?? 1) - (a.level ?? a.severity ?? 1))[0]
                 const lvl = top ? (top.level ?? top.severity ?? 1) : 0
-                const lcol = lvl > 0 ? levelColor(lvl, C) : null
+
                 const isOpen = t.status === 'open' || t.exit_price == null
                 const key = String(t.id ?? i)
                 const open = expandedTrade === key
@@ -3636,7 +3697,7 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
                       <span className="r m">{t.size}</span>
                       <span className="r m hide-m">{isOpen ? 'en cours' : fmtDuration(t.entry_time, t.exit_time)}</span>
                       <span className="r" style={{ color: isOpen ? C.o : C.pnl }}>{isOpen ? 'ouvert' : fmtEur(t.pnl ?? 0)}</span>
-                      <span className="r">{lcol && <span className="sl-lvl" style={{ color: lcol, borderColor: `${lcol}55`, background: `${lcol}14` }}>N{lvl}</span>}</span>
+                      <span className="r">{lvl > 0 && <span className="sl-lvl" style={levelPill(lvl, C)}>N{lvl}</span>}</span>
                     </div>
                     {open && (
                       <div className="sl-det">
@@ -3657,9 +3718,9 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
           )}
         </div>
 
-        <div className="sl-card sl-radar">
-          <div className="sl-ct" style={{ width: '100%' }}><h2>Profil comportemental</h2><span>5 axes</span></div>
-          <BehavioralRadar sizing={mSizing} risk={mRisk} reentry={mReentry} drawdown={mDrawdown} discipline={mDiscipline} />
+        <div className="sl-card">
+          <div className="sl-ct"><h2>Profil comportemental</h2><span>{firedTypes === 0 ? `${trackedCount} alertes suivies, aucune déclenchée` : `${firedTypes} déclenchée${firedTypes > 1 ? 's' : ''} sur ${trackedCount}`}</span></div>
+          <BehaviorProfile alerts={alerts} plan={plan} rules={rules} />
         </div>
       </section>
 
@@ -4201,14 +4262,14 @@ export default function DashboardClient({
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisible) }
   }, [pollFreshData])
 
-  function showPushNotif(title: string, body: string, tag: string) {
+  function showPushNotif(title: string, body: string, tag: string, icon = '/icon-192.png') {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
     notifDelay.current += 600
     const delay = notifDelay.current
     if (notifReset.current) clearTimeout(notifReset.current)
     notifReset.current = setTimeout(() => { notifDelay.current = 0 }, delay + 1500)
     setTimeout(() => {
-      try { new Notification(title, { body, icon: '/icon-192.png', tag }) } catch {}
+      try { new Notification(title, { body, icon, badge: '/notif/badge.png', tag } as NotificationOptions) } catch {}
     }, delay)
   }
 
@@ -4260,7 +4321,7 @@ export default function DashboardClient({
       }
     } catch {}
 
-    showPushNotif('Caldra — Notifications activées ✓', 'Vous recevrez les alertes comportementales en temps réel.', 'caldra-welcome')
+    showPushNotif('Notifications activées', "Caldra te préviendra ici dès qu'un trade déclenche une alerte.", 'caldra-welcome', '/notif/positive.png')
   }
 
   async function triggerInstall() {
@@ -4484,7 +4545,7 @@ export default function DashboardClient({
 
           <div className="cd-body panel-container">
             {activeTab === 'session' && (
-              <SessionLive trades={trades} alerts={alerts} stats={stats} financialPnl={financialPnl} yesterdayStats={yesterdayStats} rules={liveRules} connected={!!platformConnected || ctraderConn} challenge={challengeData} challengeTrades={challengeTrades} />
+              <SessionLive trades={trades} alerts={alerts} stats={stats} financialPnl={financialPnl} yesterdayStats={yesterdayStats} rules={liveRules} connected={!!platformConnected || ctraderConn} challenge={challengeData} challengeTrades={challengeTrades} plan={plan} />
             )}
             {activeTab === 'calendrier' && (
               <CalendrierPanel sessions={historicalSessions} propFirmStart={activePropStart} />

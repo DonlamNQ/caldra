@@ -51,7 +51,7 @@ export default function ForgotPasswordPage() {
           <form className="am-form" onSubmit={handleSubmit}>
             <div className="fld">
               <label htmlFor="email">Email</label>
-              <input id="email" className="inp" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="trader@exemple.com" required autoComplete="email" />
+              <input id="email" className="inp" type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" />
             </div>
 
             {error && <div className="msg msg-err" role="alert">{error}</div>}
