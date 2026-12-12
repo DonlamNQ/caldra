@@ -225,7 +225,7 @@
     for (const o of d.orders || []) events = events.concat(t.setOrder(o, true))
     if (!s.synced) for (const p of d.positions || []) t.setBaseline(p)
     events = events.concat(t.addFills(d.fills || [], true))
-    if (t.pendingCount() && s.accounts.size === 1) events = events.concat(t.assignPendingTo([...s.accounts.keys()][0]))
+    if (t.pendingCount() && s.accounts.size === 1) events = events.concat(t.assignPendingTo([...s.accounts.keys()][0], true))
     let recaled = false
     for (const p of d.positions || []) if (t.reconcile(p)) recaled = true
     if (recaled) {

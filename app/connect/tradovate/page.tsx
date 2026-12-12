@@ -77,7 +77,12 @@ export default function ConnectTradovate() {
     try {
       const r = await fetch('/api/tradovate/link', { method: 'POST' })
       const j = await r.json().catch(() => ({}))
-      if (!r.ok || !j.key) { setErr(j.error || 'Liaison impossible, réessaie.'); return }
+      if (!r.ok || !j.key) {
+        setErr(r.status === 401 ? 'Ta session a expiré. Reconnecte-toi à Caldra puis réessaie.'
+          : r.status === 429 ? 'Trop de tentatives. Réessaie dans une minute.'
+          : j.error || 'Liaison impossible, réessaie.')
+        return
+      }
       const res = await new Promise<true | string>(resolve => {
         const done = (v: true | string) => { clearTimeout(t); window.removeEventListener('message', on); resolve(v) }
         const t = setTimeout(() => done('timeout'), 6000)
@@ -245,7 +250,7 @@ function StepHead({ n, title, state, label }: { n: number; title: string; state:
 const css = `
   .tv-head{display:flex;align-items:center;gap:12px}
   .tv-head>b{font-size:15px;font-weight:500;color:#fff}
-  .tv-n{flex-shrink:0;width:26px;height:26px;border-radius:8px;border:1px solid ${C.b2};display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:${C.td}}
+  .tv-n{flex-shrink:0;width:26px;height:26px;border-radius:8px;background:#fff;color:#000;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
   .tv-st{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:${C.te};white-space:nowrap}
   .tv-st i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.24)}
   .tv-st.ok{color:${C.tm}}

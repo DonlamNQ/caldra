@@ -252,18 +252,20 @@
     function pendingCount() { let n = 0; for (const l of pending.values()) n += l.length; return n }
 
     // Dernier recours : fills dont l'ordre reste inconnu alors qu'un seul compte existe.
-    function assignPendingTo(accountId) {
-      const out = []
-      for (const [oid, list] of pending) {
-        orders.set(oid, accountId)
-        for (const f of list.sort((a, b) => a.ts - b.ts || a.id - b.id)) {
-          if (seen.has(f.id)) continue
-          seen.add(f.id)
-          out.push(...apply(f, accountId))
-        }
-      }
+    // Rejoués dans l'ordre chronologique global (pas ordre par ordre : deux ordres peuvent
+    // avoir des exécutions entrelacées).
+    function assignPendingTo(accountId, batch) {
+      const all = []
+      for (const [oid, list] of pending) { orders.set(oid, accountId); all.push(...list) }
       pending.clear()
-      return out
+      all.sort((a, b) => a.ts - b.ts || a.id - b.id)
+      const out = []
+      for (const f of all) {
+        if (seen.has(f.id)) continue
+        seen.add(f.id)
+        out.push(...apply(f, accountId))
+      }
+      return batch ? collapse(out) : out
     }
 
     function openTrades() {

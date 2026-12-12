@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:tradovate": "node scripts/test-tradovate-core.mjs",
+    "test:tradovate": "node scripts/test-tradovate-core.mjs && node scripts/test-tradovate-extension.mjs",
     "ext:tradovate": "node scripts/pack-tradovate-extension.mjs"
   },
   "dependencies": {
