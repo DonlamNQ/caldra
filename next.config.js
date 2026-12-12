@@ -2,6 +2,16 @@
 const nextConfig = {
   transpilePackages: ['geist'],
 
+  // Police Geist des rapports PDF (lue sur disque par lib/pdf/WeeklyReport.tsx) :
+  // à embarquer dans les fonctions qui génèrent un rapport.
+  experimental: {
+    outputFileTracingIncludes: {
+      '/api/report/weekly': ['./lib/pdf/fonts/**/*'],
+      '/api/cron/weekly-report': ['./lib/pdf/fonts/**/*'],
+      '/api/cron/monthly-report': ['./lib/pdf/fonts/**/*'],
+    },
+  },
+
   async headers() {
     return [
       {

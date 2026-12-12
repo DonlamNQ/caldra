@@ -8,7 +8,7 @@ import type { TradeRow } from '@/components/dashboard/TradeLog'
 import type { DaySession } from './page'
 import { alertLabel } from '@/lib/alertLabels'
 import { alertTechnical } from '@/lib/alertTechnical'
-import { randomNote } from '@/lib/coachNotes'
+import { noteOfTheDay } from '@/lib/coachNotes'
 import { isMaxPlan, isPaidPlan, MAX_ONLY_DETECTORS } from '@/lib/plans'
 import { DETECTOR_DEFS } from '@/lib/detectors'
 import { ALERT_ICONS } from '@/lib/alertIcons'
@@ -96,6 +96,8 @@ interface DashboardClientProps {
   lastTradeAt: string | null
   platformConnected?: boolean
   allTimePatterns?: Record<string, number>
+  initialSeen?: Seen | null
+  capitalBase?: CapitalBase | null
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -147,8 +149,57 @@ const STREAK_DEFS: StreakDef[] = [
   { id: 'sangfroid',  compute: s => streakNoAlerts(s, STREAK_TILT_TYPES), message: n => `Beau sang-froid sur ${n} sessions sans réaction impulsive.` },
 ]
 
+// ── Ce qui ne s'affiche qu'une fois ──────────────────────────────────────────────
+// Message du jour (1 fois par jour), jalons (1 fois par palier atteint), rappels (1 fois
+// par épisode), visite guidée et invite de connexion. Mémorisé sur le COMPTE
+// (user_metadata.caldra_seen) ET sur l'appareil, et marqué dès l'affichage : une
+// déconnexion, un autre navigateur ou l'app installée ne les refont pas apparaître.
+type Seen = { note?: string; ms?: Record<string, number>; rem?: Record<string, string>; guide?: boolean; connect?: boolean }
+
+function mergeSeen(a: Seen | null | undefined, b: Seen | null | undefined): Seen {
+  const x = a ?? {}, y = b ?? {}
+  const ms: Record<string, number> = { ...(x.ms ?? {}) }
+  for (const [k, v] of Object.entries(y.ms ?? {})) ms[k] = Math.max(ms[k] ?? 0, Number(v) || 0)
+  const rem: Record<string, string> = { ...(x.rem ?? {}) }
+  for (const [k, v] of Object.entries(y.rem ?? {})) if (typeof v === 'string' && (!rem[k] || v > rem[k])) rem[k] = v
+  const notes = [x.note, y.note].filter((n): n is string => typeof n === 'string').sort()
+  return { note: notes.pop(), ms, rem, guide: !!(x.guide || y.guide), connect: !!(x.connect || y.connect) }
+}
+
+// Jour local AAAA-MM-JJ : le message du jour change à minuit chez l'utilisateur.
+function localDay(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// Mémoire de l'appareil : clé unique + anciennes clés (avant la mémoire sur le compte).
+function readLocalSeen(userId: string): Seen {
+  if (typeof window === 'undefined') return {}
+  try {
+    let own: Seen = {}
+    try { own = JSON.parse(localStorage.getItem(`caldra_seen_${userId}`) || '{}') } catch {}
+    const legacy: Seen = { ms: {}, rem: {} }
+    for (const d of STREAK_DEFS) {
+      const v = Number(localStorage.getItem(`caldra_milestone_${d.id}_${userId}`) || 0)
+      if (v) legacy.ms![d.id] = v
+    }
+    for (const k of ['idle', 'hard']) {
+      const v = localStorage.getItem(`caldra_reminder_${k}_${userId}`)
+      if (v) legacy.rem![k] = v
+    }
+    if (localStorage.getItem('caldra_note_dismissed') === new Date().toISOString().slice(0, 10)) legacy.note = localDay()
+    if (localStorage.getItem('caldra_guide_seen')) legacy.guide = true
+    if (localStorage.getItem('caldra-connect-hint') === 'dismissed') legacy.connect = true
+    return mergeSeen(own, legacy)
+  } catch { return {} }
+}
+
+// P&L déjà réalisé AVANT la fenêtre chargée (30 jours), pour que la courbe de capital
+// parte du bon montant : tout l'historique, ou seulement le challenge en cours.
+type CapitalBase = { before: number; beforeProp: number; propStart: string | null }
+
 function fmtPnl(v: number) { return `${v >= 0 ? '+' : ''}${v.toFixed(2)}` }
 function fmtEur(v: number) { return `${v >= 0 ? '+€' : '-€'}${Math.abs(v).toFixed(0)}` }
+function fmtCapital(v: number) { return `€${Math.round(v).toLocaleString('fr-FR')}` }
 function fmtTime(iso: string) {
   return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 }
@@ -912,11 +963,12 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
 }
 
 // ── EquityCurve — courbe d'évolution du capital (style PnlChart) ────────────────
-// Couleur unique pilotée par le résultat de la SESSION la plus récente (vert si
-// le jour du dernier trade finit positif, rouge sinon), rendue en dégradé + info
-// par trade au survol. Pas de ligne du haut/bas ni de ligne zéro pointillée ;
-// seuls les montants restent dans la gouttière de gauche.
-function EquityCurve({ trades, height }: { trades: JournalTrade[]; height?: number }) {
+// Part du capital de départ (Règles, renseigné à l'onboarding) quand il est connu,
+// sinon de €0. Couleur unique pilotée par la tendance des dernières sessions, rendue
+// en dégradé + info par trade au survol. Pas de ligne du haut/bas ni de ligne de
+// départ pointillée. Montants dans une gouttière en pixels, à gauche du tracé, assez
+// large pour le plus long libellé (un capital peut faire 6 chiffres).
+function EquityCurve({ trades, height, base = 0 }: { trades: JournalTrade[]; height?: number; base?: number }) {
   const C = useContext(ThemeCtx)
   const [hover, setHover] = useState<number | null>(null)
   const GREEN = '#3fcb7f', RED = '#ef6f5e'
@@ -932,10 +984,10 @@ function EquityCurve({ trades, height }: { trades: JournalTrade[]; height?: numb
   const fmtDT = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
   const fmtD = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })
 
-  // Points cumulés, ancrés à €0 au départ (pas de marqueur sur l'origine).
+  // Points : départ au capital (pas de marqueur sur l'origine), puis trade par trade.
   const pts: { v: number; pnl: number | null; sym: string | null; dir: string | null; t: string }[] =
-    [{ v: 0, pnl: null, sym: null, dir: null, t: '—' }]
-  let cum = 0
+    [{ v: base, pnl: null, sym: null, dir: null, t: '—' }]
+  let cum = base
   for (const tr of sorted) {
     cum += tr.pnl ?? 0
     pts.push({ v: cum, pnl: tr.pnl ?? null, sym: tr.symbol, dir: tr.direction, t: fmtDT(tr.exit_time ?? tr.entry_time) })
@@ -954,10 +1006,10 @@ function EquityCurve({ trades, height }: { trades: JournalTrade[]; height?: numb
   const trend = last3.reduce((a, k) => a + (dayResults.get(k) ?? 0), 0)
   const eqCol = trend > 0 ? GREEN : trend < 0 ? RED : C.tm
 
-  const W = 600, H = 150, PXL = 46, PXR = 10, PYT = 12, PYB = 22
+  const W = 600, H = 150, PXL = 2, PXR = 10, PYT = 12, PYB = 22
   const DW = W - PXL - PXR, DH = H - PYT - PYB
   const vals = pts.map(p => p.v)
-  const rawMin = Math.min(0, ...vals), rawMax = Math.max(0, ...vals)
+  const rawMin = Math.min(base, ...vals), rawMax = Math.max(base, ...vals)
   const rawRange = rawMax - rawMin || 1
   const grace = rawRange * 0.08
   const minV = rawMin - grace, maxV = rawMax + grace
@@ -965,26 +1017,33 @@ function EquityCurve({ trades, height }: { trades: JournalTrade[]; height?: numb
   const n = pts.length
   const xOf = (i: number) => PXL + (i / (n - 1)) * DW
   const yOf = (v: number) => PYT + DH - ((v - minV) / range) * DH
-  const y0 = yOf(0)
-  const zf = Math.max(0, Math.min(1, (y0 - PYT) / DH))   // fraction du zéro → bascule du dégradé
+  const y0 = yOf(base)
+  const zf = Math.max(0, Math.min(1, (y0 - PYT) / DH))   // fraction du départ → bascule du dégradé
 
   const xyPts = pts.map((p, i) => [xOf(i), yOf(p.v)] as [number, number])
   const polyPoints = xyPts.map(([x, y]) => `${x},${y}`).join(' ')
   const fillPath = `M${xyPts[0][0]} ${xyPts[0][1]} ${xyPts.slice(1).map(([x, y]) => `L${x} ${y}`).join(' ')} L${xOf(n - 1)} ${y0} L${xOf(0)} ${y0} Z`
 
-  // Ticks Y « ronds », équidistants, dans la zone visible.
+  // Ticks Y « ronds », équidistants, dans la zone visible ; au moins 3 quand c'est possible
+  // (loin de zéro, un pas trop large n'en laissait parfois qu'un seul).
   const yTicks = (() => {
-    if (rawRange < 1) return [0]
-    const roughStep = rawRange / 3
-    const mag = Math.pow(10, Math.floor(Math.log10(roughStep)))
-    const norm = roughStep / mag
-    const stp = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag
-    const start = Math.ceil(minV / stp) * stp, end = Math.floor(maxV / stp) * stp
-    const ticks: number[] = []
-    for (let v = start; v <= end + stp * 0.001; v += stp) ticks.push(Math.round(v))
-    return ticks.filter((v, i, a) => a.indexOf(v) === i)
+    if (rawRange < 1) return [Math.round(base)]
+    const build = (rough: number) => {
+      const mag = Math.pow(10, Math.floor(Math.log10(rough)))
+      const norm = rough / mag
+      const stp = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag
+      const start = Math.ceil(minV / stp) * stp, end = Math.floor(maxV / stp) * stp
+      const ticks: number[] = []
+      for (let v = start; v <= end + stp * 0.001; v += stp) ticks.push(Math.round(v))
+      return ticks.filter((v, i, a) => a.indexOf(v) === i)
+    }
+    const t = build(rawRange / 3)
+    return t.length >= 3 ? t : build(rawRange / 5)
   })()
-  const fmtY = (v: number) => v === 0 ? '€0' : `${v > 0 ? '+' : '-'}€${Math.abs(v).toFixed(0)}`
+  // Avec un capital : montant du compte (€10 240). Sans : P&L cumulé signé (+€240).
+  const fmtSigned = (v: number) => v === 0 ? '€0' : `${v > 0 ? '+' : '-'}€${Math.abs(v).toFixed(0)}`
+  const fmtY = (v: number) => base > 0 ? fmtCapital(v) : fmtSigned(v)
+  const gutter = Math.round(Math.max(4, ...yTicks.map(v => fmtY(v).length)) * 5.4 + 10)
 
   // Survol/scrub : à la souris, on n'affiche l'info que si le curseur est sur la
   // ligne ou dans l'aplat ; au doigt (mobile), on suit simplement la position X
@@ -1012,61 +1071,61 @@ function EquityCurve({ trades, height }: { trades: JournalTrade[]; height?: numb
   const hyV = hover != null ? yOf(pts[hover].v) : 0
 
   return (
-    <div style={{ height: height ?? H, marginTop: 6, position: 'relative', touchAction: 'pan-y' }}
-      onMouseMove={onMove} onMouseLeave={() => setHover(null)}
-      onTouchStart={onTouch} onTouchMove={onTouch} onTouchEnd={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: '100%', display: 'block' }} preserveAspectRatio="none">
-        <defs>
-          {/* Aplat : dégradé d'une seule teinte, fort loin du zéro, estompé à la ligne du zéro. */}
-          <linearGradient id="eq-fill" x1="0" y1={PYT} x2="0" y2={H - PYB} gradientUnits="userSpaceOnUse">
-            <stop offset={0} stopColor={eqCol} stopOpacity="0.26" />
-            <stop offset={zf} stopColor={eqCol} stopOpacity="0.02" />
-            <stop offset={1} stopColor={eqCol} stopOpacity="0.26" />
-          </linearGradient>
-        </defs>
-        <path d={fillPath} fill="url(#eq-fill)" />
-        <polyline points={polyPoints} fill="none" stroke={eqCol} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        {hover != null && (
-          <g pointerEvents="none">
-            <line x1={hx} y1={PYT} x2={hx} y2={H - PYB} stroke={C.b3} strokeWidth={0.6} strokeDasharray="2 2" />
-            <circle cx={hx} cy={hyV} r={2.8} fill={eqCol} stroke={C.sf} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-          </g>
-        )}
-      </svg>
-      {/* Montants — gouttière de gauche, en HTML pour ne pas s'étirer. Largeur en % de la
-          gouttière de la courbe (PXL) + padding → l'étiquette « €0 » reste à gauche du tracé
-          à TOUTES les largeurs (en px fixe elle débordait sur la courbe en écran étroit). */}
+    <div style={{ height: height ?? H, marginTop: 6, position: 'relative' }}>
+      {/* Montants : gouttière en pixels à gauche du tracé, en HTML pour ne pas s'étirer. */}
       {yTicks.map(v => (
-        <div key={v} style={{ position: 'absolute', left: 0, width: `${(PXL / W) * 100}%`, paddingRight: 7, boxSizing: 'border-box' as const, top: `${(Math.max(PYT, Math.min(H - PYB, yOf(v))) / H) * 100}%`, transform: 'translateY(-50%)', textAlign: 'right', fontSize: 9, fontFamily: SANS, color: C.te, lineHeight: 1 }}>{fmtY(v)}</div>
+        <div key={v} style={{ position: 'absolute', left: 0, width: gutter, paddingRight: 8, boxSizing: 'border-box' as const, top: `${(Math.max(PYT, Math.min(H - PYB, yOf(v))) / H) * 100}%`, transform: 'translateY(-50%)', textAlign: 'right', fontSize: 9, fontFamily: SANS, color: C.te, lineHeight: 1, whiteSpace: 'nowrap' }}>{fmtY(v)}</div>
       ))}
-      {/* Dates début / fin */}
-      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', justifyContent: 'space-between', paddingLeft: `${(PXL / W) * 100}%`, paddingRight: `${(PXR / W) * 100}%`, fontSize: 9, fontFamily: SANS, color: C.te }}>
-        <span>{fmtD(sorted[0].exit_time ?? sorted[0].entry_time)}</span>
-        <span>{fmtD(sorted[sorted.length - 1].exit_time ?? sorted[sorted.length - 1].entry_time)}</span>
-      </div>
-      {hp && (
-        <div style={{
-          position: 'absolute', left: `${Math.max(16, Math.min(84, (hx / W) * 100))}%`, top: `${(hyV / H) * 100}%`,
-          transform: 'translate(-50%, calc(-100% - 9px))', pointerEvents: 'none', zIndex: 5,
-          background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 6, padding: '5px 8px',
-          whiteSpace: 'nowrap', fontFamily: SANS, fontSize: 9.5, lineHeight: 1.5,
-          boxShadow: '0 4px 14px rgba(0,0,0,.4)',
-        }}>
-          <div style={{ color: C.te, marginBottom: 1 }}>
-            {hp.pnl == null ? 'Début de session' : `${hp.t} · ${hp.sym} ${hp.dir}`}
-          </div>
-          {hp.pnl != null && (
-            <div><span style={{ color: C.te }}>Trade </span><span style={{ color: hp.pnl > 0 ? GREEN : hp.pnl < 0 ? RED : C.tm }}>{fmtY(hp.pnl)}</span></div>
+      <div style={{ position: 'absolute', left: gutter, right: 0, top: 0, bottom: 0, touchAction: 'pan-y' }}
+        onMouseMove={onMove} onMouseLeave={() => setHover(null)}
+        onTouchStart={onTouch} onTouchMove={onTouch} onTouchEnd={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: '100%', display: 'block' }} preserveAspectRatio="none">
+          <defs>
+            {/* Aplat : dégradé d'une seule teinte, fort loin du départ, estompé à la ligne de départ. */}
+            <linearGradient id="eq-fill" x1="0" y1={PYT} x2="0" y2={H - PYB} gradientUnits="userSpaceOnUse">
+              <stop offset={0} stopColor={eqCol} stopOpacity="0.26" />
+              <stop offset={zf} stopColor={eqCol} stopOpacity="0.02" />
+              <stop offset={1} stopColor={eqCol} stopOpacity="0.26" />
+            </linearGradient>
+          </defs>
+          <path d={fillPath} fill="url(#eq-fill)" />
+          <polyline points={polyPoints} fill="none" stroke={eqCol} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          {hover != null && (
+            <g pointerEvents="none">
+              <line x1={hx} y1={PYT} x2={hx} y2={H - PYB} stroke={C.b3} strokeWidth={0.6} strokeDasharray="2 2" />
+              <circle cx={hx} cy={hyV} r={2.8} fill={eqCol} stroke={C.sf} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            </g>
           )}
-          <div><span style={{ color: C.te }}>Cumul </span><span style={{ color: C.tm }}>{fmtY(hp.v)}</span></div>
+        </svg>
+        {/* Dates début / fin */}
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', justifyContent: 'space-between', paddingLeft: `${(PXL / W) * 100}%`, paddingRight: `${(PXR / W) * 100}%`, fontSize: 9, fontFamily: SANS, color: C.te }}>
+          <span>{fmtD(sorted[0].exit_time ?? sorted[0].entry_time)}</span>
+          <span>{fmtD(sorted[sorted.length - 1].exit_time ?? sorted[sorted.length - 1].entry_time)}</span>
         </div>
-      )}
+        {hp && (
+          <div style={{
+            position: 'absolute', left: `${Math.max(16, Math.min(84, (hx / W) * 100))}%`, top: `${(hyV / H) * 100}%`,
+            transform: 'translate(-50%, calc(-100% - 9px))', pointerEvents: 'none', zIndex: 5,
+            background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 6, padding: '5px 8px',
+            whiteSpace: 'nowrap', fontFamily: SANS, fontSize: 9.5, lineHeight: 1.5,
+            boxShadow: '0 4px 14px rgba(0,0,0,.4)',
+          }}>
+            <div style={{ color: C.te, marginBottom: 1 }}>
+              {hp.pnl == null ? 'Départ' : `${hp.t} · ${hp.sym} ${hp.dir}`}
+            </div>
+            {hp.pnl != null && (
+              <div><span style={{ color: C.te }}>Trade </span><span style={{ color: hp.pnl > 0 ? GREEN : hp.pnl < 0 ? RED : C.tm }}>{fmtSigned(hp.pnl)}</span></div>
+            )}
+            <div><span style={{ color: C.te }}>{base > 0 ? 'Capital ' : 'Cumul '}</span><span style={{ color: C.tm }}>{fmtY(hp.v)}</span></div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
 
 // ── AnalyticsPanel ─────────────────────────────────────────────────────────────
-function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: journalTradesAll, accountSize, allTimePatterns, plan, propFirm, propFirmStart }: { sessions: DaySession[]; todayAlerts: AlertRow[]; journalTrades: JournalTrade[]; accountSize: number; allTimePatterns?: Record<string, number>; plan?: string; propFirm?: string | null; propFirmStart?: string | null }) {
+function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: journalTradesAll, accountSize, allTimePatterns, plan, propFirm, propFirmStart, capitalBase }: { sessions: DaySession[]; todayAlerts: AlertRow[]; journalTrades: JournalTrade[]; accountSize: number; allTimePatterns?: Record<string, number>; plan?: string; propFirm?: string | null; propFirmStart?: string | null; capitalBase?: CapitalBase | null }) {
   const C = useContext(ThemeCtx)
   // On affiche TOUJOURS la page — même sans aucune donnée. Chaque sous-bloc a son
   // propre état vide (placeholders), donc la structure reste lisible à zéro trade.
@@ -1077,6 +1136,13 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
   const propStartDate = propFirmStart ? propFirmStart.slice(0, 10) : ''   // prop_firm_started_at = timestamptz → on compare au jour pour l'Analytique
   const sessions = inProp ? sessionsAll.filter(s => (s.date || '') >= propStartDate) : sessionsAll
   const journalTrades = inProp ? journalTradesAll.filter(t => (t.entry_time || '').slice(0, 10) >= propStartDate) : journalTradesAll
+  // Courbe de capital : part du capital des Règles (onboarding), plus le P&L déjà réalisé
+  // avant la fenêtre chargée (30 jours) pour finir au capital réel. En prop firm : capital
+  // du challenge, plus ce que le challenge en cours a déjà réalisé avant la fenêtre.
+  const capBefore = inProp
+    ? (capitalBase?.propStart && propFirmStart && Date.parse(capitalBase.propStart) === Date.parse(propFirmStart) ? capitalBase.beforeProp : 0)
+    : (capitalBase?.before ?? 0)
+  const capBase = accountSize > 0 ? accountSize + capBefore : 0
   // Ambiance prop firm : pas de contour coloré, seulement le filet lumineux du haut
   // (appliqué à TOUTES les cartes via la classe .ana-prop + .cflux, cf. <style> global).
   const ambBd = C.b
@@ -1222,8 +1288,8 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
 
       <section className="an-eq">
         <div className="sl-card" data-tour="equity">
-          <div className="sl-ct"><h2>Évolution du capital</h2><span>P&amp;L cumulé, trade par trade</span></div>
-          <EquityCurve trades={jt} height={236} />
+          <div className="sl-ct"><h2>Évolution du capital</h2><span>{capBase > 0 ? (capBefore !== 0 ? `sur 30 jours, depuis ${fmtCapital(capBase)}` : `capital de départ ${fmtCapital(capBase)}`) : 'P&L cumulé, trade par trade'}</span></div>
+          <EquityCurve trades={jt} height={236} base={capBase} />
         </div>
         <div className="sl-card an-side">
           <div className="sl-ct"><h2>Risque et rendement</h2></div>
@@ -1399,7 +1465,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
     <div key={k} className="rp-row">
       <div className="rp-ic"><Ico name="rapports" /></div>
       <div>
-        <b>{title}</b>
+        <b>{title.charAt(0).toUpperCase() + title.slice(1)}</b>
         <small style={failed === k ? { color: DANGER } : undefined}>{failed === k ? 'La génération a échoué. Réessaie dans un instant.' : sub}</small>
       </div>
       <button className="btn btn-s btn-sm" onClick={() => download(k, query, filename)} disabled={loading === k}>
@@ -1409,10 +1475,10 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
   )
 
   const contents = [
-    { ic: 'session', t: 'Synthèse', d: 'Un résumé de la période, puis score moyen, P&L total, taux de réussite et nombre d’alertes.' },
-    { ic: 'analytics', t: 'Comparaison', d: 'Chaque métrique mise face à la période précédente, pour voir ce qui progresse.' },
-    { ic: 'calendrier', t: 'Performance', d: 'Score par jour, P&L cumulé, résultats par symbole et répartition long ou short.' },
-    { ic: 'regles', t: 'Comportement', d: 'Alertes par type et par niveau, puis des recommandations concrètes pour la suite.' },
+    { ic: 'session', t: 'Synthèse', d: 'Ton score moyen, ton P&L, ta réussite et tes alertes, un résumé rédigé et la comparaison avec la période précédente.' },
+    { ic: 'analytics', t: 'Performance', d: 'L’évolution de ton capital, ton score au fil de la période, tes résultats par instrument et par sens, les métriques de ton journal.' },
+    { ic: 'regles', t: 'Comportement', d: 'Tes journées de trading, ton profil sur les 6 familles d’alertes, le détail des alertes et des recommandations concrètes.' },
+    { ic: 'calendrier', t: 'Journal', d: 'La liste complète de tes trades de la période, avec les alertes que chacun a déclenchées.' },
   ]
 
   return (
@@ -1426,7 +1492,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
 
       <section className="an-two">
         <div className="sl-card" data-tour="reports">
-          <div className="sl-ct"><h2>Rapports mensuels</h2><span>inclus dans Pro et Max</span></div>
+          <div className="sl-ct"><h2>Rapports mensuels</h2></div>
           <div className="rp-list">
             {months.map((d, i) => row(
               frMonthLabel(d),
@@ -1439,7 +1505,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
         </div>
 
         <div className="sl-card">
-          <div className="sl-ct"><h2>Rapports hebdomadaires</h2>{isMax ? <span>4 dernières semaines</span> : <span className="tag max">MAX</span>}</div>
+          <div className="sl-ct"><h2>Rapports hebdomadaires</h2>{!isMax && <span className="tag max">MAX</span>}</div>
           {isMax ? (
             <div className="rp-list">
               {weeks.map((monday, i) => row(
@@ -1460,7 +1526,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
       </section>
 
       <div className="sl-card">
-        <div className="sl-ct"><h2>Dans chaque rapport</h2><span>même structure, mensuel ou hebdo</span></div>
+        <div className="sl-ct"><h2>Dans chaque rapport</h2></div>
         <div className="rp-what">
           {contents.map(c => (
             <div key={c.t}>
@@ -2972,16 +3038,13 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
   }
 
   const faq: Array<{ q: string; a: string }> = [
-    { q: 'Comment connecter mon broker ?', a: "Onglet Intégrations : choisis MetaTrader 5, cTrader ou Interactive Brokers et appuie sur Se connecter. Pour une plateforme non listée, une clé API (section Avancé) permet d'envoyer tes trades via /api/ingest. Le dashboard se met à jour en temps réel dès qu'un trade arrive." },
-    { q: 'Caldra peut-il passer des ordres sur mon compte ?', a: "Non. Toutes les connexions sont en lecture seule : mot de passe investisseur pour MetaTrader 5, accès en lecture aux comptes pour cTrader, token Flex pour Interactive Brokers. Caldra lit tes trades, il ne peut ni ouvrir ni fermer une position." },
-    { q: 'En combien de temps un trade apparaît-il ?', a: "Avec MetaTrader 5 et cTrader, en général moins d'une minute après l'ouverture ou la clôture. Avec Interactive Brokers, compte quelques minutes, le temps qu'IBKR publie la confirmation du trade. L'onglet Intégrations indique la dernière synchronisation." },
-    { q: 'Je ne reçois pas les notifications, que faire ?', a: "Sur iPhone, installe d'abord Caldra sur l'écran d'accueil (Partager, puis « Sur l'écran d'accueil »), ouvre l'app depuis cette icône et appuie sur Activer les notifications. Sur Android et sur ordinateur, autorise les notifications pour Caldra dans ton navigateur. Tu reçois une seule notification par trade, même s'il déclenche plusieurs alertes." },
-    { q: 'Comment le score de session est-il calculé ?', a: 'Tu pars de 100 et chaque alerte retire des points selon sa gravité : 18 pour le niveau 3, 8 pour le niveau 2, 3 pour le niveau 1. Le score mesure ta discipline pendant la session, pas ton P&L.' },
-    { q: 'À quoi servent les alertes ?', a: "Caldra surveille 23 schémas de comportement (revenge sizing, re-entrées impulsives, overtrading, drawdown…) et te prévient en direct, au moment où ça se produit. Les seuils se règlent dans l'onglet Règles." },
+    { q: 'Mes trades n’apparaissent pas, que faire ?', a: "Commence par l'onglet Intégrations : la carte de ta plateforme doit indiquer Connecté, et le haut de l'onglet donne l'heure du dernier trade reçu. Avec MetaTrader 5, un refus vient presque toujours du mot de passe ou du nom exact du serveur. Avec Tradovate, l'extension ne lit tes trades que si un onglet Tradovate est ouvert dans Chrome. Avec Interactive Brokers, compte quelques minutes, le temps qu'IBKR publie la confirmation. Si rien ne bouge, écris-nous avec le formulaire de cette page." },
+    { q: 'Caldra peut-il passer des ordres sur mon compte ?', a: "Non. Toutes les connexions sont en lecture seule : mot de passe investisseur pour MetaTrader 5 (stocké chiffré), autorisation en lecture pour cTrader, token Flex pour Interactive Brokers, extension qui lit la plateforme web pour Tradovate. Caldra lit tes trades, il ne peut ni ouvrir ni fermer une position. Tes données ne sont visibles que par toi, et tu peux les exporter ou tout supprimer depuis l'onglet Profil." },
+    { q: 'Pourquoi mon score baisse alors que je suis en gain ?', a: "Parce que le score mesure ta discipline, pas ton résultat. Un trade gagnant pris en revenge sizing ou hors de ta fenêtre reste un écart, et il coûte des points. Chaque jour tu repars de 100 : une alerte de niveau 1 retire 3 points, une de niveau 2 en retire 8, une de niveau 3 en retire 18." },
+    { q: 'Que faire quand une alerte tombe ?', a: "L'alerte dit ce qui vient de se passer, chiffres à l'appui. Au niveau 1, ralentis et relis ton plan avant la prochaine entrée. Au niveau 2, fais une vraie pause de quelques minutes. Au niveau 3, arrête la session pour aujourd'hui. Les alertes du jour restent dans Session live, celles des jours passés dans le Calendrier." },
+    { q: 'Comment régler mes limites ?', a: "Dans l'onglet Règles : perte maximale du jour, nombre de trades, pertes d'affilée, risque par trade, horaires de session et capital. Les garde-fous de Session live et les alertes suivent ces réglages dès l'enregistrement, à partir du trade suivant. Avec le plan Max, tu peux aussi activer ou couper chaque détecteur et régler ses seuils." },
+    { q: 'Je ne reçois pas les notifications sur mon téléphone', a: "Sur iPhone, Caldra doit être installé sur l'écran d'accueil (Partager, puis « Sur l'écran d'accueil ») : ouvre l'app depuis cette icône et appuie sur Activer les notifications. Sur Android et sur ordinateur, autorise les notifications de Caldra dans ton navigateur. Tu reçois une seule notification par trade, même s'il déclenche plusieurs alertes." },
     { q: 'Comment fonctionne le mode prop firm ?', a: "Dans l'onglet Règles (plan Max), choisis ta prop firm ou des règles personnalisées, puis ta phase. Caldra suit alors ta marge de perte journalière et totale, ton objectif et, si la firme l'impose, la règle de consistance. Ton score comportemental, lui, reste calculé sur toute ton activité." },
-    { q: 'Quelle différence entre Pro et Max ?', a: "Pro inclut 14 détecteurs, dont le revenge sizing, le rapport mensuel et l'historique illimité. Max ajoute les 9 autres détecteurs, le mode prop firm, le rapport hebdomadaire, les règles configurables et les alertes Telegram." },
-    { q: 'Comment changer de plan ou résilier ?', a: "Onglet Abonnement : chaque plan a son bouton pour y passer. Le bouton Gérer l'abonnement ouvre ton espace Stripe, où tu mets à jour ta carte ou résilies." },
-    { q: 'Mes données sont-elles privées ?', a: "Oui. Chaque trade est rattaché à ton compte uniquement, isolé par les règles de sécurité de la base de données. Tu peux exporter ou supprimer toutes tes données depuis l'onglet Profil." },
   ]
 
   // Les 6 premiers sont affichés d'emblée, le reste derrière « voir plus ».
@@ -3456,7 +3519,7 @@ function shellCss(C: Palette) {
   .rp-list>.rp-row:first-child{border-top:0;padding-top:0}
   .rp-ic{width:38px;height:38px;border-radius:10px;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;color:${C.tm};flex-shrink:0}
   .rp-row>div:not(.rp-ic){flex:1;min-width:0}
-  .rp-row b{display:block;font-size:13.5px;font-weight:500;color:${C.tx};text-transform:capitalize}
+  .rp-row b{display:block;font-size:13.5px;font-weight:500;color:${C.tx}}
   .rp-row small{display:block;font-size:12px;color:${C.te};margin-top:2px}
   .rp-what{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
   .rp-what b{display:block;font-size:13.5px;font-weight:500;color:${C.tx};margin:10px 0 4px}
@@ -3622,9 +3685,10 @@ function levelBorder(lvl: number, C: Palette): string | undefined {
 }
 
 // ── SessionLive — écran principal ─────────────────────────────────────────────────
-function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rules, connected, challenge, challengeTrades, plan }: {
+function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rules, connected, challenge, challengeTrades, plan, dayNote, onCloseNote }: {
   trades: TradeRow[]; alerts: AlertRow[]; stats: SessionStats; financialPnl: number
   plan?: string
+  dayNote?: string | null; onCloseNote?: () => void
   yesterdayStats: { score: number; pnl: number; alerts: number } | null
   rules: TradingRules | null; connected?: boolean
   challenge?: ChallengeData | null
@@ -3632,16 +3696,6 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
 }) {
   const C = useContext(ThemeCtx)
   const [expandedTrade, setExpandedTrade] = useState<string | null>(null)
-  const [dailyNote] = useState(() => randomNote())
-  const [showNote, setShowNote] = useState(false)
-  useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    if (localStorage.getItem('caldra_note_dismissed') !== today) setShowNote(true)
-  }, [])
-  const dismissNote = () => {
-    localStorage.setItem('caldra_note_dismissed', new Date().toISOString().slice(0, 10))
-    setShowNote(false)
-  }
 
   const score = computeScore(alerts)
   const streak = consecutiveLosses(trades)
@@ -3846,13 +3900,13 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
         </div>
       </section>
 
-      {showNote && (
+      {dayNote && (
         <div className="sl-toast">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
             <span style={{ fontSize: 12, color: C.te }}>Message du jour</span>
-            <button onClick={dismissNote} aria-label="Fermer" className="cd-icbtn" style={{ width: 24, height: 24, fontSize: 16 }}>×</button>
+            <button onClick={onCloseNote} aria-label="Fermer" className="cd-icbtn" style={{ width: 24, height: 24, fontSize: 16 }}>×</button>
           </div>
-          <div style={{ fontSize: 14, color: C.tm, lineHeight: 1.5 }}>{dailyNote}</div>
+          <div style={{ fontSize: 14, color: C.tm, lineHeight: 1.5 }}>{dayNote}</div>
         </div>
       )}
     </div>
@@ -4005,6 +4059,7 @@ export default function DashboardClient({
   userId, userEmail, initialScore, initialAlerts, initialTrades, initialStats,
   yesterdayStats, tradingRules, apiKeyPrefix, historicalSessions, journalTrades, plan, userMeta,
   ctraderConnected, ctraderConflict, ctraderPending, lastTradeAt, platformConnected, allTimePatterns,
+  initialSeen, capitalBase,
 }: DashboardClientProps) {
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
     typeof window !== 'undefined' ? (localStorage.getItem('caldra-theme') as 'dark' | 'light') ?? 'dark' : 'dark'
@@ -4027,8 +4082,47 @@ export default function DashboardClient({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [cfgOpen])
-  useEffect(() => { try { if (!localStorage.getItem('caldra_guide_seen')) setShowGuide(true) } catch {} }, [])
-  const closeGuide = () => { try { localStorage.setItem('caldra_guide_seen', '1') } catch {}; setShowGuide(false); setActiveTab('session') }
+  // Mémoire « déjà vu » (compte + appareil), lue au premier accès côté navigateur.
+  const seenRef = useRef<Seen | null>(null)
+  const seenTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const getSeen = useCallback((): Seen => {
+    if (!seenRef.current) seenRef.current = mergeSeen(initialSeen, readLocalSeen(userId))
+    return seenRef.current
+  }, [initialSeen, userId])
+  const markSeen = useCallback((patch: Seen) => {
+    seenRef.current = mergeSeen(getSeen(), patch)
+    try { localStorage.setItem(`caldra_seen_${userId}`, JSON.stringify(seenRef.current)) } catch {}
+    // Une seule écriture sur le compte, même si plusieurs éléments sont marqués d'un coup.
+    if (seenTimer.current) clearTimeout(seenTimer.current)
+    seenTimer.current = setTimeout(() => {
+      createClient().auth.updateUser({ data: { caldra_seen: seenRef.current } }).catch(() => {})
+    }, 800)
+  }, [getSeen, userId])
+
+  // Ouverture : visite guidée (une seule fois) et message du jour (une fois par jour),
+  // marqués dès l'affichage. Le message attend la fin de la visite s'il y en a une.
+  const [dailyNote] = useState(() => noteOfTheDay())
+  const [noteOpen, setNoteOpen] = useState(false)
+  const noteAfterGuide = useRef(false)
+  useEffect(() => {
+    const seen = getSeen()
+    const today = localDay()
+    const patch: Seen = {}
+    if (!seen.guide) { patch.guide = true; setShowGuide(true) }
+    if (seen.note !== today) {
+      patch.note = today
+      if (patch.guide) noteAfterGuide.current = true
+      else setNoteOpen(true)
+    }
+    // L'appareil en sait plus que le compte (anciennes clés) : on le recopie sur le compte.
+    const accountKnows = JSON.stringify(mergeSeen(initialSeen, {})) === JSON.stringify(seen)
+    if (patch.guide || patch.note || !accountKnows) markSeen(patch)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const closeGuide = () => {
+    setShowGuide(false); setActiveTab('session')
+    if (noteAfterGuide.current) { noteAfterGuide.current = false; setNoteOpen(true) }
+  }
   // Règles vivantes : initialisées depuis le prop serveur, mises à jour quand l'utilisateur
   // sauvegarde dans l'onglet Règles → la Session live reflète tout de suite le nouveau
   // capital / preset prop firm sans recharger la page.
@@ -4073,17 +4167,20 @@ export default function DashboardClient({
   const [milestone, setMilestone] = useState<{ id: string; text: string } | null>(null)   // jalon de streak à fêter
   const [reminder, setReminder] = useState<string | null>(null)   // rappel contextuel (session difficile / inactivité)
   const [connectHint, setConnectHint] = useState(false)   // invite à connecter une plateforme (aucun trade encore)
+  // Invite encore à venir : le message du jour attend qu'elle soit fermée, pour ne pas
+  // empiler deux encarts en bas de l'écran.
+  const [hintPending, setHintPending] = useState(() => !(ctraderConnected || platformConnected || lastTradeAt) && !getSeen().connect)
 
-  // Affiche l'invite de connexion si aucune plateforme connectée et aucun trade reçu.
+  // Affiche l'invite de connexion (une seule fois) si aucune plateforme n'est connectée
+  // et qu'aucun trade n'est encore arrivé.
   useEffect(() => {
-    if (ctraderConn || lastTradeAt) return
-    if (typeof window !== 'undefined' && localStorage.getItem('caldra-connect-hint') === 'dismissed') return
+    if (ctraderConn || platformConnected || lastTradeAt || getSeen().connect) { setHintPending(false); return }
     const t = setTimeout(() => setConnectHint(true), 1200)
     return () => clearTimeout(t)
-  }, [ctraderConn, lastTradeAt])
+  }, [ctraderConn, platformConnected, lastTradeAt, getSeen])
   function dismissConnectHint() {
-    setConnectHint(false)
-    try { localStorage.setItem('caldra-connect-hint', 'dismissed') } catch {}
+    setConnectHint(false); setHintPending(false)
+    markSeen({ connect: true })
   }
 
   const [topbarH, setTopbarH] = useState(0)   // hauteur de la topbar fixe sur mobile → décalage du contenu
@@ -4209,16 +4306,17 @@ export default function DashboardClient({
   })()
 
   // Jalons de streak : on fête le palier le plus haut atteint pour chaque streak, une
-  // seule fois (mémorisé en localStorage). En plus de la bannière brève, on envoie une
-  // notif système (si autorisée). Un seul palier à la fois pour ne pas spammer.
+  // seule fois (mémoire « déjà vu » sur le compte) : un palier vu ne revient plus, même
+  // si la série repart de zéro, seuls les paliers jamais atteints s'affichent. Un seul
+  // palier à la fois pour ne pas tout montrer d'un coup.
   useEffect(() => {
+    const seen = getSeen()
     for (const def of STREAK_DEFS) {
       const val = def.compute(historicalSessions)
       const reached = MILESTONES.filter(m => m <= val).pop()
       if (!reached) continue
-      const key = `caldra_milestone_${def.id}_${userId}`
-      if (reached > Number(localStorage.getItem(key) || 0)) {
-        localStorage.setItem(key, String(reached))
+      if (reached > (seen.ms?.[def.id] ?? 0)) {
+        markSeen({ ms: { [def.id]: reached } })
         // Bannière in-app uniquement ; le push appareil (tél) est envoyé par le cron
         // serveur /api/cron/daily-nudges → pas de notif locale ici (évite le doublon).
         setMilestone({ id: def.id, text: def.message(reached) })
@@ -4243,7 +4341,7 @@ export default function DashboardClient({
 
   // Rappels contextuels (pas quotidiens — déclenchés par un événement) évalués à
   // l'ouverture : inactivité ≥ 5 j, ou dernière session difficile. Notif système +
-  // bandeau, une fois par épisode (garde localStorage sur la date de session concernée).
+  // bandeau, une fois par épisode (mémoire « déjà vu » sur la date de session concernée).
   useEffect(() => {
     const days = historicalSessions.filter(s => s.tradeCount > 0).sort((a, b) => b.date.localeCompare(a.date))
     if (days.length === 0) return
@@ -4251,18 +4349,16 @@ export default function DashboardClient({
     const daysSince = Math.floor((Date.now() - new Date(`${last.date}T00:00:00`).getTime()) / 86_400_000)
 
     if (daysSince >= 5) {
-      const key = `caldra_reminder_idle_${userId}`
-      if (localStorage.getItem(key) !== last.date) {
-        localStorage.setItem(key, last.date)
+      if (getSeen().rem?.idle !== last.date) {
+        markSeen({ rem: { idle: last.date } })
         setReminder('Ça fait quelques jours. Reprends le temps de revoir tes règles avant de te relancer.')
       }
       return
     }
 
     if (last.score < 40 || last.criticalAlerts > 0) {
-      const key = `caldra_reminder_hard_${userId}`
-      if (localStorage.getItem(key) !== last.date) {
-        localStorage.setItem(key, last.date)
+      if (getSeen().rem?.hard !== last.date) {
+        markSeen({ rem: { hard: last.date } })
         setReminder('Dernière session difficile. Reprends posément, respecte ta fenêtre et ton risque.')
       }
     }
@@ -4667,13 +4763,13 @@ export default function DashboardClient({
 
           <div className="cd-body panel-container">
             {activeTab === 'session' && (
-              <SessionLive trades={trades} alerts={alerts} stats={stats} financialPnl={financialPnl} yesterdayStats={yesterdayStats} rules={liveRules} connected={!!platformConnected || ctraderConn} challenge={challengeData} challengeTrades={challengeTrades} plan={plan} />
+              <SessionLive trades={trades} alerts={alerts} stats={stats} financialPnl={financialPnl} yesterdayStats={yesterdayStats} rules={liveRules} connected={!!platformConnected || ctraderConn} challenge={challengeData} challengeTrades={challengeTrades} plan={plan} dayNote={noteOpen && !connectHint && !hintPending ? dailyNote : null} onCloseNote={() => setNoteOpen(false)} />
             )}
             {activeTab === 'calendrier' && (
               <CalendrierPanel sessions={historicalSessions} propFirmStart={activePropStart} />
             )}
             {activeTab === 'analytics' && (
-              <AnalyticsPanel sessions={historicalSessions} todayAlerts={alerts} journalTrades={journalTrades} accountSize={liveRules?.account_size || 10000} allTimePatterns={allTimePatterns} plan={plan} propFirm={activePropFirm} propFirmStart={activePropStart} />
+              <AnalyticsPanel sessions={historicalSessions} todayAlerts={alerts} journalTrades={journalTrades} accountSize={liveRules?.account_size || 10000} allTimePatterns={allTimePatterns} plan={plan} propFirm={activePropFirm} propFirmStart={activePropStart} capitalBase={capitalBase} />
             )}
             {activeTab === 'rapports' && (
               <RapportsPanel plan={plan} onUpgrade={() => setActiveTab('billing')} />

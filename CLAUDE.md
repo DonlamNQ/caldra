@@ -96,7 +96,7 @@ caldra/
 │   │                                 #   valeurs dans detector_config.__propfirm : steps, daily, total,
 │   │                                 #   target1, target2, minDays). Toujours passer par resolvePropFirm()
 │   ├── brevo.ts / push.ts            # Emails Brevo / web push
-│   ├── pdf/WeeklyReport.tsx          # Rapport hebdo PDF
+│   ├── pdf/WeeklyReport.tsx          # Rapport PDF mensuel et hebdo (style sombre de l'app, Geist embarquée dans pdf/fonts/)
 │   ├── schema.sql                    # Schéma complet Supabase v2 (à exécuter en SQL Editor)
 │   ├── supabase/
 │   │   ├── client.ts                 # createBrowserClient (Client Components)
@@ -431,6 +431,9 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - **Score comportemental** : anneau fin sans graduations (`ScoreDial`), en teintes de violet selon le score (`scoreTone` : pâle = bon, violet profond = mauvais), même logique dans le Calendrier (barre du jour, légende, point violet profond les jours avec alerte grave). **Niveaux d'alerte** (`levelPill`) : N3 violet plein, N2 contour violet, N1 neutre. **Profil comportemental** : hexagone des 6 familles (`FamilyRadar`), chaque branche part de 100 et se creuse à chaque alerte de sa famille (N1 −15, N2 −25, N3 −40), animée à l'arrivée d'une alerte.
 - **Barre mobile** : variable CSS `--tb-b` (8 px du bas ; 34 px dans l'app installée sur iPhone, où la page descend jusqu'au geste d'accueil), pas d'effet élastique en bout de page (`overscroll-behavior-y: none`).
 - **Formulaires et Intégrations** : textes des cartes Intégrations en style neutre, sans tutoiement (« Connexion sur la page officielle… ») ; pas de texte indicatif (placeholder) dans les champs, le libellé suffit ; badge de statut seulement pour une plateforme connectée (ou en erreur), « Prochainement » sinon rien ; boutons « Se connecter »
+- **Encarts une seule fois** : message du jour (une fois par jour, à la première ouverture), visite guidée, invite de connexion, jalons (un palier vu ne revient plus, seuls les paliers jamais atteints s'affichent) et rappels sont mémorisés sur le compte dans `user_metadata.caldra_seen` (plus une copie locale), marqués dès l'affichage (`getSeen` / `markSeen` dans `DashboardClient.tsx`). Tout nouvel encart passe par là. Ordre à l'ouverture : visite guidée, puis invite de connexion, puis message du jour.
+- **Courbe de capital** (Analytique) : part du capital des Règles (renseigné à l'onboarding) plus le P&L réalisé avant la fenêtre de 30 jours (`capitalBase` calculé dans `app/dashboard/page.tsx` ; en prop firm, seulement depuis le début du challenge en cours). Sans capital, P&L cumulé depuis 0. Graduations en pixels à gauche, au moins 3.
+- **Rapports PDF** (`lib/pdf/WeeklyReport.tsx`) : même style que l'app (fond noir, cartes `#0c0d10`, chiffres blancs, violet pour les données, vert et rouge seulement sur la courbe de capital), Geist embarquée dans `lib/pdf/fonts` (`outputFileTracingIncludes` dans `next.config.js`), césure désactivée, espace insécable classique pour les milliers (Geist n'a pas l'espace fine). Quatre parties : Synthèse, Performance, Comportement (calendrier du mois, 6 familles d'alertes), Journal. Données : `lib/reportData.ts` (`buildReportData`, `fetchReportContext` pour le capital et le fuseau).
 - **PnlChart** : toujours rendu (même à 0 trade), couleur ligne `#e2e8f0`, grille `#1e1e35`
 - **Inputs number** : pas de flèches (webkit-appearance: none + moz-appearance: textfield)
 

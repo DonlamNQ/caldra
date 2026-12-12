@@ -7,7 +7,7 @@ import { cookies } from 'next/headers'
 import { renderToBuffer } from '@react-pdf/renderer'
 import React from 'react'
 import { WeeklyReport } from '@/lib/pdf/WeeklyReport'
-import { buildReportData, fetchPropFirmInfo } from '@/lib/reportData'
+import { buildReportData, fetchPropFirmInfo, fetchReportContext } from '@/lib/reportData'
 import { isMaxPlan, isPaidPlan, isVip, isEntitled } from '@/lib/plans'
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
@@ -162,10 +162,11 @@ export async function GET(req: NextRequest) {
     : addDays(rangeStart, -7)
   const prevStartStr = toISODate(prevStart)
   const prevEndStr = rangeStartStr
-  const [{ data: prevTrades }, { data: prevAlerts }, propFirm] = await Promise.all([
+  const [{ data: prevTrades }, { data: prevAlerts }, propFirm, ctx] = await Promise.all([
     service.from('trades').select('entry_time, pnl').eq('user_id', user.id).gte('entry_time', prevStartStr).lt('entry_time', prevEndStr),
     service.from('alerts').select('session_date, level').eq('user_id', user.id).gte('session_date', prevStartStr).lt('session_date', prevEndStr),
     fetchPropFirmInfo(service, user.id),
+    fetchReportContext(service, user.id, rangeStartStr),
   ])
 
   const data = buildReportData({
@@ -183,6 +184,10 @@ export async function GET(req: NextRequest) {
     prevTrades: (prevTrades ?? []) as any,
     prevAlerts: (prevAlerts ?? []) as any,
     propFirm,
+    firstName: (user.user_metadata as any)?.first_name ?? null,
+    capitalStart: ctx.capitalStart,
+    tz: ctx.tz,
+    plan: vip ? 'max' : profile?.plan,
   })
 
   const pdfBuffer = await renderToBuffer(React.createElement(WeeklyReport, { data }) as any)

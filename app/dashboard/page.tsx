@@ -77,6 +77,7 @@ export default async function DashboardPage() {
     { data: tradovateAccounts },
     { data: allAlertTypes },
     { data: ibkrAccounts },
+    { data: olderTrades },
   ] = await Promise.all([
     todayAlertsQuery,
     service.from('trades').select('*').eq('user_id', user.id).gte('entry_time', dayFloor)
@@ -97,6 +98,9 @@ export default async function DashboardPage() {
     service.from('tradovate_accounts').select('status, last_sync_at').eq('user_id', user.id),
     service.from('alerts').select('type').eq('user_id', user.id),
     service.from('ibkr_accounts').select('status').eq('user_id', user.id),
+    // P&L réalisé avant la fenêtre de 30 jours (départ de la courbe de capital).
+    service.from('trades').select('pnl, entry_time').eq('user_id', user.id)
+      .lt('entry_time', thirtyDaysAgo).not('pnl', 'is', null).limit(20000),
   ])
 
   // Compteurs de patterns sur TOUTE la durée (pour Analytics → Comportement)
@@ -164,6 +168,17 @@ export default async function DashboardPage() {
 
   const meta = user.user_metadata ?? {}
 
+  // Courbe de capital (Analytique) : P&L déjà réalisé avant la fenêtre de 30 jours, sur
+  // tout l'historique et depuis le début du challenge prop firm en cours.
+  const propStartedAt: string | null = (rules as { prop_firm_started_at?: string | null } | null)?.prop_firm_started_at ?? null
+  const propStartMs = propStartedAt ? Date.parse(propStartedAt) : NaN
+  let pnlBefore = 0, pnlBeforeProp = 0
+  for (const t of (olderTrades ?? []) as { pnl: number | null; entry_time: string }[]) {
+    const p = Number(t.pnl) || 0
+    pnlBefore += p
+    if (!Number.isNaN(propStartMs) && Date.parse(t.entry_time) >= propStartMs) pnlBeforeProp += p
+  }
+
   const ctraderRows = ctraderAccount ?? []
   // Le "conflit" (double connexion) est un signal ÉPHÉMÈRE : il s'affiche en live
   // via le poll client pendant la tentative, mais ne doit pas persister. À chaque
@@ -208,6 +223,8 @@ export default async function DashboardPage() {
       ctraderPending={ctraderPending}
       lastTradeAt={lastTrade?.created_at ?? null}
       platformConnected={platformConnected}
+      initialSeen={meta.caldra_seen ?? null}
+      capitalBase={{ before: pnlBefore, beforeProp: pnlBeforeProp, propStart: propStartedAt }}
       allTimePatterns={allTimePatterns}
     />
   )

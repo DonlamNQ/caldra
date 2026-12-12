@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js'
 import { renderToBuffer } from '@react-pdf/renderer'
 import React from 'react'
 import { WeeklyReport } from '@/lib/pdf/WeeklyReport'
-import { buildReportData, fetchPropFirmInfo } from '@/lib/reportData'
+import { buildReportData, fetchPropFirmInfo, fetchReportContext } from '@/lib/reportData'
 import { sendWeeklyReportEmail } from '@/lib/brevo'
 import { isPaidPlan, isVip } from '@/lib/plans'
 
@@ -83,10 +83,11 @@ export async function GET(req: NextRequest) {
     const safeAlerts = alerts ?? []
     if (safeTrades.length === 0) { skipped++; continue }
 
-    const [{ data: prevTrades }, { data: prevAlerts }, propFirm] = await Promise.all([
+    const [{ data: prevTrades }, { data: prevAlerts }, propFirm, ctx] = await Promise.all([
       service.from('trades').select('entry_time, pnl').eq('user_id', user.id).gte('entry_time', prevStartStr).lt('entry_time', rangeStartStr),
       service.from('alerts').select('session_date, level').eq('user_id', user.id).gte('session_date', prevStartStr).lt('session_date', rangeStartStr),
       fetchPropFirmInfo(service, user.id),
+      fetchReportContext(service, user.id, rangeStartStr),
     ])
 
     const data = buildReportData({
@@ -104,6 +105,10 @@ export async function GET(req: NextRequest) {
       prevTrades: (prevTrades ?? []) as any,
       prevAlerts: (prevAlerts ?? []) as any,
       propFirm,
+      firstName: (user.user_metadata as any)?.first_name ?? null,
+      capitalStart: ctx.capitalStart,
+      tz: ctx.tz,
+      plan: isVip(user.email) ? 'max' : planByUser.get(user.id),
     })
 
     try {
