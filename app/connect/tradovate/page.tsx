@@ -222,7 +222,7 @@ export default function ConnectTradovate() {
             {authUrl && via === 'tab' && <p className="tv-small">La page ne s'est pas ouverte ? <a className="tv-link" href={authUrl} target="_blank" rel="noopener noreferrer">Ouvre-la ici</a>.</p>}
             <div className="tv-private">
               <p className="tv-p2">
-                <b>NinjaTrader saute la connexion et affiche tout de suite « Ce site est inaccessible » ?</b> Il reprend le compte déjà connecté dans ce navigateur{env === 'demo' ? ', souvent ton compte NinjaTrader perso au lieu de celui de ta prop firm' : ''}.
+                <b>NinjaTrader saute la connexion et affiche tout de suite «&nbsp;Ce site est inaccessible&nbsp;»&nbsp;?</b> Il reprend le compte déjà connecté dans ce navigateur{env === 'demo' ? ', souvent ton compte NinjaTrader perso au lieu de celui de ta prop firm' : ''}.
                 Copie le lien, ouvre une fenêtre privée (Ctrl+Maj+N dans Chrome, Cmd+Maj+N sur Mac), colle-le dans la barre d'adresse et connecte-toi avec le bon identifiant.
                 Colle ensuite à l'étape 3 l'adresse de la page d'arrivée de cette fenêtre.
               </p>
