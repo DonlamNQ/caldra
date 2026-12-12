@@ -27,20 +27,21 @@ export async function loginAction(
         needsConfirmation: true,
       }
     }
-    return {
-      error: error.message === 'Invalid login credentials'
-        ? 'Email ou mot de passe incorrect'
-        : error.message,
+    if (error.message === 'Invalid login credentials') {
+      return { error: 'Email ou mot de passe incorrect. Vérifie les deux, ou passe par « Mot de passe oublié ».' }
     }
+    if (error.status === 429 || error.code === 'over_request_rate_limit') {
+      return { error: 'Trop de tentatives de connexion. Patiente une minute avant de réessayer.' }
+    }
+    if (error.status === 504 || error.code === 'request_timeout') {
+      return { error: 'Le service de connexion met trop de temps à répondre. Réessaie dans quelques secondes.' }
+    }
+    return { error: 'La connexion n’a pas abouti. Réessaie dans un instant ; si ça persiste, écris-nous à contact@getcaldra.com.' }
   }
 
-  // Destination explicite passée en paramètre (ex: ?next=/settings/api)
-  if (next && next.startsWith('/') && next !== '/login') {
-    redirect(next)
-  }
-
-  // Premier login : pas encore de règles → onboarding
-  // Logins suivants : règles présentes → dashboard
+  // Premier login : pas encore de règles → onboarding, même si une autre page était
+  // demandée. Logins suivants : la page demandée (?next=…), sinon le dashboard.
+  let destination = '/dashboard'
   const userId = data.user?.id
   if (userId) {
     try {
@@ -53,14 +54,13 @@ export async function loginAction(
         .select('user_id')
         .eq('user_id', userId)
         .maybeSingle()
-
-      redirect(rules ? '/dashboard' : '/onboarding')
-    } catch {
-      redirect('/dashboard')
-    }
+      if (!rules) destination = '/onboarding'
+    } catch { /* destination par défaut */ }
   }
 
-  redirect('/dashboard')
+  // Chemin interne uniquement (« //site » serait une redirection vers un autre site).
+  const safeNext = next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') && !next.startsWith('/login')
+  redirect(destination === '/onboarding' || !safeNext ? destination : next)
 }
 
 // Renvoie un email de confirmation à un compte non encore vérifié.

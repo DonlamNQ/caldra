@@ -1915,7 +1915,7 @@ namespace CaldraBot
         <div className="sl-card int-card">
           <div className="int-h">
             <div className="int-logo">MT5</div>
-            <div style={{ minWidth: 0 }}><h3>MetaTrader 5</h3><small>Vantage, IC Markets, XM, FTMO…</small></div>
+            <div style={{ minWidth: 0 }}><h3>MetaTrader 5</h3></div>
             {mt5Badge}
           </div>
           <p className="int-p">
@@ -1948,7 +1948,7 @@ namespace CaldraBot
         <div className="sl-card int-card">
           <div className="int-h">
             <div className="int-logo">CT</div>
-            <div style={{ minWidth: 0 }}><h3>cTrader</h3><small>Pepperstone, IC Markets, FxPro, Eightcap…</small></div>
+            <div style={{ minWidth: 0 }}><h3>cTrader</h3></div>
             {ctBadge}
           </div>
           {ctLive.conflict && (
@@ -1978,7 +1978,7 @@ namespace CaldraBot
         <div className="sl-card int-card">
           <div className="int-h">
             <div className="int-logo">IBKR</div>
-            <div style={{ minWidth: 0 }}><h3>Interactive Brokers</h3><small>Futures, actions, options</small></div>
+            <div style={{ minWidth: 0 }}><h3>Interactive Brokers</h3></div>
             {ibBadge}
           </div>
           <p className="int-p">
@@ -2008,7 +2008,7 @@ namespace CaldraBot
         <div className="sl-card int-card">
           <div className="int-h">
             <div className="int-logo">TRD</div>
-            <div style={{ minWidth: 0 }}><h3>Tradovate</h3><small>Futures · comptes prop firm, démo et réels</small></div>
+            <div style={{ minWidth: 0 }}><h3>Tradovate</h3></div>
             {tvBadge}
           </div>
           <p className="int-p">{tvText}</p>
@@ -2035,7 +2035,7 @@ namespace CaldraBot
         <div className="sl-card int-card">
           <div className="int-h">
             <div className="int-logo">DC</div>
-            <div style={{ minWidth: 0 }}><h3>Discord</h3><small>Webhook · tous les plans</small></div>
+            <div style={{ minWidth: 0 }}><h3>Discord</h3></div>
             {savedHook && badge('Configuré', 'ok')}
           </div>
           <p className="int-p">URL du webhook du salon, à copier depuis Paramètres du salon, Intégrations, Webhooks.</p>
@@ -2049,7 +2049,7 @@ namespace CaldraBot
         <div className="sl-card int-card">
           <div className="int-h">
             <div className="int-logo">TG</div>
-            <div style={{ minWidth: 0 }}><h3>Telegram {!intIsMax && <span className="tag max">MAX</span>}</h3><small>Bot personnel · plan Max</small></div>
+            <div style={{ minWidth: 0 }}><h3>Telegram {!intIsMax && <span className="tag max">MAX</span>}</h3></div>
             {intIsMax && savedTg && badge('Configuré', 'ok')}
           </div>
           {intIsMax && <p className="int-p">Token du bot à obtenir auprès de @BotFather, Chat ID à récupérer avec @userinfobot.</p>}
@@ -3502,7 +3502,6 @@ function shellCss(C: Palette) {
   .int-h{display:flex;align-items:center;gap:13px;margin-bottom:14px}
   .int-logo{width:44px;height:44px;border-radius:12px;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:${C.tx};flex-shrink:0;letter-spacing:.02em}
   .int-h h3{font-size:15px;font-weight:500;color:${C.tx};display:flex;align-items:center;gap:8px}
-  .int-h small{display:block;font-size:12px;color:${C.te};margin-top:2px}
   .int-h .st{margin-left:auto}
   .int-p{font-size:13px;color:${C.td};line-height:1.6;margin-bottom:16px}
   .int-meta{font-size:12px;color:${C.te};margin:-6px 0 16px;font-variant-numeric:tabular-nums}

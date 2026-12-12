@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
-import { isMaxPlan, isVip } from '@/lib/plans'
+import { ALPHA_OPEN, isMaxPlan, isVip } from '@/lib/plans'
 import OnboardingWizard from './OnboardingWizard'
 
 export default async function OnboardingPage({ searchParams }: { searchParams: { preview?: string } }) {
@@ -28,7 +28,14 @@ export default async function OnboardingPage({ searchParams }: { searchParams: {
 
   // Plan : même règle que le dashboard (VIP = Max). Sert à proposer le suivi prop firm.
   const { data: profile } = await service.from('user_profiles').select('plan').eq('user_id', user.id).single()
-  const plan = isVip(user.email) ? 'max' : (profile?.plan ?? 'free')
+  let plan = isVip(user.email) ? 'max' : (profile?.plan ?? 'free')
+
+  // Phase alpha : tout nouveau compte a le produit complet (plan Max). L'inscription se
+  // fait côté navigateur depuis la page /signup, ce passage obligé applique donc la règle.
+  if (ALPHA_OPEN && !preview && !isMaxPlan(plan)) {
+    const { error } = await service.from('user_profiles').upsert({ user_id: user.id, plan: 'max' }, { onConflict: 'user_id' })
+    if (!error) plan = 'max'
+  }
 
   // Prénom saisi à l'inscription uniquement (pas de repli sur l'email, souvent peu lisible).
   const raw = String(user.user_metadata?.first_name ?? '').trim()

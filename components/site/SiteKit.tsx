@@ -274,6 +274,9 @@ select.inp option{background:#15161a;color:#fff}
 .msg{padding:12px 14px;border-radius:6px;font-size:14px;line-height:1.5}
 .msg-err{background:rgba(240,144,127,.07);border:1px solid rgba(240,144,127,.3);color:#f4ab9e}
 .msg-ok{background:rgba(63,203,127,.07);border:1px solid rgba(63,203,127,.28);color:#c4eed6}
+.msg-info{background:rgba(153,132,216,.06);border:1px solid rgba(153,132,216,.26);color:var(--bone)}
+.msg a{color:#fff;font-weight:500;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.msg b{color:#fff;font-weight:500}
 .meter{display:flex;align-items:center;gap:10px}
 .meter-b{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden}
 .meter-b i{display:block;height:100%;border-radius:2px;transition:width .35s var(--ease),background-color .35s}

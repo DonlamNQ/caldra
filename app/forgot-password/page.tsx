@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { AuthShell, Arrow, Check } from '@/components/site/SiteKit'
 
@@ -9,6 +9,10 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false)
   const [sent,    setSent]    = useState(false)
   const [error,   setError]   = useState('')
+  const [expired, setExpired] = useState(false)
+
+  // Retour d'un lien de réinitialisation expiré ou déjà utilisé (/auth/callback).
+  useEffect(() => { setExpired(new URLSearchParams(window.location.search).get('expired') === '1') }, [])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -20,7 +24,9 @@ export default function ForgotPasswordPage() {
     })
     setLoading(false)
     if (err) {
-      setError('Une erreur est survenue. Vérifie ton adresse email.')
+      setError(err.status === 429
+        ? 'Trop de demandes en peu de temps. Patiente une minute avant de redemander un lien.'
+        : 'L’envoi n’a pas abouti. Vérifie ton adresse email et réessaie.')
     } else {
       setSent(true)
     }
@@ -39,8 +45,11 @@ export default function ForgotPasswordPage() {
           <div className="done-ic"><Check /></div>
           <h2 className="am-h">Email envoyé</h2>
           <p className="am-sub">
-            Un lien de réinitialisation a été envoyé à <b>{email}</b>. Vérifie tes spams si tu ne le vois pas.
+            Si un compte existe pour <b>{email}</b>, un lien pour choisir un nouveau mot de passe vient de partir. Il reste valable une heure.
           </p>
+          <div className="msg msg-info" style={{ marginTop: 24 }}>
+            Rien reçu d’ici quelques minutes&nbsp;? Regarde dans les spams, puis vérifie l’orthographe de l’adresse.
+          </div>
           <p className="am-alt"><a href="/login">Retour à la connexion</a></p>
         </>
       ) : (
@@ -49,6 +58,11 @@ export default function ForgotPasswordPage() {
           <p className="am-sub">On t&apos;envoie un lien pour le réinitialiser.</p>
 
           <form className="am-form" onSubmit={handleSubmit}>
+            {expired && (
+              <div className="msg msg-err" role="alert">
+                Ce lien de réinitialisation a expiré ou a déjà servi. Indique ton email pour en recevoir un nouveau.
+              </div>
+            )}
             <div className="fld">
               <label htmlFor="email">Email</label>
               <input id="email" className="inp" type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" />

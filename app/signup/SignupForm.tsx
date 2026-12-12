@@ -3,6 +3,21 @@
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { AuthShell, Arrow, Check } from '@/components/site/SiteKit'
+import { resendConfirmationAction } from '../login/actions'
+
+/** Erreurs Supabase traduites (les messages bruts sont en anglais). */
+function signupError(err: { message?: string; status?: number; code?: string }): string {
+  const m = (err.message || '').toLowerCase()
+  if (err.code === 'user_already_exists' || m.includes('already registered')) {
+    return 'Un compte existe déjà avec cette adresse. Connecte-toi, ou passe par « Mot de passe oublié » si besoin.'
+  }
+  if (err.status === 429 || m.includes('rate limit')) {
+    return 'Trop d’inscriptions en peu de temps depuis cette connexion. Patiente quelques minutes avant de réessayer.'
+  }
+  if (m.includes('invalid') && m.includes('email')) return 'Cette adresse email n’est pas valide.'
+  if (m.includes('password')) return 'Ce mot de passe est refusé : choisis-en un plus long, avec lettres et chiffres.'
+  return 'L’inscription n’a pas abouti. Réessaie dans un instant ; si ça persiste, écris-nous à contact@getcaldra.com.'
+}
 
 const COUNTRIES = ['France', 'Belgique', 'Suisse', 'Luxembourg', 'Monaco', 'Canada', 'Maroc', 'Tunisie', 'Algérie', 'Autre']
 
@@ -21,6 +36,7 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
   const [error,     setError]     = useState('')
   const [loading,   setLoading]   = useState(false)
   const [sent,      setSent]      = useState(false)
+  const [resend,    setResend]    = useState<'idle' | 'sending' | 'sent' | 'wait'>('idle')
 
   const strength = password.length === 0 ? 0 : password.length < 8 ? 1 : password.length < 12 ? 2 : 3
   const strengthLabel = ['', 'Trop court', 'Correct', 'Fort']
@@ -58,11 +74,22 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
       },
     })
 
-    if (authError) { setError(authError.message); setLoading(false); return }
-    // Session immédiate (confirmation email désactivée) → direct au checkout CB.
-    // Sinon, l'utilisateur confirme par email puis le gate l'enverra au checkout.
-    if (data.session) { window.location.href = `/api/billing/checkout?plan=${plan}`; return }
+    if (authError) { setError(signupError(authError)); setLoading(false); return }
+    // Adresse déjà inscrite et confirmée : Supabase répond « succès » sans envoyer d'email
+    // (pour ne pas révéler les comptes existants) ; on évite d'attendre un email qui ne viendra pas.
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      setError(signupError({ code: 'user_already_exists' })); setLoading(false); return
+    }
+    // Session immédiate (confirmation email désactivée) : onboarding en phase de test,
+    // checkout CB sinon. Cas normal : confirmation par email, puis /auth/callback.
+    if (data.session) { window.location.href = alpha ? '/onboarding' : `/api/billing/checkout?plan=${plan}`; return }
     setSent(true); setLoading(false)
+  }
+
+  async function handleResend() {
+    setResend('sending')
+    const res = await resendConfirmationAction(email)
+    setResend(res.ok ? 'sent' : 'wait')
   }
 
   const aside = {
@@ -81,15 +108,26 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
         <div className="done-ic"><Check /></div>
         <h2 className="am-h">{firstName ? `Bienvenue, ${firstName}.` : 'Bienvenue sur Caldra.'}</h2>
         <p className="am-sub">
-          Un email de confirmation vient d&apos;être envoyé à <b>{email}</b>. Clique sur le lien pour activer ton compte
+          Dernière étape : confirme ton adresse. Le lien vient de partir à <b>{email}</b>
           {alpha
-            ? ". L'accès est gratuit pendant la phase de test, sans carte bancaire."
+            ? ". Un clic, et la configuration de ton compte démarre (deux minutes, gratuit pendant la phase de test)."
             : ', puis enregistre ta carte pour démarrer ton essai gratuit de 7 jours.'}
         </p>
-        <div className="msg msg-ok" style={{ marginTop: 24 }}>
-          Pense à vérifier tes spams si tu ne le vois pas d&apos;ici quelques minutes. Caldra surveillera ensuite chaque trade en temps réel, dès la première connexion de ta plateforme.
+        <div className="msg msg-info" style={{ marginTop: 24 }}>
+          Le lien s’ouvre sur n’importe quel appareil, téléphone compris. Rien reçu d’ici quelques minutes&nbsp;? Regarde dans les spams ou l’onglet Promotions.
         </div>
-        <p className="am-alt"><a href="/login">Retour à la connexion</a></p>
+        <div className="am-form" style={{ marginTop: 20 }}>
+          {resend === 'sent' ? (
+            <div className="msg msg-ok" role="status">Nouveau lien envoyé à <b>{email}</b>.</div>
+          ) : resend === 'wait' ? (
+            <div className="msg msg-err" role="alert">Trop de demandes en peu de temps. Patiente quelques minutes avant de redemander un lien.</div>
+          ) : (
+            <button type="button" className="btn btn-o" onClick={handleResend} disabled={resend === 'sending'}>
+              {resend === 'sending' ? 'Envoi…' : 'Renvoyer le lien'}
+            </button>
+          )}
+        </div>
+        <p className="am-alt">Mauvaise adresse&nbsp;? <a href="/signup" onClick={e => { e.preventDefault(); setSent(false); setResend('idle') }}>Corriger l’email</a></p>
       </AuthShell>
     )
   }

@@ -52,6 +52,15 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
+  // Lien d'email retombé sur l'adresse du site (Site URL de Supabase) au lieu de
+  // /auth/callback : on le renvoie vers la route qui ouvre la session.
+  const sp = request.nextUrl.searchParams
+  if (pathname === '/' && (sp.has('code') || sp.has('token_hash') || sp.has('error_code'))) {
+    const callback = request.nextUrl.clone()
+    callback.pathname = '/auth/callback'
+    return NextResponse.redirect(callback)
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
