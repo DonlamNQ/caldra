@@ -94,7 +94,7 @@ export default async function DashboardPage() {
     service.from('ctrader_accounts').select('id, status, ctid_trader_account_id').eq('user_id', user.id),
     service.from('trades').select('created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
     service.from('mt5_accounts').select('status').eq('user_id', user.id),
-    service.from('tradovate_accounts').select('tradovate_account_id').eq('user_id', user.id),
+    service.from('tradovate_accounts').select('status, last_sync_at').eq('user_id', user.id),
     service.from('alerts').select('type').eq('user_id', user.id),
     service.from('ibkr_accounts').select('status').eq('user_id', user.id),
   ])
@@ -183,7 +183,8 @@ export default async function DashboardPage() {
   // "Plateforme connectée" = au moins une intégration active (cTrader/MT5/Tradovate)
   // OU au moins un trade déjà reçu. Sert à masquer l'invite "connectez votre plateforme".
   const mt5Connected = (mt5Accounts ?? []).some((r: { status?: string }) => r.status === 'connected')
-  const tvConnected = (tradovateAccounts ?? []).some((r: { tradovate_account_id?: number | null }) => r.tradovate_account_id != null)
+  // Tradovate (extension) : connecté dès que l'extension a envoyé un premier signal.
+  const tvConnected = (tradovateAccounts ?? []).some((r: { last_sync_at?: string | null }) => r.last_sync_at != null)
   const ibkrConnected = (ibkrAccounts ?? []).some((r: { status?: string }) => r.status === 'connected')
   const platformConnected = ctraderConnected || mt5Connected || tvConnected || ibkrConnected || !!lastTrade
 

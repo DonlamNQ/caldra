@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:tradovate": "node scripts/test-tradovate-core.mjs",
+    "ext:tradovate": "node scripts/pack-tradovate-extension.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.21.1",

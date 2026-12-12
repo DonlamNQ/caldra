@@ -137,9 +137,13 @@ export async function POST(req: NextRequest) {
 
     if (existing) {
       openTradeExisted = true
+      // La clôture fait foi pour la taille et le prix d'entrée : une position renforcée
+      // après l'ouverture (Tradovate : entrée en plusieurs fois) a un prix moyen et une
+      // taille finale différents de la première exécution postée à l'ouverture. Sans
+      // ça, le P&L ne correspondrait plus à (sortie − entrée) × taille.
       const { data: updated, error } = await supabase
         .from('trades')
-        .update({ exit_price, exit_time, pnl, status: 'closed', ...(stopLoss != null ? { stop_loss: stopLoss } : {}) })
+        .update({ size, entry_price, exit_price, exit_time, pnl, status: 'closed', ...(stopLoss != null ? { stop_loss: stopLoss } : {}) })
         .eq('id', existing.id)
         .select()
         .single()

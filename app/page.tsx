@@ -586,9 +586,9 @@ const evHTML = (lane: string) => TL_EVENTS.filter(e => e.lane === lane).map(e =>
 const TL_LIST = TL_EVENTS.map(e => `<li data-at="${(e.x - 0.002).toFixed(4)}"><b>${e.time}</b><span>${e.lane === 'c' ? 'Caldra' : 'Journal'}&nbsp;: ${e.title}. ${e.text}</span></li>`).join('')
 
 const FAQ = [
-  ['Avec quelles plateformes ça marche&nbsp;?', 'cTrader, MetaTrader 5, Interactive Brokers et Tradovate. Tu te connectes depuis ton compte, sans extension ni logiciel à installer.'],
+  ['Avec quelles plateformes ça marche&nbsp;?', 'cTrader, MetaTrader 5, Interactive Brokers et Tradovate. Pour les trois premiers, tu te connectes depuis ton compte, rien à installer. Pour Tradovate (futures et prop firms), une extension Chrome légère lit ta plateforme dans ton navigateur.'],
   ['Caldra peut-il passer des ordres sur mon compte&nbsp;?', 'Non. La connexion est en lecture seule&nbsp;: Caldra lit tes trades pour les analyser, il ne peut ni ouvrir, ni modifier, ni fermer une position.'],
-  ['Mes identifiants sont-ils en sécurité&nbsp;?', 'Pour MetaTrader 5, tu donnes ton mot de passe investisseur, qui ne permet que la lecture, chiffré en AES-256-GCM avant stockage. Pour cTrader et Interactive Brokers, tu passes par leur autorisation officielle&nbsp;: ton mot de passe principal ne transite jamais par Caldra.'],
+  ['Mes identifiants sont-ils en sécurité&nbsp;?', 'Pour MetaTrader 5, tu donnes ton mot de passe investisseur, qui ne permet que la lecture, chiffré en AES-256-GCM avant stockage. Pour cTrader et Interactive Brokers, tu passes par leur autorisation officielle&nbsp;: ton mot de passe principal ne transite jamais par Caldra. Pour Tradovate, tu te connectes à ta plateforme comme d\'habitude&nbsp;: l\'extension n\'a jamais ton mot de passe.'],
   ["Qu'est-ce que Caldra fait qu'un journal ne fait pas&nbsp;?", "Un journal t'aide à comprendre une session passée. Caldra intervient pendant la session, quand l'écart vient d'arriver et que tu peux encore agir. Et il tient aussi ton journal, avec toutes ses statistiques."],
 ]
 const FAQ_HTML = FAQ.map(([q, a]) => `
@@ -634,7 +634,7 @@ const HTML = `
     <ul class="checks ent" style="--d:.85s">
       <li style="--i:0">${CHK}Lecture seule, aucun ordre passé</li>
       <li style="--i:1">${CHK}Alertes sur téléphone et ordinateur</li>
-      <li style="--i:2">${CHK}cTrader, MT5 et IBKR</li>
+      <li style="--i:2">${CHK}cTrader, MT5, IBKR et Tradovate</li>
     </ul>
   </div>
 
@@ -703,7 +703,7 @@ const HTML = `
   <div class="integ" data-reveal>
     <span class="integ-l">Se branche directement sur ta plateforme</span>
     <div class="integ-list">
-      <span class="ig">cTrader</span><span class="ig">MetaTrader 5</span><span class="ig">Interactive Brokers</span><span class="ig soon">+ d'autres à venir</span>
+      <span class="ig">cTrader</span><span class="ig">MetaTrader 5</span><span class="ig">Interactive Brokers</span><span class="ig">Tradovate</span><span class="ig soon">+ d'autres à venir</span>
     </div>
   </div>
 </section>
@@ -739,7 +739,7 @@ const HTML = `
           <li class="steps-track" aria-hidden="true"><i class="steps-fill"></i></li>
           <li class="step on" data-i="0">
             <div class="step-n">01</div><h3>Connecte ton compte</h3>
-            <div class="step-p"><div><p>cTrader, MetaTrader 5 ou Interactive Brokers, en lecture seule. Tes trades arrivent tout seuls, sans export ni copier-coller.</p></div></div>
+            <div class="step-p"><div><p>cTrader, MetaTrader 5, Interactive Brokers ou Tradovate, en lecture seule. Tes trades arrivent tout seuls, sans export ni copier-coller.</p></div></div>
           </li>
           <li class="step" data-i="1">
             <div class="step-n">02</div><h3>Pose tes limites</h3>
@@ -1004,7 +1004,7 @@ const HTML = `
     <div class="foot-grid">
       <div>
         <a href="#top" class="logo"><span class="logo-m">${MARK}</span>Caldra</a>
-        <p class="foot-tag">Caldra surveille ta discipline de trader en direct, sur cTrader, MetaTrader 5 et Interactive Brokers.</p>
+        <p class="foot-tag">Caldra surveille ta discipline de trader en direct, sur cTrader, MetaTrader 5, Interactive Brokers et Tradovate.</p>
       </div>
       <div>
         <h4>Produit</h4>

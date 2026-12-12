@@ -94,6 +94,7 @@ const PLATFORMS = [
   { id: 'mt5', logo: 'MT5', label: 'MetaTrader 5', sub: 'Ton numéro de compte, ton mot de passe investisseur et ton serveur.', href: '/connect/mt5' },
   { id: 'ctrader', logo: 'CT', label: 'cTrader', sub: 'Connexion en un clic avec ton compte cTrader.', href: '/api/ctrader/connect' },
   { id: 'ibkr', logo: 'IBKR', label: 'Interactive Brokers', sub: 'Un token Flex en lecture seule. Gratuit, rien à installer.', href: '/connect/ibkr' },
+  { id: 'tradovate', logo: 'TRD', label: 'Tradovate', sub: 'Futures et prop firms, par une extension Chrome légère. Aucun mot de passe partagé.', href: '/connect/tradovate' },
 ]
 
 // ── Outils ─────────────────────────────────────────────────────────────────────
@@ -821,7 +822,6 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
               {PLATFORMS.map((p, i) => (
                 <Opt key={p.id} i={i} nav lead={<span className="ob-lg">{p.logo}</span>} label={p.label} sub={p.sub} onClick={() => leave(p.href)} />
               ))}
-              <Opt i={PLATFORMS.length} soon lead={<span className="ob-lg">TRD</span>} label="Tradovate" sub="Bientôt disponible." />
             </div>
           ),
           options: PLATFORMS.map(p => () => leave(p.href)),

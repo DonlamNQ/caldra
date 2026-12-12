@@ -1490,8 +1490,35 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
     setCtDisconnecting(false)
   }
 
-  // Tradovate : carte « Prochainement » seulement. Pas de lecture de tradovate_accounts tant que
-  // la table n'existe pas en base (la lecture renvoyait une 404 toutes les 5 s).
+  // ── Tradovate par l'extension Chrome « Caldra pour Tradovate » ──────────────────
+  // L'extension lit la plateforme web Tradovate et envoie un heartbeat (last_sync_at) au plus
+  // une fois par minute tant qu'un onglet Tradovate est ouvert : lecture toutes les 15 s.
+  // Colonnes listées une à une : seules les colonnes d'état sont lisibles côté client.
+  const [tvRow, setTvRow] = useState<{ status: string | null; last_sync_at: string | null; account_names: string[] | null } | null>(null)
+  const [tvChecked, setTvChecked] = useState(false)
+  const [tvSaving, setTvSaving] = useState(false)
+  useEffect(() => {
+    const supabase = createClient()
+    let alive = true
+    const poll = async () => {
+      const { data, error } = await supabase.from('tradovate_accounts').select('status, last_sync_at, account_names').eq('user_id', userId)
+      if (!alive || error || !data) return
+      setTvRow(data.length > 0 ? (data[0] as any) : null)
+      setTvChecked(true)
+    }
+    poll()
+    const id = setInterval(poll, 15000)
+    return () => { alive = false; clearInterval(id) }
+  }, [userId])
+
+  async function disconnectTradovate() {
+    setTvSaving(true)
+    await fetch('/api/tradovate/disconnect', { method: 'POST' })
+    // Délie aussi l'extension si elle est installée dans ce navigateur.
+    try { window.postMessage({ source: 'caldra-app', type: 'tv:unpair' }, window.location.origin) } catch {}
+    setTvRow(null)
+    setTvSaving(false)
+  }
 
   // ── MT5 par identifiants (worker Python) ──────────────────────────────────
   const [mt5Status, setMt5Status] = useState<string | null>(null)   // null | pending | connected | auth_failed | error | broker_unavailable
@@ -1682,7 +1709,14 @@ namespace CaldraBot
     : ibkrStatus === 'error' ? badge('Erreur', 'err')
     : badge('En attente', 'wait', true)
 
-  const connectedCount = (mt5Status === 'connected' ? 1 : 0) + (ctLive.connected ? 1 : 0) + (ibkrStatus === 'connected' ? 1 : 0)
+  const tvLive = !!(tvRow?.last_sync_at && Date.now() - new Date(tvRow.last_sync_at).getTime() < 3 * 60_000)
+  const tvBadge = !tvChecked || !tvRow ? null
+    : tvLive ? badge('Connecté', 'ok')
+    : !tvRow.last_sync_at ? badge('Ouvre Tradovate', 'wait', true)
+    : badge('En pause', 'off')
+  const tvAccounts = tvRow?.account_names ?? []
+
+  const connectedCount = (mt5Status === 'connected' ? 1 : 0) + (ctLive.connected ? 1 : 0) + (ibkrStatus === 'connected' ? 1 : 0) + (tvRow?.last_sync_at ? 1 : 0)
   const healthTone: Tone = !lastTradeAt ? 'off' : (Date.now() - new Date(lastTradeAt).getTime() < 86_400_000) ? 'ok' : 'wait'
 
   return (
@@ -1798,17 +1832,33 @@ namespace CaldraBot
           </div>
         </div>
 
-        {/* Tradovate — prochainement */}
-        <div className="sl-card int-card soon">
+        {/* Tradovate — extension Chrome qui lit la plateforme web Tradovate (prop firms comprises) */}
+        <div className="sl-card int-card">
           <div className="int-h">
             <div className="int-logo">TRD</div>
-            <div style={{ minWidth: 0 }}><h3>Tradovate</h3><small>Futures US</small></div>
-            {badge('Prochainement', 'off')}
+            <div style={{ minWidth: 0 }}><h3>Tradovate</h3><small>Futures · comptes prop firm, démo et réels</small></div>
+            {tvBadge}
           </div>
-          <div className="int-steps">
-            {['Télécharge le script Caldra pour Tradovate.', 'Colle ta clé API dans les paramètres du script.', 'Lance le script : chaque trade est envoyé automatiquement.'].map((t, i) => (
-              <div key={i}><b>{i + 1}</b>{t}</div>
-            ))}
+          <p className="int-p">
+            {!tvRow
+              ? 'Une extension Chrome lit tes exécutions sur la plateforme web Tradovate, comptes prop firm compris. Aucun mot de passe partagé, aucun abonnement API.'
+              : tvLive
+              ? `Flux reçu${tvAccounts.length ? ` sur ${tvAccounts.length} compte${tvAccounts.length > 1 ? 's' : ''}` : ''}. Chaque trade est analysé à l’ouverture et à la clôture.`
+              : !tvRow.last_sync_at
+              ? 'Extension reliée. Ouvre Tradovate dans ce navigateur : la carte passe au vert dès que la plateforme est chargée.'
+              : `Dernier signal de Tradovate ${relTime(tvRow.last_sync_at)}. Garde un onglet Tradovate ouvert pendant ta session ; à sa réouverture, les trades de la journée sont rattrapés.`}
+          </p>
+          {tvAccounts.length > 0 && <div className="int-meta">{tvAccounts.slice(0, 3).join(' · ')}{tvAccounts.length > 3 ? ` · +${tvAccounts.length - 3}` : ''}</div>}
+          <div className="int-act">
+            {tvRow ? (
+              <>
+                {!tvRow.last_sync_at && <a className="btn btn-p btn-sm" href="/connect/tradovate">Reprendre l’assistant</a>}
+                {tvRow.last_sync_at && !tvLive && <a className="btn btn-p btn-sm" href="https://trader.tradovate.com/" target="_blank" rel="noopener noreferrer">Ouvrir Tradovate</a>}
+                <button className="btn btn-s btn-sm" onClick={disconnectTradovate} disabled={tvSaving}>{tvSaving ? 'Déconnexion…' : 'Déconnecter'}</button>
+              </>
+            ) : tvChecked ? (
+              <a className="btn btn-p btn-sm" href="/connect/tradovate">Se connecter</a>
+            ) : null}
           </div>
         </div>
       </section>
@@ -3912,7 +3962,7 @@ export default function DashboardClient({
   // capital / preset prop firm sans recharger la page.
   const [liveRules, setLiveRules] = useState<TradingRules | null>(tradingRules)
 
-  // Auto-switch to integrations tab after cTrader / Tradovate OAuth callback
+  // Auto-switch to integrations tab after cTrader OAuth callback / Tradovate (extension ou OAuth)
   useEffect(() => {
     const p = new URLSearchParams(window.location.search)
     const ct = p.get('ctrader')

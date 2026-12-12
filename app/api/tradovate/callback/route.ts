@@ -11,8 +11,10 @@ const service = () =>
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
 
-// Endpoint token vérifié : https://live.tradovateapi.com/auth/oauthtoken (POST).
-const TOKEN_URL = process.env.TRADOVATE_TOKEN_URL || 'https://live.tradovateapi.com/auth/oauthtoken'
+// Endpoint token documenté (partner.ninjatrader.com) : POST /v1/auth/oauthtoken, corps JSON.
+// Répond HTTP 200 même en cas d'échec : il faut tester le champ `error`.
+// Le refresh_token est à usage unique (rotation) : on garde toujours le dernier reçu.
+const TOKEN_URL = process.env.TRADOVATE_TOKEN_URL || 'https://live.tradovateapi.com/v1/auth/oauthtoken'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl
@@ -38,32 +40,32 @@ export async function GET(req: NextRequest) {
   if (!userId) return NextResponse.redirect(`${errorRedirect}&reason=invalid_state`)
 
   try {
-    // Échange code → access_token (form-urlencoded, comme attendu par Tradovate).
-    const body = new URLSearchParams({
-      grant_type:    'authorization_code',
-      code,
-      client_id:     process.env.TRADOVATE_CLIENT_ID!,
-      client_secret: process.env.TRADOVATE_CLIENT_SECRET!,
-      redirect_uri:  `${appUrl}/api/tradovate/callback`,
-    })
-
+    // Échange code → access_token (JSON, grant authorization_code).
     const tokenRes = await fetch(TOKEN_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
-      body: body.toString(),
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        grant_type:    'authorization_code',
+        code,
+        client_id:     process.env.TRADOVATE_CLIENT_ID!,
+        client_secret: process.env.TRADOVATE_CLIENT_SECRET!,
+        redirect_uri:  `${appUrl}/api/tradovate/callback`,
+      }),
     })
     const raw = await tokenRes.text()
     let json: any = {}
     try { json = JSON.parse(raw) } catch {}
 
-    // Tradovate renvoie access_token + expires_in (camelCase accessToken/expirationTime selon endpoint).
-    const accessToken = json.access_token ?? json.accessToken
-    const expiresIn   = Number(json.expires_in ?? 0)
+    const accessToken  = json.access_token ?? json.accessToken
+    const refreshToken = json.refresh_token ?? null
+    const expiresIn    = Number(json.expires_in ?? 0)
+    const refreshIn    = Number(json.refresh_token_expires_in ?? 0)
     const expiresAtIso = json.expirationTime ?? (expiresIn ? new Date(Date.now() + expiresIn * 1000).toISOString() : null)
+    const refreshAtIso = refreshIn ? new Date(Date.now() + refreshIn * 1000).toISOString() : null
 
-    if (!accessToken) {
-      console.error('[tradovate/callback] token exchange échoué', tokenRes.status, raw)
-      const reason = json.error_description || json.errorText || `http_${tokenRes.status}`
+    if (json.error || !accessToken) {
+      console.error('[tradovate/callback] token exchange échoué', tokenRes.status, json.error || raw.slice(0, 300))
+      const reason = json.error_description || json.error || json.errorText || `http_${tokenRes.status}`
       return NextResponse.redirect(`${errorRedirect}&reason=${encodeURIComponent(reason)}`)
     }
 
@@ -83,11 +85,15 @@ export async function GET(req: NextRequest) {
     // Le worker re-résout tradovate_account_id / environment.
     await db.from('tradovate_accounts').delete().eq('user_id', userId)
     await db.from('tradovate_accounts').insert({
-      user_id:          userId,
-      environment:      'live',
-      access_token:     accessToken,
-      token_expires_at: expiresAtIso,
-      ingest_key:       plain,
+      user_id:            userId,
+      mode:               'oauth',
+      environment:        'live',
+      access_token:       accessToken,
+      refresh_token:      refreshToken,
+      token_expires_at:   expiresAtIso,
+      refresh_expires_at: refreshAtIso,
+      ingest_key:         plain,
+      status:             'connected',
     })
 
     const okRes = NextResponse.redirect(`${appUrl}/dashboard?tradovate=connected`)
