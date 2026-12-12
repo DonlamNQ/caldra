@@ -1,9 +1,11 @@
-# Tradovate (futures) : connexion directe NinjaTrader, extension Chrome en secours
+# Tradovate (futures) : connexion directe NinjaTrader (extension Chrome plus proposée)
 
 État au 2026-12-12. **Voie principale : connexion directe** par le serveur MCP officiel de
-NinjaTrader (OAuth 2.1, aucun accord partenaire nécessaire). **Voie de secours : l'extension
-« Caldra pour Tradovate »** (`/connect/tradovate/extension`), pour les comptes que NinjaTrader
-refuserait. Une seule méthode à la fois par utilisateur.
+NinjaTrader (OAuth 2.1, aucun accord partenaire nécessaire). **L'extension « Caldra pour
+Tradovate »** (`/connect/tradovate/extension`) n'est plus proposée sur la page de connexion
+depuis le 2026-12-12 : sa page reste pour qui l'utilise déjà, et elle redeviendrait la voie
+de secours si NinjaTrader refusait les comptes prop firm. Une seule méthode à la fois par
+utilisateur.
 
 ## Connexion directe (serveur MCP de NinjaTrader)
 
