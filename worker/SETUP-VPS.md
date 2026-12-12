@@ -239,9 +239,10 @@ jour après un push.
 
 ### 10.2 Journal
 ```powershell
-Get-Content C:\caldra-ctrader\tradovate.log -Wait -Tail 20
+Get-Content C:\caldra-ctrader\tradovate.log -Wait -Tail 20 -Encoding UTF8
 ```
-Au démarrage : `[tradovate] worker MCP démarré, passage toutes les 15 s`. Chaque envoi :
+Le journal est en UTF-8 : sans `-Encoding UTF8`, PowerShell 5 affiche « dÃ©marrÃ© » au lieu
+de « démarré » (affichage seulement). Au démarrage : `[tradovate] worker MCP démarré, passage toutes les 15 s`. Chaque envoi :
 `[tradovate] demo 1a2b3c4d ouverture MNQ long 2` puis `… clôture MNQ long 2 pnl=54`.
 
 ### 10.3 Validation

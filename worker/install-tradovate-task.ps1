@@ -127,8 +127,8 @@ try {
   Write-Host ""
   Write-Host "OK - worker Tradovate installe et lance (tache $TaskName, etat : $((Get-ScheduledTask -TaskName $TaskName).State))."
   Write-Host "Dernieres lignes du journal du worker :"
-  if (Test-Path (Join-Path $WorkerDir "tradovate.log")) { Get-Content (Join-Path $WorkerDir "tradovate.log") -Tail 5 } else { Write-Host "(pas encore de journal)" }
-  Write-Host "Suivre en direct :  Get-Content $WorkerDir\tradovate.log -Wait -Tail 20"
+  if (Test-Path (Join-Path $WorkerDir "tradovate.log")) { Get-Content (Join-Path $WorkerDir "tradovate.log") -Tail 5 -Encoding UTF8 } else { Write-Host "(pas encore de journal)" }
+  Write-Host "Suivre en direct :  Get-Content $WorkerDir\tradovate.log -Wait -Tail 20 -Encoding UTF8"
 } catch {
   $code = 1
   Write-Host ""
