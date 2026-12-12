@@ -98,6 +98,7 @@ caldra/
 │   │                                 #   valeurs dans detector_config.__propfirm : steps, daily, total,
 │   │                                 #   target1, target2, minDays). Toujours passer par resolvePropFirm()
 │   ├── brevo.ts / push.ts            # Emails Brevo / web push
+│   ├── emailLayout.ts                # Mise en page commune des emails (style de l'app, replyTo support)
 │   ├── pdf/WeeklyReport.tsx          # Rapport PDF mensuel et hebdo (style sombre de l'app, Geist embarquée dans pdf/fonts/)
 │   ├── schema.sql                    # Schéma complet Supabase v2 (à exécuter en SQL Editor)
 │   ├── supabase/
@@ -148,9 +149,15 @@ Signup  → app/signup/page.tsx (CLIENT-SIDE, createBrowserClient)   ← NE PAS 
            → si session immédiate : window.location.href = '/onboarding' écrit dans document.cookie AVANT
            → sinon : affiche "vérifiez votre email"                      toute navigation
 
-Email   → lien pointe vers /auth/callback?code=...
-confirm    → exchangeCodeForSession(code)  [avec fallback si code expiré]
-           → getDestination() : vérifie trading_rules → /onboarding (0 règles) ou /dashboard
+Email   → modèles Caldra (docs/supabase-email-templates.md) : /auth/callback?token_hash=…&type=…
+confirm    → verifyOtp : la session s'ouvre dans le navigateur où le lien est cliqué (autre appareil OK)
+           → ancien lien {{ .ConfirmationURL }} : ?code=… → exchangeCodeForSession ; si le code-verifier
+             manque (lien ouvert dans un autre navigateur), caldra_claim_auth_code (SQL v2.27,
+             service_role) retrouve le compte et ouvre SA session, jamais celle déjà ouverte
+           → #access_token (flux implicite, email renvoyé) → /auth/confirm (setSession côté client)
+           → erreur Supabase (?error_code=otp_expired…) → /login?error=… avec bouton de renvoi
+           → destination : trading_rules ? /dashboard : /onboarding ; recovery → /reset-password
+           → middleware : / avec code, token_hash ou error_code → /auth/callback
 
 Login   → app/login/actions.ts (Server Action)   ← IMPORTANT : Server Action obligatoire
            → supabase.auth.signInWithPassword()       pour que Set-Cookie soit dans la réponse
@@ -434,6 +441,9 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - **Barre mobile** : variable CSS `--tb-b` (8 px du bas ; 34 px dans l'app installée sur iPhone, où la page descend jusqu'au geste d'accueil), pas d'effet élastique en bout de page (`overscroll-behavior-y: none`).
 - **Formulaires et Intégrations** : textes des cartes Intégrations en style neutre, sans tutoiement (« Connexion sur la page officielle… ») ; pas de texte indicatif (placeholder) dans les champs, le libellé suffit ; badge de statut seulement pour une plateforme connectée (ou en erreur), « Prochainement » sinon rien ; boutons « Se connecter »
 - **Encarts une seule fois** : message du jour (une fois par jour, à la première ouverture), visite guidée, invite de connexion, jalons (un palier vu ne revient plus, seuls les paliers jamais atteints s'affichent) et rappels sont mémorisés sur le compte dans `user_metadata.caldra_seen` (plus une copie locale), marqués dès l'affichage (`getSeen` / `markSeen` dans `DashboardClient.tsx`). Tout nouvel encart passe par là. Ordre à l'ouverture : visite guidée, puis invite de connexion, puis message du jour.
+- **Mode clair** (refait le 2026-12-13) : `C_LIGHT` neutre (fond `#f4f4f6`, cartes blanches posées par une ombre douce, violet `#6b55cf`). Les deux palettes portent les jetons `sh` (cartes), `shTip`, `shPop`, `ov` (voile), `hv` (survol), `up`/`down` (courbes) : jamais d'ombre, de voile ni de couleur sombre codés en dur. Thème dans le cookie `caldra-theme`, lu par `app/dashboard/page.tsx` (pas de flash sombre ni d'erreur d'hydratation). Encarts ponctuels (jalon, rappel, notifications, connexion) via `FloatNote`, icônes `Ico`, jamais d'emoji.
+- **Emails** (2026-12-13) : tous passent par `lib/emailLayout.ts` (fond noir, carte `#0c0d10`, violet `#9984d8`, bouton blanc, chiffres blancs, texte d'aperçu, pied de page qui dit pourquoi on reçoit l'email), réponses vers `contact@getcaldra.com` (replyTo). Le support envoie un accusé de réception avec copie du message. Modèles d'authentification Supabase : `docs/supabase-email-templates.md` (même style, liens `token_hash`), à coller dans Supabase → Authentication → Emails.
+- **Textes** : tutoiement, phrases factuelles et chiffrées, pas de tiret cadratin dans les phrases, pas de métaphore dramatisante (aussi dans les consignes des débriefs IA), erreurs en français (« Ta session a expiré. Reconnecte-toi à Caldra. » sur les routes de l'app).
 - **Courbe de capital** (Analytique) : part du capital des Règles (renseigné à l'onboarding) plus le P&L réalisé avant la fenêtre de 30 jours (`capitalBase` calculé dans `app/dashboard/page.tsx` ; en prop firm, seulement depuis le début du challenge en cours). Sans capital, P&L cumulé depuis 0. Graduations en pixels à gauche, au moins 3.
 - **Rapports PDF** (`lib/pdf/WeeklyReport.tsx`) : même style que l'app (fond noir, cartes `#0c0d10`, chiffres blancs, violet pour les données, vert et rouge seulement sur la courbe de capital), Geist embarquée dans `lib/pdf/fonts` (`outputFileTracingIncludes` dans `next.config.js`), césure désactivée, espace insécable classique pour les milliers (Geist n'a pas l'espace fine). Quatre parties : Synthèse, Performance, Comportement (calendrier du mois, 6 familles d'alertes), Journal. Données : `lib/reportData.ts` (`buildReportData`, `fetchReportContext` pour le capital et le fuseau).
 - **PnlChart** : toujours rendu (même à 0 trade), couleur ligne `#e2e8f0`, grille `#1e1e35`
@@ -468,3 +478,8 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - Une seule méthode à la fois : la connexion directe délie l'extension, relier l'extension retire la connexion directe.
 - `/api/ingest` : une clôture met aussi à jour `size` et `entry_price` ; les ouvertures envoyées avec une clé `Tradovate*` sont dédoublonnées (actif + sens + heure d'entrée).
 - Worker installé sur le VPS le 2026-12-12 (`worker/SETUP-VPS.md` section 10 : PowerShell administrateur, le `.env` de `C:\caldra-ctrader` n'est jamais modifié, `MT5_ENC_KEY` lue dans `C:\caldra-worker\.env`). Compte réel testé avec succès le 2026-12-12 (connexion, lecture des comptes et des exécutions par le worker, accord en lecture seule). Reste : voir passer un vrai trade, puis tester un compte prop firm (« Compte démo », identifiant Tradovate donné par la prop firm). Page volontairement la plus simple possible, à la demande du user : étape 1 « Compte réel » (présélectionné) puis « Compte démo », sans texte dessous (prop firms et évaluations = démo), consignes d'une ligne, pas de bloc de garanties, pas de bloc annexe ni d'autre méthode, FAQ réduite à 2 questions (prop firm, ordres), pas de bloc « Déjà connecté » : la page ne lit pas la base, l'état et « Déconnecter » sont sur la carte Tradovate des Intégrations (qui coupe démo et réel ensemble). Un échec sans compte vient le plus souvent du type de compte choisi : le message le dit en premier, puis propose de se déconnecter de NinjaTrader si le compte NinjaTrader nommé n'est pas le bon. Extension : publication Chrome Web Store (`docs/tradovate.md`). Doc complète : `docs/tradovate.md`.
+
+### ✅ Inscription et communication (2026-12-13)
+- **Confirmation d'inscription** : le lien ouvert dans un autre navigateur (Safari puis l'app Gmail sur iPhone) ouvrait le compte déjà connecté et finissait sur son dashboard. Corrigé (c6f81cf) : `caldra_claim_auth_code` (migration v2.27 `lib/migrations/auth_code_claim.sql`, appliquée en prod) et liens `token_hash` dans les nouveaux modèles. Aussi corrigé : la connexion envoyait tout le monde sur le dashboard (redirect avalé par un try/catch), les comptes créés côté client restaient en plan `pro` en alpha (passés en `max` à l'onboarding).
+- **Mode clair** refait, icône des débriefs IA (deux étincelles) : 8f5eb1a. **Emails** au style de l'app : 7f0c5a4. **Messages** (conséquences, erreurs, visite guidée) : 27b66c2.
+- **Reste** : coller les 6 modèles de `docs/supabase-email-templates.md` dans Supabase (tant que ce n'est pas fait, l'ancien lien reste géré par `/auth/callback`).
