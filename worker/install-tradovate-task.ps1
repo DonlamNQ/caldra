@@ -7,8 +7,8 @@
 #   1. arrete l'ancien worker Tradovate s'il tourne (tache + processus node orphelins) ;
 #   2. telecharge tradovate-mcp-worker.js, tradovate-core.js et run-tradovate.bat dans
 #      le dossier du worker cTrader (C:\caldra-ctrader, il reutilise son node_modules) ;
-#   3. complete le .env : MT5_ENC_KEY copie depuis C:\caldra-worker\.env s'il manque
-#      (meme cle que Vercel, sert a dechiffrer les jetons NinjaTrader) ;
+#   3. verifie que les cles sont lisibles (.env du dossier, puis C:\caldra-worker\.env pour
+#      MT5_ENC_KEY, meme cle que Vercel) ; aucun .env n'est modifie ;
 #   4. cree la tache planifiee CaldraTradovateWorker (demarrage auto + anti-crash) et la lance.
 #
 # UN SEUL worker Tradovate doit tourner : deux exemplaires renouvelleraient le meme jeton
@@ -23,9 +23,10 @@ param(
 $ErrorActionPreference = "Stop"
 $TaskName = "CaldraTradovateWorker"
 
-# 0. Verifications d'abord : ce script s'execute sur le VPS Caldra (dossier C:\caldra-ctrader
-# avec son .env, ou C:\caldra-worker\.env pour y prendre les cles). Ailleurs, il s'arrete
-# ici sans rien telecharger ni installer.
+# 0. Verifications d'abord : ce script s'execute sur le VPS Caldra. Les cles sont lues dans
+# C:\caldra-ctrader\.env puis, pour celles qui manquent, dans C:\caldra-worker\.env (le
+# worker fait pareil au demarrage). Aucun .env n'est modifie : celui du dossier cTrader peut
+# etre protege en ecriture. Ailleurs que sur le VPS, le script s'arrete ici sans rien installer.
 function Get-EnvValue([string]$text, [string]$name) {
   foreach ($line in ($text -split "`r?`n")) {
     if ($line -match "^\s*$name\s*=\s*(.+?)\s*$") { return $Matches[1] }
@@ -37,12 +38,10 @@ $envText = ""
 if (Test-Path $envFile) { $envText = Get-Content $envFile -Raw -ErrorAction SilentlyContinue; if ($null -eq $envText) { $envText = "" } }
 $mt5Text = ""
 if (Test-Path $Mt5Env) { $mt5Text = Get-Content $Mt5Env -Raw -ErrorAction SilentlyContinue; if ($null -eq $mt5Text) { $mt5Text = "" } }
-$toAdd = @()
 foreach ($name in @("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "MT5_ENC_KEY")) {
-  if (Get-EnvValue $envText $name) { continue }
-  $val = Get-EnvValue $mt5Text $name
-  if (-not $val) { throw "$name introuvable dans $envFile ni dans $Mt5Env. Ce script s'execute sur le VPS Caldra ; sinon ajoute $name=... (meme valeur que Vercel) dans $envFile puis relance." }
-  $toAdd += "$name=$val"
+  if (Get-EnvValue $envText $name) { Write-Host "$name : trouve dans $envFile"; continue }
+  if (Get-EnvValue $mt5Text $name) { Write-Host "$name : trouve dans $Mt5Env"; continue }
+  throw "$name introuvable dans $envFile ni dans $Mt5Env. Ce script s'execute sur le VPS Caldra."
 }
 
 if (-not (Test-Path $WorkerDir)) { New-Item -ItemType Directory -Force $WorkerDir | Out-Null }
@@ -76,17 +75,7 @@ if (-not (Test-Path (Join-Path $WorkerDir "node_modules\@supabase\supabase-js"))
   npm install --omit=dev
 }
 
-# 3. .env complete (les valeurs ne sont jamais affichees).
-if (-not (Test-Path $envFile)) { New-Item -ItemType File $envFile | Out-Null }
-foreach ($line in $toAdd) {
-  Add-Content -Path $envFile -Value "`r`n$line" -Encoding ASCII
-  Write-Host ("{0} copie depuis {1}." -f ($line.Split("=")[0]), $Mt5Env)
-}
-if (-not (Get-EnvValue (Get-Content $envFile -Raw) "CALDRA_INGEST_URL")) {
-  Add-Content -Path $envFile -Value "`r`nCALDRA_INGEST_URL=https://caldra-sable.vercel.app/api/ingest" -Encoding ASCII
-}
-
-# 4. Tache planifiee (remplacee proprement si elle existe deja).
+# 3. Tache planifiee (remplacee proprement si elle existe deja).
 $runBat = Join-Path $WorkerDir "run-tradovate.bat"
 Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
 $action   = New-ScheduledTaskAction -Execute $runBat -WorkingDirectory $WorkerDir

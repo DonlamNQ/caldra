@@ -15,6 +15,8 @@
  *
  * Environnement : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, MT5_ENC_KEY (identique à
  * Vercel), CALDRA_INGEST_URL (défaut caldra-sable.vercel.app), TRADOVATE_POLL_SECONDS (15).
+ * Lu dans le .env du dossier, puis dans C:\caldra-worker\.env (worker MT5, même VPS) pour
+ * les clés qui manquent ; autre fichier possible avec CALDRA_SHARED_ENV.
  * UN SEUL processus à la fois (comme le worker cTrader) : deux workers qui renouvellent le
  * même jeton se feraient révoquer l'autorisation par la rotation du refresh token.
  */
@@ -551,9 +553,10 @@ function supabaseStore(db) {
   }
 }
 
-function loadEnvFile() {
+// Variables déjà définies prioritaires : un fichier ne remplace jamais une valeur existante.
+function loadEnvFile(file) {
   try {
-    require('fs').readFileSync(require('path').join(__dirname, '.env'), 'utf8').split(/\r?\n/).forEach(l => {
+    require('fs').readFileSync(file, 'utf8').split(/\r?\n/).forEach(l => {
       const eq = l.indexOf('=')
       if (eq > 0 && !l.trim().startsWith('#')) { const k = l.slice(0, eq).trim(); if (!process.env[k]) process.env[k] = l.slice(eq + 1).trim() }
     })
@@ -561,7 +564,10 @@ function loadEnvFile() {
 }
 
 async function main() {
-  loadEnvFile()
+  loadEnvFile(require('path').join(__dirname, '.env'))
+  // Clés absentes du .env de ce dossier (MT5_ENC_KEY en général) : lues dans celui du worker
+  // MT5, sans être recopiées (le .env du dossier cTrader peut être protégé en écriture).
+  loadEnvFile(process.env.CALDRA_SHARED_ENV || 'C:\\caldra-worker\\.env')
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, MT5_ENC_KEY } = process.env
   const ingestUrl = process.env.CALDRA_INGEST_URL || 'https://caldra-sable.vercel.app/api/ingest'
   const pollMs = Math.max(5, Number(process.env.TRADOVATE_POLL_SECONDS) || 15) * 1000
@@ -610,6 +616,6 @@ async function main() {
   setInterval(tick, 3000)
 }
 
-module.exports = { McpClient, makeCrypto, normalizeFills, parseAccounts, parseCatalog, firstObjectArray, payloadOf, sseFind, ensureToken, syncOne, rootOf, defaultConfig, _catalogs: catalogs }
+module.exports = { loadEnvFile, McpClient, makeCrypto, normalizeFills, parseAccounts, parseCatalog, firstObjectArray, payloadOf, sseFind, ensureToken, syncOne, rootOf, defaultConfig, _catalogs: catalogs }
 
 if (require.main === module) main()

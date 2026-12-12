@@ -221,10 +221,13 @@ irm https://raw.githubusercontent.com/DonlamNQ/caldra/main/worker/install-tradov
 ```
 Le script arrête l'ancien worker s'il tourne, télécharge `tradovate-mcp-worker.js`,
 `tradovate-core.js` (copie de `extension/tradovate/core.js`, la reconstruction des
-trades partagée avec l'extension) et `run-tradovate.bat`, complète le `.env`
-(`MT5_ENC_KEY` copiée depuis `C:\caldra-worker\.env` si elle manque : même valeur que
-Vercel, elle déchiffre les jetons NinjaTrader), crée la tâche `CaldraTradovateWorker`
-et la lance. La même commande sert de mise à jour après un push.
+trades partagée avec l'extension) et `run-tradovate.bat`, vérifie que les clés sont
+lisibles, crée la tâche `CaldraTradovateWorker` et la lance. Aucun `.env` n'est modifié :
+le worker lit `C:\caldra-ctrader\.env`, puis `C:\caldra-worker\.env` pour les clés qui
+manquent (`MT5_ENC_KEY` en général : même valeur que Vercel, elle déchiffre les jetons
+NinjaTrader). Le `.env` du dossier cTrader est protégé en écriture sur le VPS (« Access to
+the path is denied » si on tente d'y ajouter une ligne). La même commande sert de mise à
+jour après un push.
 
 > **Un seul exemplaire** : deux workers Tradovate renouvelleraient le même jeton et
 > NinjaTrader retirerait l'autorisation (refresh token à usage unique). Le script tue
