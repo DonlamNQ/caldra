@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { AuthShell, Arrow, Check } from '@/components/site/SiteKit'
 import { resendConfirmationAction } from '../login/actions'
+import { LEGAL } from '@/lib/legal'
 
 /** Erreurs Supabase traduites (les messages bruts sont en anglais). */
 function signupError(err: { message?: string; status?: number; code?: string }): string {
@@ -37,6 +38,7 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
   const [loading,   setLoading]   = useState(false)
   const [sent,      setSent]      = useState(false)
   const [resend,    setResend]    = useState<'idle' | 'sending' | 'sent' | 'wait'>('idle')
+  const [accepted,  setAccepted]  = useState(false)
 
   const strength = password.length === 0 ? 0 : password.length < 8 ? 1 : password.length < 12 ? 2 : 3
   const strengthLabel = ['', 'Trop court', 'Correct', 'Fort']
@@ -47,11 +49,9 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
     e.preventDefault()
     setError('')
     if (!firstName.trim()) { setError('Le prénom est requis.'); return }
-    if (!address.trim()) { setError("L'adresse est requise."); return }
-    if (!postal.trim()) { setError('Le code postal est requis.'); return }
-    if (!city.trim()) { setError('La ville est requise.'); return }
     if (password.length < 8) { setError('Le mot de passe doit contenir au moins 8 caractères.'); return }
     if (password !== confirm) { setError('Les mots de passe ne correspondent pas.'); return }
+    if (!accepted) { setError(alpha ? 'Coche la case pour accepter les conditions.' : 'Coche la case pour accepter les conditions et démarrer l’essai.'); return }
 
     setLoading(true)
     // Plan choisi sur la page Tarifs (/signup?plan=pro|max). Mémorisé en
@@ -70,6 +70,12 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
           phone: phone.trim(), full_name: `${firstName.trim()} ${lastName.trim()}`.trim(),
           address: address.trim(), postal_code: postal.trim(), city: city.trim(), country,
           plan,
+          // Preuve d'acceptation (CGU, confidentialité, majorité ; CGV et accès
+          // immédiat pendant le délai de rétractation hors phase de test).
+          terms_accepted_at: new Date().toISOString(),
+          terms_version: LEGAL.termsVersion,
+          adult_confirmed: true,
+          ...(alpha ? {} : { immediate_start_requested: true }),
         },
       },
     })
@@ -160,18 +166,18 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
         </div>
 
         <div className="fld">
-          <label htmlFor="address">Adresse</label>
-          <input id="address" className="inp" type="text" value={address} onChange={e => setAddress(e.target.value)} required autoComplete="street-address" />
+          <label htmlFor="address">Adresse <small>(optionnel)</small></label>
+          <input id="address" className="inp" type="text" value={address} onChange={e => setAddress(e.target.value)} autoComplete="street-address" />
         </div>
 
         <div className="grid-cp">
           <div className="fld">
-            <label htmlFor="postal">Code postal</label>
-            <input id="postal" className="inp" type="text" value={postal} onChange={e => setPostal(e.target.value)} required autoComplete="postal-code" />
+            <label htmlFor="postal">Code postal <small>(optionnel)</small></label>
+            <input id="postal" className="inp" type="text" value={postal} onChange={e => setPostal(e.target.value)} autoComplete="postal-code" />
           </div>
           <div className="fld">
-            <label htmlFor="city">Ville</label>
-            <input id="city" className="inp" type="text" value={city} onChange={e => setCity(e.target.value)} required autoComplete="address-level2" />
+            <label htmlFor="city">Ville <small>(optionnel)</small></label>
+            <input id="city" className="inp" type="text" value={city} onChange={e => setCity(e.target.value)} autoComplete="address-level2" />
           </div>
         </div>
 
@@ -199,6 +205,15 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
           {mismatch && <span className="hint bad">Les mots de passe ne correspondent pas</span>}
         </div>
 
+        <label className="consent">
+          <input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} required />
+          {alpha ? (
+            <span>J’ai 18 ans ou plus et j’accepte les <a href="/cgu" target="_blank" rel="noopener">CGU</a> et la <a href="/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>.</span>
+          ) : (
+            <span>J’ai 18 ans ou plus, j’accepte les <a href="/cgu" target="_blank" rel="noopener">CGU</a>, les <a href="/cgv" target="_blank" rel="noopener">CGV</a> et la <a href="/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>, et je demande l’accès au service dès maintenant, pendant le délai de rétractation de 14 jours.</span>
+          )}
+        </label>
+
         {error && <div className="msg msg-err" role="alert">{error}</div>}
 
         <button className="btn btn-p" type="submit" disabled={loading}>
@@ -206,7 +221,7 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
         </button>
 
         <p className="am-legal">
-          En créant un compte, tu acceptes nos <a href="/mentions-legales">CGU</a> et notre <a href="/confidentialite">politique de confidentialité</a>.
+          Caldra ne fournit aucun conseil en investissement. Le trading avec effet de levier comporte un risque élevé de perte en capital.
         </p>
       </form>
 

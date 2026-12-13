@@ -1,17 +1,34 @@
 import { NextResponse } from 'next/server'
 import { headers } from 'next/headers'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
+import { stripeClient, planForPrice, notifyTrialEnding, periodEnd } from '@/lib/billing'
+import { PLAN_PRICES, euros } from '@/lib/legal'
+import { sendSubscriptionConfirmationEmail, sendSubscriptionCanceledEmail } from '@/lib/brevo'
 
 export const dynamic = 'force-dynamic'
 
-export async function POST(req: Request) {
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-03-25.dahlia' })
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-  const PRICE_TO_PLAN: Record<string, 'pro' | 'max'> = {
-    [process.env.STRIPE_PRO_PRICE_ID!]: 'pro',
-    [(process.env.STRIPE_MAX_PRICE_ID ?? process.env.STRIPE_SENTINEL_PRICE_ID)!]: 'max',
-  }
+async function contactFor(service: SupabaseClient, userId: string): Promise<{ email: string; name: string | null } | null> {
+  const { data } = await service.auth.admin.getUserById(userId)
+  const u = data?.user
+  if (!u?.email) return null
+  return { email: u.email, name: ((u.user_metadata as any)?.first_name as string) ?? null }
+}
+
+async function profileByCustomer(service: SupabaseClient, customerId: string) {
+  const { data } = await service.from('user_profiles').select('user_id').eq('stripe_customer_id', customerId).maybeSingle()
+  return data
+}
+
+function planName(sub: Stripe.Subscription): string {
+  const plan = planForPrice(sub.items.data[0]?.price.id) ?? 'pro'
+  return PLAN_PRICES[plan].name
+}
+
+export async function POST(req: Request) {
+  const stripe = stripeClient()
 
   const service = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -28,8 +45,6 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
   }
-
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object as Stripe.Checkout.Session
@@ -52,36 +67,66 @@ export async function POST(req: Request) {
           },
           { onConflict: 'user_id' }
         )
+
+      // Confirmation du contrat sur support durable (art. L221-13), avec le
+      // formulaire de rétractation. Best effort : n'empêche jamais l'accusé à Stripe.
+      try {
+        const contact = await contactFor(service, userId)
+        if (contact && session.subscription) {
+          const sub = await stripe.subscriptions.retrieve(String(session.subscription))
+          const price = sub.items.data[0]?.price
+          await sendSubscriptionConfirmationEmail({
+            email: contact.email,
+            name: contact.name,
+            planName: planName(sub),
+            amount: price?.unit_amount != null ? euros(price.unit_amount / 100) : euros(PLAN_PRICES[plan].monthly),
+            trialEnd: sub.trial_end ? new Date(sub.trial_end * 1000) : null,
+            subscribedAt: new Date((sub.start_date ?? Math.floor(Date.now() / 1000)) * 1000),
+            discounted: Array.isArray((sub as any).discounts) && (sub as any).discounts.length > 0,
+          })
+        }
+      } catch (e) {
+        console.error('[webhook] confirmation abonnement', (e as Error)?.message)
+      }
     }
   }
 
   if (event.type === 'customer.subscription.updated') {
     const sub = event.data.object as Stripe.Subscription
-    const priceId = sub.items.data[0]?.price.id
-    const plan = PRICE_TO_PLAN[priceId] ?? 'pro'
-
-    const { data: profile } = await service
-      .from('user_profiles')
-      .select('user_id')
-      .eq('stripe_customer_id', sub.customer as string)
-      .single()
+    const plan = planForPrice(sub.items.data[0]?.price.id) ?? 'pro'
+    const profile = await profileByCustomer(service, sub.customer as string)
 
     if (profile) {
       await service
         .from('user_profiles')
         .update({ plan, subscription_status: sub.status, stripe_subscription_id: sub.id })
         .eq('user_id', profile.user_id)
+
+      // Résiliation programmée à l'instant (bouton « Résilier mon abonnement ») :
+      // confirmation écrite avec la date de fin d'accès (art. L215-1-1).
+      const prev = (event.data.previous_attributes ?? {}) as Partial<Stripe.Subscription>
+      const nowScheduled = !!(sub.cancel_at_period_end || sub.cancel_at)
+      const wasScheduled = ('cancel_at_period_end' in prev ? !!prev.cancel_at_period_end : !!sub.cancel_at_period_end)
+        || ('cancel_at' in prev ? !!prev.cancel_at : !!sub.cancel_at)
+      if (nowScheduled && !wasScheduled) {
+        const contact = await contactFor(service, profile.user_id).catch(() => null)
+        const end = periodEnd(sub)
+        const until = end ? new Date(end * 1000) : null
+        if (contact) {
+          await sendSubscriptionCanceledEmail({ email: contact.email, name: contact.name, planName: planName(sub), accessUntil: until }).catch(() => false)
+        }
+      }
     }
+  }
+
+  if (event.type === 'customer.subscription.trial_will_end') {
+    const sub = event.data.object as Stripe.Subscription
+    await notifyTrialEnding(stripe, service, sub).catch(e => { console.error('[webhook] rappel essai', e?.message); return false })
   }
 
   if (event.type === 'customer.subscription.deleted') {
     const sub = event.data.object as Stripe.Subscription
-
-    const { data: profile } = await service
-      .from('user_profiles')
-      .select('user_id')
-      .eq('stripe_customer_id', sub.customer as string)
-      .single()
+    const profile = await profileByCustomer(service, sub.customer as string)
 
     if (profile) {
       // Abonnement résilié → on coupe l'accès (le gate renverra au checkout).
@@ -91,6 +136,18 @@ export async function POST(req: Request) {
         .from('user_profiles')
         .update({ subscription_status: 'canceled', stripe_subscription_id: null })
         .eq('user_id', profile.user_id)
+
+      // Résiliation immédiate demandée par le client (sans passage par une fin de
+      // période programmée, déjà confirmée plus haut) : confirmation écrite.
+      // Suppression de compte : l'email de suppression suffit, pas de second message.
+      const requested = sub.cancellation_details?.reason === 'cancellation_requested'
+      const accountDeleted = sub.cancellation_details?.comment === 'caldra_account_deleted'
+      if (requested && !accountDeleted && !sub.cancel_at_period_end) {
+        const contact = await contactFor(service, profile.user_id).catch(() => null)
+        if (contact) {
+          await sendSubscriptionCanceledEmail({ email: contact.email, name: contact.name, planName: planName(sub), accessUntil: null }).catch(() => false)
+        }
+      }
     }
   }
 

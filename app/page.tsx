@@ -1021,11 +1021,15 @@ const HTML = `
       </div>
       <div>
         <h4>Légal</h4>
-        <a class="fl" href="/mentions-legales">CGU</a>
+        <a class="fl" href="/mentions-legales">Mentions légales</a>
+        <a class="fl" href="/cgu">CGU</a>
+        <a class="fl" href="/cgv">CGV</a>
         <a class="fl" href="/confidentialite">Confidentialité</a>
-        <a class="fl" href="mailto:contact@getcaldra.com">contact@getcaldra.com</a>
+        <a class="fl" href="/cookies">Cookies</a>
+        <a class="fl" href="/resiliation">Résilier votre contrat</a>
       </div>
     </div>
+    <p class="foot-risk">Caldra analyse ton comportement de trading et ne fournit aucun conseil en investissement. Le trading avec effet de levier comporte un risque élevé de perte en capital. Contact&nbsp;: <a href="mailto:contact@getcaldra.com">contact@getcaldra.com</a></p>
     <div class="foot-bot"><span>© 2026 Caldra</span><span>Fait pour les traders qui veulent tenir leurs règles.</span></div>
   </div>
 </footer>

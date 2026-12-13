@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js'
 import { sendPushToUser } from '@/lib/push'
 import { notifIcon } from '@/lib/notifContent'
 import { isMaxPlan, isVip } from '@/lib/plans'
+import { remindEndingTrials } from '@/lib/billing'
 
 // Cron quotidien « nudges » : envoie sur le téléphone (push serveur, même app fermée)
 // les jalons de streak, la reprise après une session difficile, l'inactivité et le
@@ -87,6 +88,10 @@ export async function GET(req: NextRequest) {
   }
 
   const service = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+
+  // Rappel par email avant la fin des essais gratuits (Code de la consommation),
+  // indépendant des push. Ne bloque jamais les nudges.
+  await remindEndingTrials(service).catch(e => { console.error('[cron] rappels fin d’essai', e?.message); return 0 })
 
   // Seulement les users abonnés au push (sinon rien à envoyer).
   const { data: subs } = await service.from('push_subscriptions').select('user_id')

@@ -3,25 +3,10 @@ import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
 import { cookies } from 'next/headers'
+import { stripeClient, priceIdFor, planForPrice, liveSubscription, safeOrigin, checkoutNotice, type PaidPlan } from '@/lib/billing'
+import { TRIAL_DAYS, LEGAL } from '@/lib/legal'
 
-function stripeClient() {
-  return new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-03-25.dahlia' })
-}
-
-function priceIds(): Record<string, string> {
-  return {
-    pro: process.env.STRIPE_PRO_PRICE_ID!,
-    max: (process.env.STRIPE_MAX_PRICE_ID ?? process.env.STRIPE_SENTINEL_PRICE_ID ?? process.env.STRIPE_TEAM_PRICE_ID)!,
-  }
-}
-
-// price ID Stripe → plan Caldra (pour reconnaître un abonnement existant)
-function planForPrice(priceId: string | undefined): 'pro' | 'max' | null {
-  if (!priceId) return null
-  if (priceId === process.env.STRIPE_PRO_PRICE_ID) return 'pro'
-  if (priceId === (process.env.STRIPE_MAX_PRICE_ID ?? process.env.STRIPE_SENTINEL_PRICE_ID)) return 'max'
-  return null
-}
+export const dynamic = 'force-dynamic'
 
 async function getUser() {
   const cookieStore = cookies()
@@ -64,42 +49,81 @@ async function ensureCustomer(stripe: Stripe, service: ReturnType<typeof service
   return customerId as string
 }
 
-function normalizePlan(raw: unknown): 'pro' | 'max' | null {
+function normalizePlan(raw: unknown): PaidPlan | null {
   const p = raw === 'sentinel' ? 'max' : raw
   return p === 'pro' || p === 'max' ? p : null
 }
 
-// ── POST : appelé en fetch depuis le dashboard (upgrade/changement de plan) ──────
-// Retourne { url } pour redirection côté client.
-export async function POST(req: NextRequest) {
-  const stripe = stripeClient()
-  const { data: { user } } = await getUser()
-  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
+// Preuve du consentement (CGV acceptées, accès immédiat demandé pendant le délai de
+// rétractation, art. L221-25), gardée sur l'abonnement Stripe avec les factures.
+type Consent = { source: 'signup' | 'pricing' | 'app'; at: string; version: string }
 
-  const { plan: rawPlan } = await req.json()
-  const plan = normalizePlan(rawPlan)
-  if (!plan) return NextResponse.json({ error: 'Invalid plan' }, { status: 400 })
-  const priceId = priceIds()[plan]
-  if (!priceId) return NextResponse.json({ error: 'Invalid plan' }, { status: 400 })
+function consentMeta(c: Consent): Record<string, string> {
+  return { cgv_version: c.version, cgv_accepted_at: c.at, immediate_start: 'requested', consent_source: c.source }
+}
 
-  const service = serviceClient()
-  const customerId = await ensureCustomer(stripe, service, user.id, user.email ?? undefined)
-  const origin = req.headers.get('origin') ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
-
-  const session = await stripe.checkout.sessions.create({
+function checkoutParams(customerId: string, priceId: string, plan: PaidPlan, userId: string, origin: string, cancelPath: string, consent: Consent): Stripe.Checkout.SessionCreateParams {
+  return {
     customer: customerId,
     mode: 'subscription',
     line_items: [{ price: priceId, quantity: 1 }],
-    subscription_data: { trial_period_days: 7 },
+    subscription_data: { trial_period_days: TRIAL_DAYS, metadata: { user_id: userId, plan, ...consentMeta(consent) } },
     payment_method_collection: 'always',
     billing_address_collection: 'required',
     allow_promotion_codes: true,
+    locale: 'fr',
+    custom_text: { submit: { message: checkoutNotice(plan, true) } },
     success_url: `${origin}/billing?success=1`,
-    cancel_url: `${origin}/billing?canceled=1`,
-    metadata: { user_id: user.id, plan },
-  })
+    cancel_url: `${origin}${cancelPath}`,
+    metadata: { user_id: userId, plan },
+  }
+}
 
-  return NextResponse.json({ url: session.url })
+// ── POST : appelé en fetch depuis le dashboard (abonnement ou changement de plan) ──
+// Retourne { url } pour redirection côté client, ou { switched: true } quand un
+// abonnement existant a simplement changé de plan.
+export async function POST(req: NextRequest) {
+  const { data: { user } } = await getUser()
+  if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
+
+  const body = await req.json().catch(() => ({}))
+  const plan = normalizePlan(body?.plan)
+  if (!plan) return NextResponse.json({ error: 'Plan inconnu.' }, { status: 400 })
+  const priceId = priceIdFor(plan)
+  if (!priceId) return NextResponse.json({ error: 'Plan indisponible pour le moment.' }, { status: 400 })
+
+  try {
+    const stripe = stripeClient()
+    const service = serviceClient()
+    const customerId = await ensureCustomer(stripe, service, user.id, user.email ?? undefined)
+
+    // Déjà abonné : on change le plan de l'abonnement existant (jamais un second
+    // abonnement, ni un second essai). Le changement est immédiat, la différence
+    // est calculée au prorata sur la prochaine facture.
+    const live = await liveSubscription(stripe, customerId)
+    if (live) {
+      const item = live.items.data[0]
+      if (planForPrice(item?.price.id) === plan) return NextResponse.json({ switched: true, unchanged: true })
+      await stripe.subscriptions.update(live.id, {
+        items: [{ id: item.id, price: priceId }],
+        proration_behavior: 'create_prorations',
+        metadata: { ...(live.metadata ?? {}), plan },
+      })
+      return NextResponse.json({ switched: true })
+    }
+
+    if (body?.consent !== true) {
+      return NextResponse.json({ error: 'Coche la case pour accepter les CGV et demander l’accès immédiat au service.' }, { status: 400 })
+    }
+    const session = await stripe.checkout.sessions.create(
+      checkoutParams(customerId, priceId, plan, user.id, safeOrigin(req), '/billing?canceled=1',
+        { source: 'app', at: new Date().toISOString(), version: LEGAL.termsVersion })
+    )
+    return NextResponse.json({ url: session.url })
+  } catch (e) {
+    console.error('[checkout POST]', (e as Error)?.message)
+    return NextResponse.json({ error: 'Le paiement est indisponible pour le moment. Réessaie dans un instant.' }, { status: 502 })
+  }
 }
 
 // ── GET : démarrage d'essai gated CB (parcours signup) ──────────────────────────
@@ -107,29 +131,38 @@ export async function POST(req: NextRequest) {
 // existe déjà côté Stripe, on synchronise la base et on renvoie dans l'app
 // (évite de créer un second essai et la boucle de redirection avec le gate).
 export async function GET(req: NextRequest) {
-  const stripe = stripeClient()
-  const origin = req.headers.get('origin') ?? process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin
+  const origin = safeOrigin(req)
 
   const { data: { user } } = await getUser()
   if (!user) return NextResponse.redirect(`${origin}/login?next=/dashboard`)
 
   // plan : query (?plan=) en priorité, sinon métadonnée du signup, défaut 'pro'
-  const queryPlan = normalizePlan(new URL(req.url).searchParams.get('plan'))
+  const params = new URL(req.url).searchParams
+  const queryPlan = normalizePlan(params.get('plan'))
   const metaPlan  = normalizePlan((user.user_metadata as { plan?: string } | undefined)?.plan)
+
+  // Consentement : case cochée à l'inscription (métadonnées) ou sur la page Tarifs
+  // (?consent=1). Sans l'un ou l'autre, retour aux Tarifs pour cocher la case.
+  const meta = (user.user_metadata ?? {}) as { terms_version?: string; terms_accepted_at?: string; immediate_start_requested?: boolean }
+  const consent: Consent | null = params.get('consent') === '1'
+    ? { source: 'pricing', at: new Date().toISOString(), version: LEGAL.termsVersion }
+    : meta.immediate_start_requested === true && meta.terms_version
+      ? { source: 'signup', at: meta.terms_accepted_at ?? new Date().toISOString(), version: meta.terms_version }
+      : null
   const plan = queryPlan ?? metaPlan ?? 'pro'
-  const priceId = priceIds()[plan]
+  const priceId = priceIdFor(plan)
   if (!priceId) return NextResponse.redirect(`${origin}/pricing`)
 
   // Toute erreur Stripe/DB → on renvoie proprement vers /pricing (pas un 500 brut
   // sur un bouton de prix). Ex. déjà vu : produit Stripe inactif → checkout refusé.
   try {
+    const stripe = stripeClient()
     const service = serviceClient()
     const customerId = await ensureCustomer(stripe, service, user.id, user.email ?? undefined)
 
     // Abonnement déjà actif/en essai ? → on synchronise et on entre dans l'app.
-    const subs = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 10 })
-    const live = subs.data.find(s => s.status === 'trialing' || s.status === 'active' || s.status === 'past_due')
-    if (live) {
+    const live = await liveSubscription(stripe, customerId)
+    if (live && (live.status === 'trialing' || live.status === 'active' || live.status === 'past_due')) {
       const livePlan = planForPrice(live.items.data[0]?.price.id) ?? plan
       await service
         .from('user_profiles')
@@ -140,19 +173,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(`${origin}/onboarding`)
     }
 
-    const session = await stripe.checkout.sessions.create({
-      customer: customerId,
-      mode: 'subscription',
-      line_items: [{ price: priceId, quantity: 1 }],
-      subscription_data: { trial_period_days: 7 },
-      payment_method_collection: 'always',
-      billing_address_collection: 'required',
-      allow_promotion_codes: true,
-      success_url: `${origin}/billing?success=1`,
-      cancel_url: `${origin}/pricing?canceled=1`,
-      metadata: { user_id: user.id, plan },
-    })
-
+    if (!consent) return NextResponse.redirect(`${origin}/pricing?consent=required&plan=${plan}`)
+    const session = await stripe.checkout.sessions.create(
+      checkoutParams(customerId, priceId, plan, user.id, origin, '/pricing?canceled=1', consent)
+    )
     return NextResponse.redirect(session.url!)
   } catch (e) {
     console.error('[checkout GET] échec création session:', (e as Error)?.message)

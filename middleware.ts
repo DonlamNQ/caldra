@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isVip, ALPHA_OPEN } from '@/lib/plans'
 
-const PUBLIC_ROUTES = ['/', '/login', '/signup', '/pricing', '/support', '/mentions-legales', '/confidentialite', '/cgu', '/cgv', '/cookies', '/auth/callback', '/api/billing/webhook', '/forgot-password', '/reset-password']
+const PUBLIC_ROUTES = ['/', '/login', '/signup', '/pricing', '/support', '/mentions-legales', '/confidentialite', '/cgu', '/cgv', '/cookies', '/resiliation', '/auth/callback', '/api/billing/webhook', '/forgot-password', '/reset-password']
 
 // ── Limites de débit en mémoire (par instance) ───────────────────────────────
 // Premier rempart contre le martelage d'une route (force brute, envoi d'emails en
@@ -21,6 +21,8 @@ const RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   '/api/push/subscribe':   { max: 20, windowMs: 60_000 },
   '/api/billing/checkout': { max: 10, windowMs: 60_000 },
   '/api/billing/portal':   { max: 10, windowMs: 60_000 },
+  '/api/billing/cancel':   { max: 10, windowMs: 60_000 },
+  '/api/billing/cancel-request': { max: 5, windowMs: 60_000 },
   '/api/mt5/connect':      { max: 10, windowMs: 60_000 },
   '/api/ibkr/connect':     { max: 10, windowMs: 60_000 },
   '/api/ctrader/connect':  { max: 10, windowMs: 60_000 },

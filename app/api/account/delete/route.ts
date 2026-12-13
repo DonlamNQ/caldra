@@ -41,7 +41,7 @@ export async function DELETE() {
       const subs = await stripe.subscriptions.list({ customer: profile.stripe_customer_id, status: 'all', limit: 100 })
       for (const sub of subs.data) {
         if (!LIVE_STATUSES.has(sub.status)) continue
-        await stripe.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false })
+        await stripe.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false, cancellation_details: { comment: 'caldra_account_deleted' } })
         subscriptionCanceled = true
       }
       await stripe.customers.update(profile.stripe_customer_id, {

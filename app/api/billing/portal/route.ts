@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
-import Stripe from 'stripe'
 import { cookies } from 'next/headers'
+import { stripeClient, safeOrigin } from '@/lib/billing'
+
+export const dynamic = 'force-dynamic'
 
 async function getUser() {
   const cookieStore = cookies()
@@ -19,9 +21,9 @@ async function getUser() {
   return supabase.auth.getUser()
 }
 
+// Portail client Stripe : factures, carte bancaire, réactivation d'un abonnement
+// résilié avant son échéance. La résiliation elle-même passe par /resiliation.
 export async function POST(req: NextRequest) {
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-03-25.dahlia' })
-
   const { data: { user } } = await getUser()
   if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
@@ -37,15 +39,21 @@ export async function POST(req: NextRequest) {
     .single()
 
   if (!profile?.stripe_customer_id) {
-    return NextResponse.json({ error: 'No billing account found' }, { status: 404 })
+    return NextResponse.json({ error: 'Aucun abonnement payant n’est lié à ce compte.' }, { status: 404 })
   }
 
-  const origin = req.headers.get('origin') ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+  const returnUrl = `${safeOrigin(req)}/dashboard?tab=billing`
 
-  const session = await stripe.billingPortal.sessions.create({
-    customer: profile.stripe_customer_id,
-    return_url: `${origin}/billing`,
-  })
-
-  return NextResponse.json({ url: session.url })
+  try {
+    const stripe = stripeClient()
+    const session = await stripe.billingPortal.sessions.create({
+      customer: profile.stripe_customer_id,
+      return_url: returnUrl,
+      locale: 'fr',
+    })
+    return NextResponse.json({ url: session.url })
+  } catch (e) {
+    console.error('[billing/portal]', (e as Error)?.message)
+    return NextResponse.json({ error: 'Le portail d’abonnement est indisponible. Réessaie, ou écris à contact@getcaldra.com.' }, { status: 502 })
+  }
 }

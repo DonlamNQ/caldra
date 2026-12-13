@@ -4,9 +4,8 @@ export default function NotFound() {
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: `
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&display=swap');
         *{box-sizing:border-box;margin:0;padding:0}
-        body{background:#08080d;font-family:'DM Sans',sans-serif;color:#e2e8f0;min-height:100vh;display:flex;align-items:center;justify-content:center}
+        body{background:#08080d;font-family:var(--font-geist-sans),system-ui,sans-serif;color:#e2e8f0;min-height:100vh;display:flex;align-items:center;justify-content:center}
       ` }} />
 
       <div style={{ width: '100%', maxWidth: 420, margin: '0 auto', padding: '0 24px', textAlign: 'center' }}>
@@ -17,7 +16,7 @@ export default function NotFound() {
 
         <div style={{
           fontSize: 96, fontWeight: 200, letterSpacing: -6, color: 'rgba(255,255,255,.06)',
-          lineHeight: 1, marginBottom: 32, fontFamily: "'DM Sans', sans-serif",
+          lineHeight: 1, marginBottom: 32, fontFamily: "var(--font-geist-sans), system-ui, sans-serif",
           userSelect: 'none',
         }}>
           404

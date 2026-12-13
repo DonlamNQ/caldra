@@ -211,6 +211,9 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .fl{display:block;width:max-content;padding:5px 0;font-size:14px;color:var(--ash);transition:color .25s,transform .4s var(--ease)}
 .fl:hover{color:#fff;transform:translateX(3px)}
 .foot-bot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:56px;padding-top:24px;border-top:1px solid var(--line);font-size:13px;color:var(--steel)}
+.foot-risk{margin-top:28px;max-width:760px;font-size:12.5px;line-height:1.6;color:var(--steel)}
+.foot-risk+.foot-bot{margin-top:24px}
+.foot-risk a{color:var(--ash);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-3)}
 
 /* ── bandes « nuit » : lavis violet en haut + grille très fine ── */
 .st .night{position:relative;isolation:isolate}
@@ -244,6 +247,10 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .am-alt{margin-top:32px;padding-top:22px;border-top:1px solid var(--line);font-size:14.5px;color:var(--ash)}
 .am-alt a{color:#fff;font-weight:500}
 .am-alt a:hover{text-decoration:underline;text-underline-offset:3px}
+.price-consent{display:grid;gap:12px;max-width:640px;margin:28px auto 0}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.55;color:var(--ash);cursor:pointer;text-wrap:pretty}
+.consent input{flex:none;width:16px;height:16px;margin-top:2px;accent-color:#fff;cursor:pointer}
+.consent a{color:#fff;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-3)}
 .am-legal{font-size:12.5px;line-height:1.5;color:var(--steel)}
 .am-legal a{color:var(--ash);text-decoration:underline;text-underline-offset:2px}
 .am-legal a:hover{color:#fff}
@@ -536,11 +543,15 @@ export function SiteFooter() {
           </div>
           <div>
             <h4>Légal</h4>
-            <a className="fl" href="/mentions-legales">CGU</a>
+            <a className="fl" href="/mentions-legales">Mentions légales</a>
+            <a className="fl" href="/cgu">CGU</a>
+            <a className="fl" href="/cgv">CGV</a>
             <a className="fl" href="/confidentialite">Confidentialité</a>
-            <a className="fl" href="mailto:contact@getcaldra.com">contact@getcaldra.com</a>
+            <a className="fl" href="/cookies">Cookies</a>
+            <a className="fl" href="/resiliation">Résilier votre contrat</a>
           </div>
         </div>
+        <p className="foot-risk">Caldra analyse ton comportement de trading et ne fournit aucun conseil en investissement. Le trading avec effet de levier comporte un risque élevé de perte en capital. Contact&nbsp;: <a href="mailto:contact@getcaldra.com">contact@getcaldra.com</a></p>
         <div className="foot-bot"><span>© 2026 Caldra</span><span>Fait pour les traders qui veulent tenir leurs règles.</span></div>
       </div>
     </footer>
@@ -605,7 +616,7 @@ export function AuthShell({ aside, top, children }: {
         </div>
         <div className="aa-foot">
           <span>© 2026 Caldra</span>
-          <a href="/mentions-legales">CGU</a>
+          <a href="/cgu">CGU</a>
           <a href="/confidentialite">Confidentialité</a>
           <a href="/support">Support</a>
         </div>

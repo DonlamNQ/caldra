@@ -44,15 +44,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="fr" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
-        {/* Patte produit : Space Grotesk (titres/display) + Inter (corps). Chargées
-            via Google Fonts, référencées par nom de famille dans les stacks de
-            l'intérieur. GeistMono reste la mono tabulaire des chiffres (Lucid). */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Michroma&family=Inter:wght@300;400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
+        {/* Aucune police externe : Geist est servie par l'app elle-même (pas d'appel
+            à Google Fonts, donc pas de transfert d'adresse IP vers Google). */}
       </head>
       <body style={{ background: '#050505', margin: 0 }}>{children}</body>
     </html>

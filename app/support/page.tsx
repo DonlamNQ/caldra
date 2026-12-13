@@ -5,29 +5,29 @@ import { useEffect } from 'react'
 const CSS = `
 *{margin:0;padding:0;box-sizing:border-box;scroll-behavior:smooth}
 :root{--red:#7c3aed;--rd:rgba(124,58,237,.1);--rb:rgba(124,58,237,.25);--bg:#08080d;--sf:#0f0f16;--sf2:#141420;--b:rgba(255,255,255,.07);--b2:rgba(255,255,255,.12);--tx:#e8e6e0;--tm:rgba(232,230,224,.45);--td:rgba(232,230,224,.2)}
-body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;overflow-x:hidden}
+body{font-family:var(--font-geist-sans),system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;overflow-x:hidden}
 #net{position:fixed;inset:0;z-index:0;pointer-events:none}
 .g1{position:fixed;width:700px;height:700px;border-radius:50%;background:radial-gradient(circle,rgba(124,58,237,.07) 0%,transparent 65%);top:-250px;left:50%;transform:translateX(-50%);pointer-events:none;z-index:0}
 .g2{position:fixed;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(180,50,220,.04) 0%,transparent 65%);bottom:20%;right:-100px;pointer-events:none;z-index:0}
 nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;justify-content:space-between;align-items:center;padding:1.25rem 3rem;border-bottom:.5px solid var(--b);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);background:rgba(8,8,13,.88)}
 .logo-block{display:flex;flex-direction:column;gap:5px}
-.logo{font-family:'DM Sans',sans-serif;font-weight:300;font-size:14px;letter-spacing:5px;text-transform:uppercase;color:#fff;line-height:1}
+.logo{font-family:var(--font-geist-sans),system-ui,sans-serif;font-weight:300;font-size:14px;letter-spacing:5px;text-transform:uppercase;color:#fff;line-height:1}
 .logo span{color:var(--red)}
 .logo-sub{font-size:8px;font-weight:400;letter-spacing:8.2px;text-transform:uppercase;color:rgba(255,255,255,.6);line-height:1;display:block}
 .nav-sep{width:.5px;height:30px;background:rgba(255,255,255,.1);margin:0 2.5rem;flex-shrink:0}
 .nav-links{display:flex;align-items:center;flex:1;justify-content:space-between;max-width:540px}
-.nav-link{font-size:10px;font-weight:400;letter-spacing:2.5px;text-transform:uppercase;color:rgba(232,230,224,.6);cursor:pointer;transition:color .2s;text-decoration:none;background:none;border:none;font-family:'DM Sans',sans-serif;padding:0}
+.nav-link{font-size:10px;font-weight:400;letter-spacing:2.5px;text-transform:uppercase;color:rgba(232,230,224,.6);cursor:pointer;transition:color .2s;text-decoration:none;background:none;border:none;font-family:var(--font-geist-sans),system-ui,sans-serif;padding:0}
 .nav-link:hover{color:#fff}
 .nav-link-active{color:#fff!important}
 .nr{display:flex;align-items:center;gap:1rem;margin-left:2.5rem}
 .nb{font-size:9px;padding:4px 12px;border:.5px solid var(--rb);border-radius:100px;color:var(--red);letter-spacing:1.5px;text-transform:uppercase}
-.nc{font-size:10px;font-weight:500;letter-spacing:2px;text-transform:uppercase;padding:9px 20px;background:transparent;border:.5px solid rgba(255,255,255,.85);border-radius:4px;color:#fff;cursor:pointer;font-family:'DM Sans',sans-serif;transition:background .2s,color .2s;text-decoration:none}
+.nc{font-size:10px;font-weight:500;letter-spacing:2px;text-transform:uppercase;padding:9px 20px;background:transparent;border:.5px solid rgba(255,255,255,.85);border-radius:4px;color:#fff;cursor:pointer;font-family:var(--font-geist-sans),system-ui,sans-serif;transition:background .2s,color .2s;text-decoration:none}
 .nc:hover{background:#fff;color:#08080d}
 .stag{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(124,58,237,.6);margin-bottom:1rem}
-.stit{font-family:'DM Sans',sans-serif;font-size:clamp(1.9rem,4vw,2.9rem);font-weight:200;letter-spacing:-1px;color:#fff;margin-bottom:1rem;line-height:1.1}
+.stit{font-family:var(--font-geist-sans),system-ui,sans-serif;font-size:clamp(1.9rem,4vw,2.9rem);font-weight:200;letter-spacing:-1px;color:#fff;margin-bottom:1rem;line-height:1.1}
 .sdesc{font-size:15px;color:var(--tm);line-height:1.75;max-width:520px;margin-bottom:3rem;font-weight:300}
 footer{border-top:.5px solid var(--b);padding:2rem 3rem;display:flex;justify-content:space-between;align-items:center;color:var(--td);font-size:12px}
-.fl{font-family:'DM Sans',sans-serif;font-weight:300;font-size:13px;letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,.15)}
+.fl{font-family:var(--font-geist-sans),system-ui,sans-serif;font-weight:300;font-size:13px;letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,.15)}
 .fl span{color:rgba(124,58,237,.3)}
 @media(max-width:768px){nav{padding:1.25rem 1.5rem}.nc{display:none}footer{flex-direction:column;gap:1rem;text-align:center}.nav-links{display:none}}
 `
@@ -54,7 +54,7 @@ const HTML = `
   </div>
   <div class="nr">
     <a href="/login" class="nc">Connexion</a>
-    <a href="/signup" class="bp" style="text-decoration:none;padding:9px 20px;border-radius:4px;font-size:10px;letter-spacing:2px;text-transform:uppercase;font-family:'DM Sans',sans-serif;background:var(--red);border:none;color:#fff;cursor:pointer">Commencer &rarr;</a>
+    <a href="/signup" class="bp" style="text-decoration:none;padding:9px 20px;border-radius:4px;font-size:10px;letter-spacing:2px;text-transform:uppercase;font-family:var(--font-geist-sans),system-ui,sans-serif;background:var(--red);border:none;color:#fff;cursor:pointer">Commencer &rarr;</a>
   </div>
 </nav>
 
@@ -68,24 +68,24 @@ const HTML = `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
         <div>
           <label style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--td);display:block;margin-bottom:.5rem">Pr&eacute;nom</label>
-          <input id="c-name" name="name" type="text" style="width:100%;padding:11px 14px;background:rgba(255,255,255,.04);border:.5px solid var(--b2);border-radius:8px;color:#fff;font-size:14px;font-family:'DM Sans',sans-serif;outline:none;transition:border-color .2s" onfocus="this.style.borderColor='rgba(124,58,237,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.12)'"/>
+          <input id="c-name" name="name" type="text" style="width:100%;padding:11px 14px;background:rgba(255,255,255,.04);border:.5px solid var(--b2);border-radius:8px;color:#fff;font-size:14px;font-family:var(--font-geist-sans),system-ui,sans-serif;outline:none;transition:border-color .2s" onfocus="this.style.borderColor='rgba(124,58,237,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.12)'"/>
         </div>
         <div>
           <label style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--td);display:block;margin-bottom:.5rem">Email</label>
-          <input id="c-email" name="email" type="email" style="width:100%;padding:11px 14px;background:rgba(255,255,255,.04);border:.5px solid var(--b2);border-radius:8px;color:#fff;font-size:14px;font-family:'DM Sans',sans-serif;outline:none;transition:border-color .2s" onfocus="this.style.borderColor='rgba(124,58,237,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.12)'"/>
+          <input id="c-email" name="email" type="email" style="width:100%;padding:11px 14px;background:rgba(255,255,255,.04);border:.5px solid var(--b2);border-radius:8px;color:#fff;font-size:14px;font-family:var(--font-geist-sans),system-ui,sans-serif;outline:none;transition:border-color .2s" onfocus="this.style.borderColor='rgba(124,58,237,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.12)'"/>
         </div>
       </div>
       <div>
         <label style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--td);display:block;margin-bottom:.5rem">Sujet</label>
-        <input id="c-subject" name="subject" type="text" style="width:100%;padding:11px 14px;background:rgba(255,255,255,.04);border:.5px solid var(--b2);border-radius:8px;color:#fff;font-size:14px;font-family:'DM Sans',sans-serif;outline:none;transition:border-color .2s" onfocus="this.style.borderColor='rgba(124,58,237,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.12)'"/>
+        <input id="c-subject" name="subject" type="text" style="width:100%;padding:11px 14px;background:rgba(255,255,255,.04);border:.5px solid var(--b2);border-radius:8px;color:#fff;font-size:14px;font-family:var(--font-geist-sans),system-ui,sans-serif;outline:none;transition:border-color .2s" onfocus="this.style.borderColor='rgba(124,58,237,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.12)'"/>
       </div>
       <div>
         <label style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--td);display:block;margin-bottom:.5rem">Message</label>
-        <textarea id="c-msg" name="message" rows="5" style="width:100%;padding:11px 14px;background:rgba(255,255,255,.04);border:.5px solid var(--b2);border-radius:8px;color:#fff;font-size:14px;font-family:'DM Sans',sans-serif;outline:none;resize:vertical;transition:border-color .2s" onfocus="this.style.borderColor='rgba(124,58,237,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.12)'"></textarea>
+        <textarea id="c-msg" name="message" rows="5" style="width:100%;padding:11px 14px;background:rgba(255,255,255,.04);border:.5px solid var(--b2);border-radius:8px;color:#fff;font-size:14px;font-family:var(--font-geist-sans),system-ui,sans-serif;outline:none;resize:vertical;transition:border-color .2s" onfocus="this.style.borderColor='rgba(124,58,237,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.12)'"></textarea>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem">
         <span style="font-size:12px;color:var(--td)">R&eacute;ponse sous 24h</span>
-        <button id="c-btn" onclick="sendContact()" style="padding:11px 24px;background:var(--red);border:none;border-radius:8px;color:#fff;font-size:12px;font-weight:500;letter-spacing:1.5px;text-transform:uppercase;font-family:'DM Sans',sans-serif;cursor:pointer;transition:opacity .2s;white-space:nowrap" onmouseover="this.style.opacity='.85'" onmouseout="this.style.opacity='1'">Envoyer &rarr;</button>
+        <button id="c-btn" onclick="sendContact()" style="padding:11px 24px;background:var(--red);border:none;border-radius:8px;color:#fff;font-size:12px;font-weight:500;letter-spacing:1.5px;text-transform:uppercase;font-family:var(--font-geist-sans),system-ui,sans-serif;cursor:pointer;transition:opacity .2s;white-space:nowrap" onmouseover="this.style.opacity='.85'" onmouseout="this.style.opacity='1'">Envoyer &rarr;</button>
       </div>
       <div id="c-success" style="display:none;padding:12px 16px;background:rgba(30,180,100,.08);border:.5px solid rgba(30,180,100,.25);border-radius:8px;color:rgba(80,220,140,.9);font-size:13px;text-align:center">
         &#10003; Message envoy&eacute;. On revient vers toi sous 24h.
@@ -100,9 +100,12 @@ const HTML = `
 <footer>
   <div class="fl">Cald<span>ra</span></div>
   <div style="display:flex;gap:2rem;align-items:center">
-    <a href="/mentions-legales" style="color:rgba(232,230,224,.2);font-size:11px;text-decoration:none;letter-spacing:.5px">CGU</a>
+    <a href="/mentions-legales" style="color:rgba(232,230,224,.2);font-size:11px;text-decoration:none;letter-spacing:.5px">Mentions l&eacute;gales</a>
+    <a href="/cgu" style="color:rgba(232,230,224,.2);font-size:11px;text-decoration:none;letter-spacing:.5px">CGU</a>
+    <a href="/cgv" style="color:rgba(232,230,224,.2);font-size:11px;text-decoration:none;letter-spacing:.5px">CGV</a>
     <a href="/confidentialite" style="color:rgba(232,230,224,.2);font-size:11px;text-decoration:none;letter-spacing:.5px">Confidentialit&eacute;</a>
-    <a href="/support" style="color:rgba(232,230,224,.2);font-size:11px;text-decoration:none;letter-spacing:.5px">Support</a>
+    <a href="/cookies" style="color:rgba(232,230,224,.2);font-size:11px;text-decoration:none;letter-spacing:.5px">Cookies</a>
+    <a href="/resiliation" style="color:rgba(232,230,224,.2);font-size:11px;text-decoration:none;letter-spacing:.5px">R&eacute;silier votre contrat</a>
   </div>
   <div>contact@getcaldra.com</div>
 </footer>

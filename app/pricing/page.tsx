@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { SiteStyle, SiteNav, SiteFooter, FinalCta, Check, useSiteMotion, vi } from '@/components/site/SiteKit'
+import { ALPHA_OPEN } from '@/lib/plans'
 
 const PRO = ['14 détecteurs comportementaux', 'Dashboard temps réel', 'Alertes Discord', 'Personnalisation des règles', 'Rapport mensuel', 'Historique illimité']
 const MAX = ['23 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm (FTMO, FundedNext…)', 'Débriefs IA : jour, semaine, mois', 'Alertes Telegram', 'Rapport hebdomadaire']
@@ -30,20 +31,30 @@ function Cell({ v }: { v: string | boolean }) {
 export default function PricingPage() {
   const ref = useRef<HTMLDivElement>(null)
   const [authed, setAuthed] = useState<boolean | null>(null)
+  const [accepted, setAccepted] = useState(false)
+  const [consentMsg, setConsentMsg] = useState(false)
   useSiteMotion(ref)
 
   useEffect(() => {
     createClient().auth.getUser()
       .then(({ data }) => setAuthed(!!data.user))
       .catch(() => setAuthed(false))
+    if (new URLSearchParams(window.location.search).get('consent') === 'required') setConsentMsg(true)
   }, [])
   const logout = async () => { try { await createClient().auth.signOut() } catch {} ; window.location.href = '/' }
 
-  // Connecté : les boutons des plans mènent au tableau de bord plutôt qu'à l'inscription.
-  const cta = (plan: 'pro' | 'max') => authed
-    ? { href: '/dashboard', label: 'Ouvrir mon tableau de bord' }
-    : { href: `/signup?plan=${plan}`, label: 'Tester gratuitement' }
+  // Connecté : tableau de bord en phase de test ; après le lancement, paiement du plan
+  // choisi, une fois les CGV acceptées (case ci-dessous, transmise au checkout).
+  const needsConsent = !!authed && !ALPHA_OPEN
+  const cta = (plan: 'pro' | 'max') => !authed
+    ? { href: `/signup?plan=${plan}`, label: 'Tester gratuitement' }
+    : ALPHA_OPEN
+      ? { href: '/dashboard', label: 'Ouvrir mon tableau de bord' }
+      : { href: `/api/billing/checkout?plan=${plan}&consent=1`, label: 'Démarrer l’essai gratuit' }
   const pro = cta('pro'), max = cta('max')
+  const guard = (e: React.MouseEvent) => {
+    if (needsConsent && !accepted) { e.preventDefault(); setConsentMsg(true) }
+  }
 
   return (
     <div className="st" ref={ref}>
@@ -69,7 +80,7 @@ export default function PricingPage() {
               <ul className="plan-f">
                 {PRO.map((f, i) => <li key={f} style={vi(i)}><Check /><span>{f}</span></li>)}
               </ul>
-              <a href={pro.href} className="btn btn-o">{pro.label}</a>
+              <a href={pro.href} onClick={guard} className="btn btn-o">{pro.label}</a>
             </div>
 
             <div className="plan plan-max" data-spot style={vi(1)}>
@@ -82,12 +93,22 @@ export default function PricingPage() {
                 <li className="dim" style={vi(0)}><Check /><span>Tout le plan Pro, plus&nbsp;:</span></li>
                 {MAX.map((f, i) => <li key={f} style={vi(i + 1)}><Check /><span>{f}</span></li>)}
               </ul>
-              <a href={max.href} className="btn btn-p">{max.label}</a>
+              <a href={max.href} onClick={guard} className="btn btn-p">{max.label}</a>
             </div>
           </div>
 
+          {needsConsent && (
+            <div className="price-consent">
+              <label className="consent">
+                <input type="checkbox" checked={accepted} onChange={e => { setAccepted(e.target.checked); if (e.target.checked) setConsentMsg(false) }} />
+                <span>J’accepte les <a href="/cgv" target="_blank" rel="noopener">CGV</a> et je demande l’accès au service dès maintenant, pendant le délai de rétractation de 14 jours. Rien n’est prélevé pendant les 7 jours d’essai.</span>
+              </label>
+              {consentMsg && <div className="msg msg-err" role="alert">Coche la case pour accepter les CGV avant de choisir un plan.</div>}
+            </div>
+          )}
+
           <p className="price-note" data-reveal>
-            Une question sur les plans&nbsp;? Écris-nous à <a href="mailto:contact@getcaldra.com">contact@getcaldra.com</a>
+            Prix TTC par mois, sans engagement, TVA non applicable (art. 293 B du CGI). Conditions dans les <a href="/cgv">CGV</a>. Une question sur les plans&nbsp;? Écris-nous à <a href="mailto:contact@getcaldra.com">contact@getcaldra.com</a>
           </p>
         </div>
       </section>

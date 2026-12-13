@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /onboarding
+Disallow: /connect
+Disallow: /billing
+Disallow: /auth
+Disallow: /api/
+Disallow: /reset-password

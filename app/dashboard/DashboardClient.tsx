@@ -2805,6 +2805,12 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
                 </div>
               )
             })}
+            {/* Transparence (règlement européen sur l'IA, art. 50) et absence de conseil en investissement */}
+            {avail(view) && !cur.loading && cur.text && (
+              <div style={{ marginTop: 12, paddingTop: 10, borderTop: `.5px solid ${C.b}`, fontSize: 11.5, color: C.te, lineHeight: 1.5 }}>
+                Rédigé par une IA à partir de tes chiffres, à titre indicatif. Pas un conseil en investissement : les chiffres de l’application font foi.
+              </div>
+            )}
           </div>
         </div>,
         document.body
@@ -2818,25 +2824,40 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
   const C = useContext(ThemeCtx)
   const [plan] = useState(initialPlan)
   const [loading, setLoading] = useState<string | null>(null)
+  const [billErr, setBillErr] = useState('')
+  const [accepted, setAccepted] = useState(false)
 
   async function checkout(planKey: string) {
-    setLoading(planKey)
+    // Déjà abonné : le plan change sur l'abonnement en cours (jamais un second abonnement).
+    if (isPaidPlan(plan)) {
+      const name = planKey === 'max' ? 'Max (29 € par mois)' : 'Pro (19 € par mois)'
+      if (!window.confirm(`Passer au plan ${name} ? Le changement est immédiat. La différence de prix est calculée au prorata des jours restants et apparaît sur ta prochaine facture.`)) return
+    }
+    else if (!accepted) { setBillErr('Coche la case pour accepter les CGV avant de choisir un plan.'); return }
+    setLoading(planKey); setBillErr('')
     try {
       const res = await fetch('/api/billing/checkout', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: planKey }),
+        body: JSON.stringify({ plan: planKey, consent: accepted }),
       })
-      const d = await res.json()
-      if (d.url) window.location.href = d.url
+      const d = await res.json().catch(() => ({}))
+      if (d.url) { window.location.href = d.url; return }
+      if (d.switched) { window.location.href = '/dashboard?tab=billing'; return }
+      setBillErr(typeof d.error === 'string' ? d.error : 'Le paiement est indisponible pour le moment. Réessaie dans un instant.')
+    } catch {
+      setBillErr('Le paiement est indisponible pour le moment. Réessaie dans un instant.')
     } finally { setLoading(null) }
   }
 
   async function portal() {
-    setLoading('portal')
+    setLoading('portal'); setBillErr('')
     try {
       const res = await fetch('/api/billing/portal', { method: 'POST' })
-      const d = await res.json()
-      if (d.url) window.location.href = d.url
+      const d = await res.json().catch(() => ({}))
+      if (d.url) { window.location.href = d.url; return }
+      setBillErr(typeof d.error === 'string' ? d.error : 'Le portail d’abonnement est indisponible. Réessaie dans un instant.')
+    } catch {
+      setBillErr('Le portail d’abonnement est indisponible. Réessaie dans un instant.')
     } finally { setLoading(null) }
   }
 
@@ -2865,11 +2886,20 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
           <p>{curName ? `Tu es sur le plan ${curName}.` : 'Choisis le plan qui correspond à ta façon de trader.'} {isPaid ? 'Change de plan ou résilie à tout moment, sans engagement.' : '7 jours d’essai gratuit sur les deux plans.'}</p>
         </div>
         {isPaid && (
-          <div className="sl-top-r">
+          <div className="sl-top-r" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn btn-s" onClick={portal} disabled={loading === 'portal'}>{loading === 'portal' ? 'Ouverture…' : 'Gérer l’abonnement'}</button>
+            {/* Résiliation en ligne (art. L215-1-1 du Code de la consommation) */}
+            <a className="btn btn-s" href="/resiliation">Résilier mon abonnement</a>
           </div>
         )}
       </div>
+      {!isPaid && (
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 16, fontSize: 13.5, lineHeight: 1.55, color: C.tm, cursor: 'pointer' }}>
+          <input type="checkbox" checked={accepted} onChange={e => { setAccepted(e.target.checked); if (e.target.checked) setBillErr('') }} style={{ flex: 'none', width: 16, height: 16, marginTop: 2, accentColor: C.tx, cursor: 'pointer' }} />
+          <span>J’accepte les <a href="/cgv" target="_blank" rel="noopener" style={{ color: C.tx, textDecoration: 'underline', textUnderlineOffset: 3 }}>CGV</a> et je demande l’accès au service dès maintenant, pendant le délai de rétractation de 14 jours. Rien n’est prélevé pendant les 7 jours d’essai.</span>
+        </label>
+      )}
+      {billErr && <div className="callout" style={{ marginBottom: 16, color: DANGER }}><div>{billErr}</div></div>}
 
       <section className="pl-grid">
         {plans.map(p => {
@@ -2903,8 +2933,8 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
       <div className="callout">
         <span style={{ display: 'flex', color: C.tm, marginTop: 1 }}><Ico name="billing" size={16} /></span>
         <div>{isPaid
-          ? 'Paiement sécurisé par Stripe. Factures, moyen de paiement et résiliation se gèrent dans « Gérer l’abonnement ».'
-          : '7 jours d’essai gratuit sur Pro et Max. La carte est demandée au départ et le premier débit a lieu à J+7, sauf résiliation avant.'}</div>
+          ? 'Paiement sécurisé par Stripe. Factures et carte bancaire dans « Gérer l’abonnement ». « Résilier mon abonnement » arrête les prélèvements à la fin de la période payée. Prix TTC, TVA non applicable (art. 293 B du CGI).'
+          : '7 jours d’essai gratuit sur Pro et Max. La carte est demandée au départ et le premier débit a lieu à J+7, sauf résiliation avant. Sans engagement, prix TTC, TVA non applicable (art. 293 B du CGI). Détails dans les CGV.'}</div>
       </div>
     </div>
   )
@@ -4266,6 +4296,10 @@ export default function DashboardClient({
     } else if (p.get('mt5') === 'connected' || p.get('ibkr') === 'connected' || p.get('tab') === 'integrations') {
       // Retour depuis une page /connect/* (connexion faite ou abandonnée) : on rouvre Intégrations.
       setActiveTab('integrations')
+      window.history.replaceState({}, '', '/dashboard')
+    } else if (p.get('tab') === 'billing') {
+      // Retour du portail Stripe ou changement de plan : on rouvre Abonnement.
+      setActiveTab('billing')
       window.history.replaceState({}, '', '/dashboard')
     }
   }, [])

@@ -1,0 +1,7 @@
+# Signalement de failles de sécurité : merci d'écrire avant toute divulgation,
+# sans exploiter la faille ni accéder aux données d'autres utilisateurs.
+Contact: mailto:contact@getcaldra.com
+Expires: 2027-12-13T00:00:00.000Z
+Preferred-Languages: fr, en
+Canonical: https://www.getcaldra.com/.well-known/security.txt
+Policy: https://www.getcaldra.com/cgu

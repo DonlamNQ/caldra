@@ -1,75 +1,57 @@
+import type { Metadata } from 'next'
+import { LegalShell } from '@/components/site/LegalShell'
+import { LEGAL } from '@/lib/legal'
+
+export const metadata: Metadata = {
+  title: 'Mentions légales · Caldra',
+  description: 'Éditeur, hébergement et informations légales du site Caldra.',
+}
+
 export default function MentionsLegales() {
   return (
-    <>
-      <style dangerouslySetInnerHTML={{ __html: `
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&display=swap');
-        *{box-sizing:border-box;margin:0;padding:0}
-        body{background:#08080d;color:#e2e8f0;font-family:'DM Sans',sans-serif}
-        a{color:rgba(124,58,237,.8);text-decoration:none}
-        a:hover{text-decoration:underline}
-        h1{font-size:clamp(1.6rem,3vw,2.2rem);font-weight:200;letter-spacing:-1px;color:#fff;margin-bottom:2rem;line-height:1.1}
-        h2{font-size:1rem;font-weight:500;color:rgba(226,232,240,.75);margin:2rem 0 .75rem;letter-spacing:.5px}
-        p,li{font-size:14px;color:rgba(226,232,240,.5);line-height:1.8;font-weight:300}
-        li{margin-left:1.25rem;margin-bottom:.35rem}
-        .tag{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(124,58,237,.55);margin-bottom:1rem}
-      ` }} />
-      <nav style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1.25rem 3rem', borderBottom: '.5px solid rgba(255,255,255,.07)', backdropFilter: 'blur(16px)', background: 'rgba(8,8,13,.9)', fontFamily: "'DM Sans',sans-serif" }}>
-        <a href="/" style={{ fontWeight: 300, fontSize: 14, letterSpacing: 5, textTransform: 'uppercase', color: '#fff', textDecoration: 'none' }}>
-          Cald<span style={{ color: '#7c3aed' }}>ra</span>
-        </a>
-        <a href="/" style={{ fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: 'rgba(226,232,240,.4)', padding: '7px 16px', border: '.5px solid rgba(255,255,255,.12)', borderRadius: 4 }}>← Retour</a>
-      </nav>
+    <LegalShell
+      current="/mentions-legales"
+      kicker="Légal"
+      title="Mentions légales"
+      updated={LEGAL.updatedLabel}
+      intro="Informations prévues par la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l’économie numérique."
+    >
+      <h2>Éditeur du site</h2>
+      <p>
+        Le site <a href={LEGAL.site}>getcaldra.com</a> et le service Caldra sont édités par {LEGAL.publisher}, {LEGAL.status}.
+      </p>
+      <ul>
+        <li>SIREN : {LEGAL.siren}{LEGAL.registration ? `, ${LEGAL.registration}` : ''}</li>
+        <li>Adresse : {LEGAL.address}</li>
+        <li>Email : <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a></li>
+        {LEGAL.phone && <li>Téléphone : {LEGAL.phone}</li>}
+        <li>{LEGAL.vat}</li>
+        <li>Directeur de la publication : {LEGAL.director}</li>
+      </ul>
 
-      <main style={{ maxWidth: 720, margin: '0 auto', padding: '9rem 2rem 5rem' }}>
-        <div className="tag">Légal</div>
-        <h1>Mentions légales &amp;<br />Conditions d&rsquo;utilisation</h1>
+      <h2>Hébergement</h2>
+      <p>Le site et l’application sont hébergés par {LEGAL.host.name}, {LEGAL.host.address} (<a href={LEGAL.host.contact}>vercel.com/contact</a>).</p>
+      <p>Les données des comptes sont hébergées par {LEGAL.dataHost.name}, {LEGAL.dataHost.address}. Elles sont stockées dans l’{LEGAL.dataHost.location}.</p>
+      <p>Le nom de domaine et la diffusion du site passent par Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, États-Unis.</p>
 
-        <h2>1. Éditeur du site</h2>
-        <p>Caldra est édité par Alhamdou KONE, entrepreneur individuel (micro-entreprise).<br />
-        SIREN : 107 165 649<br />
-        Siège / domiciliation : 47 rue Vivienne, 75002 Paris<br />
-        Directeur de la publication : Alhamdou KONE<br />
-        Email de contact : <a href="mailto:contact@getcaldra.com">contact@getcaldra.com</a><br />
-        Site web : <a href="https://getcaldra.com">getcaldra.com</a><br />
-        TVA non applicable, article 293 B du CGI.</p>
+      <h2>Absence de conseil en investissement</h2>
+      <div className="lg-box warn">
+        <p>Caldra est un outil d’analyse du comportement de trading. Caldra n’est ni un conseiller en investissements financiers, ni un prestataire de services d’investissement, et n’est pas enregistré à ce titre auprès de l’Autorité des marchés financiers. Caldra ne passe aucun ordre, ne gère aucun fonds et ne recommande l’achat ou la vente d’aucun instrument financier.</p>
+        <p>Le trading de produits à effet de levier (CFD, futures, forex, cryptoactifs) comporte un risque élevé de perte en capital. Les alertes, scores, rapports et débriefs de Caldra décrivent des comportements passés et ne garantissent aucun résultat.</p>
+      </div>
 
-        <h2>2. Hébergement</h2>
-        <p>Le site est hébergé par Vercel Inc., 340 Pine Street, Suite 700, San Francisco, CA 94104, États-Unis.</p>
+      <h2>Propriété intellectuelle</h2>
+      <p>Le site, l’application, leurs textes, interfaces, logos, détecteurs et algorithmes sont protégés par le droit d’auteur et appartiennent à l’éditeur. Toute reproduction ou extraction, même partielle, sans autorisation écrite est interdite. Les données de trading importées par un utilisateur restent sa propriété.</p>
 
-        <h2>3. Propriété intellectuelle</h2>
-        <p>L'ensemble du contenu de ce site (textes, images, algorithmes, interfaces) est la propriété exclusive de Caldra. Toute reproduction, même partielle, est interdite sans autorisation écrite préalable.</p>
+      <h2>Marques citées</h2>
+      <p>MetaTrader, cTrader, Interactive Brokers, Tradovate, NinjaTrader, FTMO et les autres noms de plateformes, de courtiers ou de sociétés de financement cités sur le site sont des marques de leurs propriétaires respectifs. Leur mention indique seulement une compatibilité technique. Caldra n’est ni affilié à ces sociétés, ni approuvé ou parrainé par elles.</p>
 
-        <h2>4. Conditions d&rsquo;utilisation</h2>
-        <p>En utilisant Caldra, vous acceptez les présentes conditions :</p>
-        <ul style={{ marginTop: '.75rem' }}>
-          <li>Le service est fourni à titre de <strong style={{ color: 'rgba(226,232,240,.65)' }}>surveillance comportementale</strong> et ne constitue pas un conseil financier.</li>
-          <li>Caldra ne peut être tenu responsable des décisions de trading prises à partir de ses alertes.</li>
-          <li>L'accès au service est réservé aux personnes majeures.</li>
-          <li>Tout usage frauduleux ou malveillant entraîne la résiliation immédiate du compte.</li>
-        </ul>
+      <h2>Signalement et contact</h2>
+      <p>Pour signaler un contenu illicite, une faille de sécurité ou exercer un droit sur ses données, il suffit d’écrire à <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a>. Les failles de sécurité peuvent aussi être signalées selon les règles publiées dans <a href="/.well-known/security.txt">security.txt</a>.</p>
+      <p>Ce point de contact unique sert aussi aux autorités des États membres et à la Commission européenne au sens de l’article 11 du règlement (UE) 2022/2065 sur les services numériques. Langues acceptées : français et anglais.</p>
 
-        <h2>5. Abonnements et résiliation</h2>
-        <p>Les abonnements sont mensuels et résiliables à tout moment depuis la page Billing. La résiliation prend effet à la fin de la période en cours. Aucun remboursement n'est effectué pour une période déjà commencée.</p>
-
-        <h2>6. Limitation de responsabilité</h2>
-        <p>Caldra est un outil d'aide à la discipline de trading. Les performances passées ne préjugent pas des performances futures. L'utilisateur reste seul responsable de ses décisions d'investissement.</p>
-
-        <h2>7. Droit applicable</h2>
-        <p>Les présentes conditions sont soumises au droit français. Tout litige relève de la compétence des tribunaux français.</p>
-
-        <div style={{ marginTop: '3rem', paddingTop: '2rem', borderTop: '.5px solid rgba(255,255,255,.07)', fontSize: 13, color: 'rgba(226,232,240,.25)' }}>
-          Dernière mise à jour : mai 2026
-        </div>
-      </main>
-
-      <footer style={{ borderTop: '.5px solid rgba(255,255,255,.07)', padding: '1.5rem 3rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'rgba(226,232,240,.2)', fontSize: 12, fontFamily: "'DM Sans',sans-serif" }}>
-        <span>© 2026 Caldra</span>
-        <div style={{ display: 'flex', gap: '2rem' }}>
-          <a href="/mentions-legales" style={{ color: 'rgba(226,232,240,.35)' }}>CGU</a>
-          <a href="/confidentialite" style={{ color: 'rgba(226,232,240,.35)' }}>Confidentialité</a>
-          <a href="/support" style={{ color: 'rgba(226,232,240,.35)' }}>Support</a>
-        </div>
-      </footer>
-    </>
+      <h2>Documents applicables</h2>
+      <p>L’utilisation du service est encadrée par les <a href="/cgu">conditions générales d’utilisation</a>, les abonnements par les <a href="/cgv">conditions générales de vente</a>. Le traitement des données personnelles est décrit dans la <a href="/confidentialite">politique de confidentialité</a> et l’usage des cookies dans la page <a href="/cookies">cookies</a>.</p>
+    </LegalShell>
   )
 }

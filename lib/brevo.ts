@@ -1,6 +1,7 @@
 import { groupNotif, alertNotif, notifIcon } from './notifContent'
 import { alertLabel } from './alertLabels'
 import { isAllowedWebhookUrl, isTelegramBotToken, isTelegramChatId } from './validate'
+import { LEGAL } from './legal'
 import { emailLayout, kicker, h1, p, button, stats as statRow, note, quote, esc, money, APP_URL, SUPPORT_EMAIL } from './emailLayout'
 
 // Envoi Brevo commun. Les réponses aux emails partent vers le support (replyTo) :
@@ -354,7 +355,7 @@ export async function sendSubscriptionCanceledEmail(opts: { email: string; name?
   if (!opts.email) return false
   const first = firstNameOf(opts.name)
   const until = opts.accessUntil && opts.accessUntil.getTime() > Date.now()
-    ? `Tu gardes l’accès jusqu’au ${frDate(opts.accessUntil)} inclus, puis aucun nouveau prélèvement ne sera fait.`
+    ? `Tu gardes l’accès jusqu’au ${frDate(opts.accessUntil)} inclus, puis aucun nouveau prélèvement ne sera fait. Jusqu’à cette date, tu peux réactiver ton abonnement dans « Gérer l’abonnement ».`
     : 'Aucun nouveau prélèvement ne sera fait.'
   return brevoSend({
     sender: SENDER,
@@ -373,4 +374,95 @@ export async function sendSubscriptionCanceledEmail(opts: { email: string; name?
       footer: 'Tu reçois cet email car un abonnement Caldra lié à cette adresse vient d’être résilié. Garde-le : il fait foi de ta résiliation.',
     }),
   }, 'sendSubscriptionCanceledEmail')
+}
+
+/**
+ * Confirmation du contrat sur support durable (Code de la consommation, art. L221-13) :
+ * reprend les informations essentielles des CGV et le formulaire de rétractation,
+ * envoyée dès la souscription (avant le premier prélèvement).
+ */
+export async function sendSubscriptionConfirmationEmail(opts: {
+  email: string; name?: string | null; planName: string; amount: string
+  trialEnd: Date | null; subscribedAt: Date; discounted: boolean
+}): Promise<boolean> {
+  if (!opts.email) return false
+  const first = firstNameOf(opts.name)
+  const seller = `${LEGAL.brand}, ${esc(LEGAL.publisher)}, ${esc(LEGAL.status)}, SIREN ${LEGAL.siren}, ${esc(LEGAL.address)}, ${LEGAL.email}`
+  const trial = opts.trialEnd
+    ? `Ton essai gratuit court jusqu’au ${frDate(opts.trialEnd)}. Le premier prélèvement de ${esc(opts.amount)}${opts.discounted ? ' (remise de ton code promo déduite)' : ''} aura lieu ce jour-là, puis chaque mois à la même date. Un rappel t’est envoyé avant.`
+    : `Le prélèvement de ${esc(opts.amount)}${opts.discounted ? ' (remise de ton code promo déduite)' : ''} a lieu aujourd’hui, puis chaque mois à la même date.`
+  const mediator = LEGAL.mediator
+    ? `En cas de litige non résolu avec nous, tu peux saisir gratuitement le médiateur de la consommation : ${esc(LEGAL.mediator.name)}, ${esc(LEGAL.mediator.address)}, ${esc(LEGAL.mediator.url)}.`
+    : ''
+  const form = [
+    `À l’attention de ${LEGAL.publisher} (${LEGAL.brand}), ${LEGAL.address}, ${LEGAL.email} :`,
+    'Je vous notifie par la présente ma rétractation du contrat portant sur la prestation de services ci-dessous :',
+    `Abonnement ${opts.planName}, commandé le ${frDate(opts.subscribedAt)}.`,
+    'Nom du consommateur :',
+    'Adresse du consommateur :',
+    'Signature du consommateur (uniquement en cas de notification sur papier) :',
+    'Date :',
+  ].map(l => esc(l)).join('<br>')
+
+  return brevoSend({
+    sender: SENDER,
+    replyTo: REPLY_TO,
+    to: [{ email: opts.email }],
+    subject: `Ton abonnement Caldra ${opts.planName} est confirmé`,
+    htmlContent: emailLayout({
+      preheader: `Abonnement ${opts.planName} : ${opts.amount} par mois, sans engagement. Garde cet email.`,
+      body: [
+        kicker('Abonnement'),
+        h1(`Bienvenue dans le plan ${esc(opts.planName)}`),
+        p(`${first ? `${esc(first)}, ton` : 'Ton'} abonnement est confirmé le ${frDate(opts.subscribedAt)}. Garde cet email : il récapitule ton contrat.`),
+        statRow([
+          { label: 'Plan', value: esc(opts.planName) },
+          { label: 'Prix', value: esc(opts.amount), unit: ' / mois' },
+        ]),
+        p(trial),
+        p(`Abonnement mensuel sans engagement, renouvelé automatiquement chaque mois. Résiliation à tout moment, en ligne : menu Abonnement, « Résilier mon abonnement », ou la page <a href="${APP_URL}/resiliation" style="color:#ffffff">getcaldra.com/resiliation</a>. Elle prend effet à la fin de la période en cours, sans autre prélèvement.`),
+        p(`<b style="color:#ffffff;font-weight:500">Droit de rétractation.</b> Tu disposes de 14 jours à compter du ${frDate(opts.subscribedAt)} pour te rétracter, sans motif, par email à ${LEGAL.email} ou avec le formulaire ci-dessous. Tu as demandé l’accès au service dès maintenant : pendant l’essai gratuit, rien n’est dû ; après le premier prélèvement, on te rembourse sous 14 jours, déduction faite des jours d’abonnement payant déjà écoulés.`),
+        note(`<b style="color:#ffffff;font-weight:500">Formulaire de rétractation</b><br>(à remplir et renvoyer seulement si tu veux te rétracter)<br><br>${form}`),
+        p(`Conditions générales de vente en vigueur (version ${LEGAL.termsVersion}) : <a href="${APP_URL}/cgv" style="color:#ffffff">getcaldra.com/cgv</a>. ${LEGAL.vat}.`, true),
+        mediator ? p(mediator, true) : '',
+        p(`Vendeur : ${seller}.`, true),
+        button('Ouvrir Caldra', `${APP_URL}/dashboard`),
+      ].filter(Boolean).join('\n'),
+      footer: 'Tu reçois cet email car tu viens de souscrire un abonnement Caldra avec cette adresse.',
+    }),
+  }, 'sendSubscriptionConfirmationEmail')
+}
+
+/**
+ * Copie au support d'une demande de résiliation faite sans connexion (page
+ * /resiliation) : trace de la notification et suivi manuel si l'email saisi ne
+ * correspond à aucun abonnement en cours.
+ */
+export async function sendCancellationRequestToSupport(opts: {
+  firstName: string; lastName: string; email: string; contract: string; outcome: string
+}): Promise<boolean> {
+  const supportInbox = process.env.SUPPORT_INBOX_EMAIL || SUPPORT_EMAIL
+  const at = new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })
+  return brevoSend({
+    sender: SENDER,
+    to: [{ email: supportInbox }],
+    replyTo: { email: opts.email, name: `${opts.firstName} ${opts.lastName}`.slice(0, 120) },
+    subject: `Résiliation demandée en ligne : ${opts.email}`,
+    htmlContent: emailLayout({
+      preheader: `Demande de résiliation sans connexion, ${at}.`,
+      body: [
+        kicker('Résiliation'),
+        h1('Demande de résiliation reçue'),
+        p(`Reçue le ${esc(at)} (heure de Paris) depuis la page Résilier votre contrat.`),
+        note([
+          `Nom : ${esc(opts.firstName)} ${esc(opts.lastName)}`,
+          `Email du compte : ${esc(opts.email)}`,
+          `Contrat indiqué : ${esc(opts.contract)}`,
+          `Traitement automatique : ${esc(opts.outcome)}`,
+        ].join('<br>')),
+        p('Si aucun abonnement n’a été trouvé, réponds à cet email pour retrouver le compte et confirmer la résiliation par écrit.', true),
+      ].join('\n'),
+      footer: 'Email interne envoyé au support de Caldra.',
+    }),
+  }, 'sendCancellationRequestToSupport')
 }
