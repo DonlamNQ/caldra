@@ -428,7 +428,7 @@ grant select (id, user_id, mode, environment, status, last_sync_at, account_name
   on tradovate_accounts to authenticated;
 
 -- ============================================================
--- v2.26 à v2.28 : fichiers séparés dans lib/migrations, déjà appliqués en prod.
+-- v2.26 à v2.29 : fichiers séparés dans lib/migrations, déjà appliqués en prod.
 -- Sur une base neuve, les exécuter dans cet ordre après ce fichier :
 --   v2.26 tradovate_mcp.sql               connexion directe Tradovate (serveur MCP)
 --   v2.27 auth_code_claim.sql             confirmation d'inscription dans un autre navigateur
@@ -437,4 +437,6 @@ grant select (id, user_id, mode, environment, status, last_sync_at, account_name
 --         anonyme, fonctions de trigger non appelables, tables héritées rangées dans
 --         le schéma legacy. Toute nouvelle table : RLS + policy select_own + grants
 --         de colonnes si elle contient un secret (voir la fin de ce fichier v2.28).
+--   v2.29 drop_legacy_v2_29.sql           tables héritées et schéma legacy supprimés
+--         définitivement (2026-12-13).
 -- ============================================================

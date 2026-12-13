@@ -6,8 +6,9 @@
   lecture par table limitée à l'utilisateur, aucune écriture depuis le navigateur,
   aucun accès anonyme, colonnes secrètes masquées par des droits par colonne (mots de
   passe chiffrés, jetons, empreintes de clés, webhooks, bot Telegram), fonctions de
-  trigger non appelables, anciennes tables rangées dans le schéma `legacy` (à
-  supprimer après accord : `drop schema legacy cascade;`).
+  trigger non appelables. Anciennes tables (`profiles`, `session_scores`,
+  `ctrader_connections` avec des jetons cTrader en clair) supprimées définitivement
+  le 13/12/2026 (migration v2.29).
 - **Écritures** : uniquement par le serveur (clé service), jamais exposée au navigateur.
 - **Entrées** : valeurs bornées (règles), formats vérifiés (fuseau horaire, heures,
   serveur MT5, jetons), tailles limitées, messages d'erreur génériques (aucun détail
