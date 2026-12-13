@@ -2662,6 +2662,8 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
   const [store, setStore] = useState<Record<string, { text?: string; loading?: boolean; error?: string }>>({})
   const [seen, setSeen] = useState(true)
   const [ended, setEnded] = useState(false)
+  const btnRef = useRef<HTMLButtonElement>(null)
+  const [pos, setPos] = useState({ top: 54, right: 16 })
 
   useEffect(() => {
     if (!sessionEnd) { setEnded(false); return }
@@ -2709,6 +2711,14 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
     const willOpen = !open
     setOpen(willOpen)
     if (willOpen) {
+      // Sous le bouton, où qu'il soit (barre du haut sur ordinateur, barre mobile sur téléphone),
+      // sans déborder de l'écran (largeur du panneau : min(380 px, écran − 24 px)).
+      const r = btnRef.current?.getBoundingClientRect()
+      if (r) {
+        const vw = window.innerWidth
+        const w = Math.min(380, vw - 24)
+        setPos({ top: Math.round(r.bottom + 8), right: Math.round(Math.min(Math.max(12, vw - r.right), vw - w - 12)) })
+      }
       if (avail(view) && !store[view]?.text && !store[view]?.loading) load(view)
       if (!seen) { setSeen(true); try { localStorage.setItem(seenKey, '1') } catch {} }
     }
@@ -2732,7 +2742,7 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
 
   return (
     <div style={{ position: 'relative', marginLeft: 6, fontFamily: SANS }}>
-      <button className="cd-icbtn" onClick={toggle} title="Débriefs IA" aria-label="Débriefs IA" aria-expanded={open} style={{
+      <button ref={btnRef} className="cd-icbtn" onClick={toggle} title="Débriefs IA" aria-label="Débriefs IA" aria-expanded={open} style={{
         position: 'relative', background: open ? C.b2 : undefined, color: open || (!seen && dailyReady) ? C.tx : undefined,
         transition: 'color .15s, background .15s', WebkitTapHighlightColor: 'transparent',
       }}>
@@ -2743,7 +2753,7 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
       </button>
       {open && createPortal(
         <div style={{
-          position: 'fixed', top: 54, right: 16, width: 'min(380px, calc(100vw - 24px))',
+          position: 'fixed', top: pos.top, right: pos.right, width: 'min(380px, calc(100vw - 24px))',
           maxHeight: '72vh', display: 'flex', flexDirection: 'column', background: C.sf,
           border: `.5px solid ${C.b2}`, borderRadius: 16, overflow: 'hidden',
           boxShadow: C.shPop, zIndex: 100000, animation: 'fadeUp .18s ease', fontFamily: SANS,
@@ -4279,6 +4289,17 @@ export default function DashboardClient({
 
   const [topbarH, setTopbarH] = useState(0)   // hauteur de la topbar fixe sur mobile → décalage du contenu
   const topbarRef = useRef<HTMLDivElement>(null)
+  // Même seuil que le CSS (900 px) : sous ce seuil la barre du haut est masquée et c'est la barre
+  // mobile qui porte les icônes. Le menu des débriefs n'est rendu qu'à un endroit à la fois
+  // (deux instances généreraient deux fois le débrief du jour).
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width:900px)')
+    const upd = () => setNarrow(mq.matches)
+    upd()
+    mq.addEventListener('change', upd)
+    return () => mq.removeEventListener('change', upd)
+  }, [])
 
   const notifDelay = useRef(0)
   const notifReset = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -4780,7 +4801,7 @@ export default function DashboardClient({
               <b>{NAV_GROUPS.flatMap(g => g.items).find(i => i.id === activeTab)?.label ?? ''}</b>
             </div>
             <div className="cd-head-r">
-              {isMaxPlan(plan) && <DebriefMenu tradesToday={stats.total_trades} sessionEnd={liveRules?.session_end ?? null} />}
+              {isMaxPlan(plan) && !narrow && <DebriefMenu tradesToday={stats.total_trades} sessionEnd={liveRules?.session_end ?? null} />}
               <span className="cd-pill" style={{ textTransform: 'capitalize' as const }}>{displayDate}</span>
               <span className="cd-pill" style={{ color: connected ? C.g : C.o, borderColor: connected ? `${C.g}40` : `${C.o}40` }}>
                 <span className="cd-dot" style={{ background: 'currentColor', width: 6, height: 6 }} />{connected ? 'En direct' : 'Synchro'}
@@ -4796,6 +4817,7 @@ export default function DashboardClient({
               {notifPerm !== 'granted' && notifPerm !== 'denied' && (
                 <button className="cd-icbtn" style={{ color: C.red }} aria-label="Activer les notifications" onClick={requestNotifPermission}><Ico name="bell" /></button>
               )}
+              {isMaxPlan(plan) && narrow && <DebriefMenu tradesToday={stats.total_trades} sessionEnd={liveRules?.session_end ?? null} />}
               <button className="cd-icbtn" aria-label="Changer de thème" onClick={toggleTheme}><Ico name={theme === 'dark' ? 'sun' : 'moon'} /></button>
               <button className="cd-icbtn" aria-label="Déconnexion" onClick={signOut}><Ico name="logout" /></button>
             </div>

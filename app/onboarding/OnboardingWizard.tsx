@@ -37,7 +37,9 @@ interface Answers {
   phase: 'p1' | 'p2'
   pf: PfVals | null            // règles du challenge saisies (null = valeurs les plus courantes)
   size: number | null
-  style: Style | null
+  style: Style | 'own' | null  // 'own' : le trader fixe lui-même son rythme
+  ownTrades: number | null     // rythme personnalisé : trades max par session
+  ownGap: number | null        // rythme personnalisé : délai entre deux entrées, en secondes
   pains: Pain[]
   daily: number | null
   risk: number | null
@@ -48,7 +50,7 @@ interface Answers {
 }
 
 const EMPTY: Answers = {
-  account: null, steps: null, phase: 'p1', pf: null, size: null, style: null, pains: [],
+  account: null, steps: null, phase: 'p1', pf: null, size: null, style: null, ownTrades: null, ownGap: null, pains: [],
   daily: null, risk: null, losses: null, hours: null, start: '09:00', end: '17:30',
 }
 
@@ -83,6 +85,16 @@ const DAILY = [{ v: 1, sub: 'Très prudent' }, { v: 2, sub: 'Prudent' }, { v: 3,
 const RISK = [{ v: 0.25, sub: 'Très prudent' }, { v: 0.5, sub: 'Prudent' }, { v: 1, sub: 'Standard' }, { v: 2, sub: 'Large' }]
 const LOSSES = [2, 3, 4, 5]
 
+// Réponses libres : mêmes bornes que le formulaire Règles du dashboard.
+type FreeKey = 'daily' | 'risk' | 'losses'
+const BOUNDS = {
+  daily: { min: 0.1, max: 20 },
+  risk: { min: 0.1, max: 10 },
+  losses: { min: 1, max: 20 },
+  trades: { min: 1, max: 100 },
+  gap: { min: 0, max: 60 },   // minutes
+}
+
 // Sessions de marché exprimées dans LEUR fuseau, converties dans celui du trader.
 const HOURS: { id: string; label: string; from: [string, string]; to: [string, string] }[] = [
   { id: 'london', label: 'Session de Londres', from: ['08:00', 'Europe/London'], to: ['16:30', 'Europe/London'] },
@@ -102,8 +114,10 @@ const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 // Espace insécable avant € et % : jamais de symbole seul en début de ligne.
 const eur = (n: number) => `${nf.format(Math.round(n))}\u00a0€`
 const pct = (n: number) => `${String(n).replace('.', ',')}\u00a0%`
-const gapLabel = (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`)
+const gapLabel = (s: number) => (s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`)
 const tzCity = (tz: string) => (tz.split('/').pop() || tz).replace(/_/g, ' ')
+// « heure de Paris », « heure d’Istanbul ».
+const tzHour = (tz: string) => { const c = tzCity(tz); return `heure ${/^[aeiouyàâéèêîôû]/i.test(c) ? `d’${c}` : `de ${c}`}` }
 
 function convertTime(hhmm: string, fromTz: string, toTz: string): string {
   const now = Date.now()
@@ -115,7 +129,7 @@ function convertTime(hhmm: string, fromTz: string, toTz: string): string {
 const hoursRange = (h: typeof HOURS[number], tz: string) => ({ start: convertTime(h.from[0], h.from[1], tz), end: convertTime(h.to[0], h.to[1], tz) })
 
 const isProp = (a: Answers) => a.account === 'challenge' || a.account === 'funded'
-const styleOf = (a: Answers) => STYLES.find(s => s.id === (a.style ?? 'day'))!
+const styleOf = (a: Answers) => STYLES.find(s => s.id === a.style) ?? STYLES[1]
 // Un compte financé a déjà passé l'évaluation : on garde le modèle 2 étapes par défaut.
 const stepsOf = (a: Answers): 1 | 2 => (a.account === 'challenge' && a.steps === 1 ? 1 : 2)
 
@@ -171,13 +185,15 @@ function computeFlow(a: Answers, skipNotif: boolean): StepId[] {
 function rulesOf(a: Answers) {
   const pf = pfOf(a)
   const st = styleOf(a)
+  // Rythme personnalisé : les valeurs du trader priment, ses difficultés ne les resserrent pas.
+  const own = a.style === 'own' && a.ownTrades != null && a.ownGap != null
   return {
     account_size: a.size ?? 10000,
     max_daily_drawdown_pct: pf ? pf.daily : (a.daily ?? 3),
     max_risk_per_trade_pct: a.risk ?? 1,
     max_consecutive_losses: a.losses ?? 3,
-    max_trades_per_session: a.pains.includes('overtrade') ? st.tightTrades : st.trades,
-    min_time_between_entries_sec: a.pains.includes('reentry') ? st.tightGap : st.gap,
+    max_trades_per_session: own ? a.ownTrades! : a.pains.includes('overtrade') ? st.tightTrades : st.trades,
+    min_time_between_entries_sec: own ? a.ownGap! : a.pains.includes('reentry') ? st.tightGap : st.gap,
     session_start: a.start,
     session_end: a.end,
     require_stop_loss: a.pains.includes('stop'),
@@ -267,6 +283,9 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
   const [tz, setTz] = useState('Europe/Paris')
   const [skipNotif, setSkipNotif] = useState(false)
   const [customSize, setCustomSize] = useState('')
+  const [free, setFree] = useState<Record<FreeKey, string>>({ daily: '', risk: '', losses: '' })
+  const [own, setOwn] = useState({ trades: '', gap: '' })
+  const cusRef = useRef<HTMLInputElement>(null)   // champ de réponse libre de l'écran affiché
   const [pfDraft, setPfDraft] = useState<PfDraft>({ daily: '', total: '', target1: '', target2: '' })
   const [customHours, setCustomHours] = useState(false)
   const [hoursErr, setHoursErr] = useState('')
@@ -380,6 +399,56 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
     choose({ size: digits !== '' && n >= 100 && n <= 100000000 ? n : null })
   }
 
+  // Réponse libre (perte du jour, risque par trade, pertes d'affilée) : la valeur saisie devient
+  // la réponse dès qu'elle est dans les bornes. Un choix proposé efface la saisie.
+  function typeFree(k: FreeKey, raw: string) {
+    const v = k === 'losses' ? raw.replace(/\D/g, '').slice(0, 2) : raw.replace(/[^0-9.,]/g, '').slice(0, 5)
+    setFree(f => ({ ...f, [k]: v }))
+    const n = parsePct(v)
+    const ok = isFinite(n) && n >= BOUNDS[k].min && n <= BOUNDS[k].max && (k !== 'losses' || Number.isInteger(n))
+    choose({ [k]: ok ? n : null } as Partial<Answers>)
+  }
+  function pickPreset(k: FreeKey, v: number) {
+    setFree(f => ({ ...f, [k]: '' }))
+    choose({ [k]: v } as Partial<Answers>)
+  }
+  // Message seulement pour une valeur hors bornes (pas pendant la saisie de « 0, »).
+  function freeErr(k: FreeKey): string {
+    const n = parsePct(free[k])
+    if (!isFinite(n) || (n === 0 && k !== 'losses')) return ''
+    const { min, max } = BOUNDS[k]
+    if (n >= min && n <= max && (k !== 'losses' || Number.isInteger(n))) return ''
+    return k === 'losses' ? `Indique un nombre entre ${min} et ${max}.` : `Indique un pourcentage entre ${fmtNum(min)} et ${fmtNum(max)}\u00a0%.`
+  }
+
+  // Rythme personnalisé : pré-rempli avec le rythme actuel (celui du récap s'il existe déjà).
+  function pickOwn() {
+    const ans = aRef.current
+    if (ans.style === 'own') return
+    const r = rulesOf(ans)
+    const trades = ans.ownTrades ?? r.max_trades_per_session
+    const gap = ans.ownGap ?? r.min_time_between_entries_sec
+    setOwn({ trades: String(trades), gap: fmtNum(Math.round(gap / 6) / 10) })
+    choose({ style: 'own', ownTrades: trades, ownGap: gap })
+  }
+  function typeOwn(k: 'trades' | 'gap', raw: string) {
+    const v = k === 'trades' ? raw.replace(/\D/g, '').slice(0, 3) : raw.replace(/[^0-9.,]/g, '').slice(0, 4)
+    setOwn(o => ({ ...o, [k]: v }))
+    const n = parsePct(v)
+    const ok = isFinite(n) && n >= BOUNDS[k].min && n <= BOUNDS[k].max && (k !== 'trades' || Number.isInteger(n))
+    choose(k === 'trades' ? { ownTrades: ok ? n : null } : { ownGap: ok ? Math.round(n * 60) : null })
+  }
+  function ownErr(): string {
+    const t = parsePct(own.trades), g = parsePct(own.gap)
+    if (own.trades !== '' && !(Number.isInteger(t) && t >= BOUNDS.trades.min && t <= BOUNDS.trades.max)) return `Indique entre ${BOUNDS.trades.min} et ${BOUNDS.trades.max} trades par session.`
+    if (own.gap !== '' && !(isFinite(g) && g >= BOUNDS.gap.min && g <= BOUNDS.gap.max)) return `Indique un délai entre ${BOUNDS.gap.min} et ${BOUNDS.gap.max} minutes.`
+    return ''
+  }
+
+  // Entrée dans un champ : même effet que le bouton Continuer (s'il est actif).
+  const enterGo = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); keys.current.primary?.() } }
+  const focusFree = () => cusRef.current?.focus()
+
   function proceed() {
     if (busy.current) return
     busy.current = true
@@ -474,6 +543,22 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
 
   // ── Écrans ──
   function screen(): Screen {
+    // Ligne « Autre » d'une liste de pourcentages : son champ est la réponse libre.
+    const freeRow = (k: 'daily' | 'risk', i: number, aria: string) => {
+      const on = free[k] !== '' && a[k] != null
+      return (
+        <label className={`ob-opt ob-free${on ? ' on' : ''}`} style={{ '--i': i } as CSSProperties}>
+          <span className="ob-k" aria-hidden="true">{i + 1}</span>
+          <span className="ob-ot"><b>Autre</b></span>
+          {on && <span className="ob-oa">{eur(size * (a[k] as number) / 100)}</span>}
+          <span className="ob-fin">
+            <input ref={cusRef} inputMode="decimal" value={free[k]} aria-label={aria}
+              onChange={e => typeFree(k, e.target.value)} onKeyDown={enterGo} />
+            <i>%</i>
+          </span>
+        </label>
+      )
+    }
     switch (step) {
       case 'welcome':
         return {
@@ -516,7 +601,6 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: 'Ton compte',
           title: 'Sur quel compte tu trades ?',
-          sub: 'Un challenge prop firm a ses propres limites : Caldra les reprend.',
           body: (
             <div className="ob-opts">
               {ACCOUNTS.map((o, i) => <Opt key={o.id} i={i} on={a.account === o.id} label={o.label} sub={o.sub} onClick={() => choose({ account: o.id })} />)}
@@ -532,7 +616,6 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: 'Ton challenge',
           title: "Ton challenge se passe en combien d'étapes ?",
-          sub: 'Tu le trouves dans les conditions de ta prop firm.',
           body: (
             <>
               <div className="ob-opts">
@@ -557,31 +640,32 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         }
       }
 
-      case 'size':
+      case 'size': {
+        const ownSize = customSize !== '' ? !!a.size : !!a.size && !SIZES.includes(a.size)
         return {
           kicker: 'Ton compte',
           title: 'Quelle est la taille de ton compte ?',
-          sub: isProp(a) ? 'La taille de ton challenge ou de ton compte financé. Elle sert à traduire les pourcentages en euros.' : 'Sert à traduire tes limites en euros.',
           body: (
             <>
               <div className="ob-tiles">
                 {SIZES.map((v, i) => (
-                  <button key={v} type="button" className={`ob-tile${a.size === v ? ' on' : ''}`} style={{ '--i': i } as CSSProperties}
-                    aria-pressed={a.size === v} onClick={() => { setCustomSize(''); choose({ size: v }) }}>{eur(v)}</button>
+                  <button key={v} type="button" className={`ob-tile${a.size === v && !ownSize ? ' on' : ''}`} style={{ '--i': i } as CSSProperties}
+                    aria-pressed={a.size === v && !ownSize} onClick={() => { setCustomSize(''); choose({ size: v }) }}>{eur(v)}</button>
                 ))}
               </div>
-              <div className="ob-custom">
-                <input className="ob-in" inputMode="numeric" placeholder="Autre montant" aria-label="Autre montant, en euros"
+              <label className={`ob-custom${ownSize ? ' on' : ''}`}>
+                <span className="ob-custom-l">Autre montant</span>
+                <input ref={cusRef} className="ob-in" inputMode="numeric" aria-label="Autre montant, en euros"
                   value={customSize ? nf.format(customSizeNum) : (a.size && !SIZES.includes(a.size) ? nf.format(a.size) : '')}
-                  onChange={e => typeCustomSize(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter' && aRef.current.size) { e.preventDefault(); proceed() } }} />
+                  onChange={e => typeCustomSize(e.target.value)} onKeyDown={enterGo} />
                 <span className="ob-unit">€</span>
-              </div>
+              </label>
             </>
           ),
-          options: SIZES.map(v => () => { setCustomSize(''); choose({ size: v }) }),
+          options: [...SIZES.map(v => () => { setCustomSize(''); choose({ size: v }) }), focusFree],
           cta: { label: 'Continuer', onClick: proceed, disabled: !a.size },
         }
+      }
 
       case 'pfrules': {
         const funded = a.account === 'funded'
@@ -605,7 +689,6 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: funded ? 'Ton compte financé' : 'Ton challenge',
           title: funded ? 'Quelles sont les limites de ton compte ?' : 'Quelles sont les règles de ton challenge ?',
-          sub: 'Pré-rempli avec les valeurs les plus courantes. Remplace-les par celles de ta prop firm.',
           body: (
             <>
               <div className="ob-pf">
@@ -622,25 +705,48 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         }
       }
 
-      case 'style':
+      case 'style': {
+        const err = a.style === 'own' ? ownErr() : ''
         return {
           kicker: 'Ta façon de trader',
           title: 'Comment tu trades ?',
-          sub: 'Caldra en déduit un rythme normal pour toi : nombre de trades et délai entre deux entrées.',
           body: (
-            <div className="ob-opts">
-              {STYLES.map((o, i) => <Opt key={o.id} i={i} on={a.style === o.id} label={o.label} sub={o.sub} onClick={() => choose({ style: o.id })} />)}
-            </div>
+            <>
+              <div className="ob-opts">
+                {STYLES.map((o, i) => <Opt key={o.id} i={i} on={a.style === o.id} label={o.label} sub={o.sub} onClick={() => choose({ style: o.id })} />)}
+                <Opt i={STYLES.length} on={a.style === 'own'} label="Mon propre rythme" onClick={pickOwn} />
+              </div>
+              {a.style === 'own' && (
+                <div className="ob-pf ob-more">
+                  <label className="ob-pf-row" style={{ '--i': 0 } as CSSProperties}>
+                    <span className="ob-pf-l"><b>Trades max par session</b></span>
+                    <span className="ob-pf-in">
+                      <input ref={cusRef} inputMode="numeric" value={own.trades} aria-label="Trades max par session"
+                        onChange={e => typeOwn('trades', e.target.value)} onKeyDown={enterGo} />
+                    </span>
+                  </label>
+                  <label className="ob-pf-row" style={{ '--i': 1 } as CSSProperties}>
+                    <span className="ob-pf-l"><b>Délai entre deux trades</b></span>
+                    <span className="ob-pf-in">
+                      <input inputMode="decimal" value={own.gap} aria-label="Délai minimum entre deux trades, en minutes"
+                        onChange={e => typeOwn('gap', e.target.value)} onKeyDown={enterGo} />
+                      <i>min</i>
+                    </span>
+                  </label>
+                </div>
+              )}
+              {err && <p className="ob-err">{err}</p>}
+            </>
           ),
-          options: STYLES.map(o => () => choose({ style: o.id })),
-          cta: { label: 'Continuer', onClick: proceed, disabled: !a.style },
+          options: [...STYLES.map(o => () => choose({ style: o.id })), pickOwn],
+          cta: { label: 'Continuer', onClick: proceed, disabled: !a.style || (a.style === 'own' && (a.ownTrades == null || a.ownGap == null)) },
         }
+      }
 
       case 'pains':
         return {
           kicker: 'Ta façon de trader',
           title: "Qu'est-ce qui te coûte le plus ?",
-          sub: 'Choisis tout ce qui te ressemble. Caldra resserre la surveillance sur ces points.',
           body: (
             <div className="ob-opts">
               {PAINS.map((p, i) => <Opt key={p.id} i={i} multi on={a.pains.includes(p.id)} label={p.label} onClick={() => togglePain(p.id)} />)}
@@ -654,13 +760,16 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: 'Ton risque',
           title: 'Combien tu acceptes de perdre sur une journée, au maximum ?',
-          sub: 'Caldra te prévient à 80 % de cette limite, puis quand elle est atteinte.',
           body: (
-            <div className="ob-opts">
-              {DAILY.map((o, i) => <Opt key={o.v} i={i} on={a.daily === o.v} label={pct(o.v)} sub={o.sub} aside={eur(size * o.v / 100)} onClick={() => choose({ daily: o.v })} />)}
-            </div>
+            <>
+              <div className="ob-opts">
+                {DAILY.map((o, i) => <Opt key={o.v} i={i} on={a.daily === o.v && !free.daily} label={pct(o.v)} sub={o.sub} aside={eur(size * o.v / 100)} onClick={() => pickPreset('daily', o.v)} />)}
+                {freeRow('daily', DAILY.length, 'Autre perte max sur une journée, en pourcentage')}
+              </div>
+              {freeErr('daily') && <p className="ob-err">{freeErr('daily')}</p>}
+            </>
           ),
-          options: DAILY.map(o => () => choose({ daily: o.v })),
+          options: [...DAILY.map(o => () => pickPreset('daily', o.v)), focusFree],
           cta: { label: 'Continuer', onClick: proceed, disabled: !a.daily },
         }
 
@@ -668,13 +777,16 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: 'Ton risque',
           title: 'Et sur un seul trade ?',
-          sub: 'Le risque entre ton entrée et ton stop. Au-delà, Caldra signale un risque dépassé ou un stop non tenu.',
           body: (
-            <div className="ob-opts">
-              {RISK.map((o, i) => <Opt key={o.v} i={i} on={a.risk === o.v} label={pct(o.v)} sub={o.sub} aside={eur(size * o.v / 100)} onClick={() => choose({ risk: o.v })} />)}
-            </div>
+            <>
+              <div className="ob-opts">
+                {RISK.map((o, i) => <Opt key={o.v} i={i} on={a.risk === o.v && !free.risk} label={pct(o.v)} sub={o.sub} aside={eur(size * o.v / 100)} onClick={() => pickPreset('risk', o.v)} />)}
+                {freeRow('risk', RISK.length, 'Autre risque par trade, en pourcentage')}
+              </div>
+              {freeErr('risk') && <p className="ob-err">{freeErr('risk')}</p>}
+            </>
           ),
-          options: RISK.map(o => () => choose({ risk: o.v })),
+          options: [...RISK.map(o => () => pickPreset('risk', o.v)), focusFree],
           cta: { label: 'Continuer', onClick: proceed, disabled: !a.risk },
         }
 
@@ -682,55 +794,61 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: 'Ta discipline',
           title: "Après combien de pertes d'affilée veux-tu une alerte ?",
-          sub: 'Une série de pertes pousse souvent à forcer le trade suivant. Caldra te le signale à ce moment-là.',
           body: (
-            <div className="ob-tiles four">
-              {LOSSES.map((n, i) => (
-                <button key={n} type="button" className={`ob-tile big${a.losses === n ? ' on' : ''}`} style={{ '--i': i } as CSSProperties}
-                  aria-pressed={a.losses === n} onClick={() => choose({ losses: n })}>{n}<small>pertes</small></button>
-              ))}
-            </div>
+            <>
+              <div className="ob-tiles four">
+                {LOSSES.map((n, i) => (
+                  <button key={n} type="button" className={`ob-tile big${a.losses === n && !free.losses ? ' on' : ''}`} style={{ '--i': i } as CSSProperties}
+                    aria-pressed={a.losses === n && !free.losses} onClick={() => pickPreset('losses', n)}>{n}<small>pertes</small></button>
+                ))}
+              </div>
+              <label className={`ob-custom${free.losses !== '' && a.losses != null ? ' on' : ''}`}>
+                <span className="ob-custom-l">Autre nombre</span>
+                <input ref={cusRef} className="ob-in" inputMode="numeric" value={free.losses} aria-label="Autre nombre de pertes d'affilée"
+                  onChange={e => typeFree('losses', e.target.value)} onKeyDown={enterGo} />
+                <span className="ob-unit">{free.losses === '1' ? 'perte' : 'pertes'}</span>
+              </label>
+              {freeErr('losses') && <p className="ob-err">{freeErr('losses')}</p>}
+            </>
           ),
-          options: LOSSES.map(n => () => choose({ losses: n })),
+          options: [...LOSSES.map(n => () => pickPreset('losses', n)), focusFree],
           cta: { label: 'Continuer', onClick: proceed, disabled: !a.losses },
         }
 
       case 'hours': {
         const presets = HOURS.map(h => ({ ...h, ...hoursRange(h, tz) }))
-        const openCustom = () => { setHoursErr(''); setCustomHours(true) }
+        const pickPresetHours = (h: typeof presets[number]) => { setCustomHours(false); setHoursErr(''); choose({ hours: h.id, start: h.start, end: h.end }) }
+        const pickCustom = () => { setHoursErr(''); setCustomHours(true) }
         const onTimeKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); validateHours() } }
         return {
-          kicker: 'Ta session',
+          kicker: `Ta session, ${tzHour(tz)}`,
           title: 'Quand est-ce que tu trades ?',
-          sub: <>Un trade pris en dehors de cette fenêtre déclenche une alerte. Heures de {tzCity(tz)}.</>,
           body: (
             <>
               <div className="ob-opts">
                 {presets.map((h, i) => (
-                  <Opt key={h.id} i={i} on={!customHours && a.hours === h.id} label={h.label} aside={`${h.start} – ${h.end}`}
-                    onClick={() => { setCustomHours(false); choose({ hours: h.id, start: h.start, end: h.end }) }} />
+                  <Opt key={h.id} i={i} on={!customHours && a.hours === h.id} label={h.label} aside={`${h.start} – ${h.end}`} onClick={() => pickPresetHours(h)} />
                 ))}
-                <Opt i={presets.length} on={customHours} label="Mes propres horaires" sub="Tu choisis le début et la fin." onClick={openCustom} />
+                <label className={`ob-opt ob-free ob-free-h${customHours ? ' on' : ''}`} style={{ '--i': presets.length } as CSSProperties} onClick={pickCustom}>
+                  <span className="ob-k" aria-hidden="true">{presets.length + 1}</span>
+                  <span className="ob-ot"><b>Mes horaires</b></span>
+                  <span className="ob-hrs">
+                    <span className="ob-fin t">
+                      <input ref={cusRef} type="time" value={a.start} aria-label="Début de ta session" onKeyDown={onTimeKey}
+                        onChange={e => { pickCustom(); update({ start: e.target.value }) }} />
+                    </span>
+                    <span className="ob-hrs-sep" aria-hidden="true">–</span>
+                    <span className="ob-fin t">
+                      <input type="time" value={a.end} aria-label="Fin de ta session" onKeyDown={onTimeKey}
+                        onChange={e => { pickCustom(); update({ end: e.target.value }) }} />
+                    </span>
+                  </span>
+                </label>
               </div>
-              {customHours && (
-                <div className="ob-times-wrap">
-                  <div className="ob-times">
-                    <label className="ob-time"><small>Début</small>
-                      <input type="time" value={a.start} onKeyDown={onTimeKey} onChange={e => { setHoursErr(''); update({ start: e.target.value }) }} />
-                    </label>
-                    <label className="ob-time"><small>Fin</small>
-                      <input type="time" value={a.end} onKeyDown={onTimeKey} onChange={e => { setHoursErr(''); update({ end: e.target.value }) }} />
-                    </label>
-                  </div>
-                  {hoursErr && <p className="ob-err">{hoursErr}</p>}
-                </div>
-              )}
+              {hoursErr && <p className="ob-err">{hoursErr}</p>}
             </>
           ),
-          options: [
-            ...presets.map(h => () => { setCustomHours(false); choose({ hours: h.id, start: h.start, end: h.end }) }),
-            openCustom,
-          ],
+          options: [...presets.map(h => () => pickPresetHours(h)), () => { pickCustom(); focusFree() }],
           cta: customHours ? { label: 'Continuer', onClick: validateHours } : { label: 'Continuer', onClick: proceed, disabled: !a.hours },
         }
       }
@@ -765,7 +883,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: 'Récapitulatif',
           title: 'Tes garde-fous sont prêts.',
-          sub: 'Caldra les applique à chaque trade. Touche une ligne pour la modifier.',
+          sub: 'Touche une ligne pour la modifier.',
           body: (
             <>
               <div className="ob-sum">
@@ -794,7 +912,6 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: 'Notifications',
           title: 'Sois prévenu même quand Caldra est fermé.',
-          sub: "Une notification par trade quand une règle saute, sur ce téléphone ou cet ordinateur. Rien d'autre.",
           body: (
             <>
               <div className="ob-notifs one" aria-hidden="true">
@@ -816,7 +933,6 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         return {
           kicker: 'Dernière étape',
           title: "D'où viennent tes trades ?",
-          sub: 'Connecte ta plateforme une fois : chaque trade arrive ensuite tout seul dans Caldra.',
           body: (
             <div className="ob-opts">
               {PLATFORMS.map((p, i) => (
@@ -941,17 +1057,29 @@ const css = `
   .ob-tile.on{border-color:#fff;background:rgba(255,255,255,.045)}
   .ob-tile.big{font-size:30px;font-weight:600;letter-spacing:-.02em;padding:20px 8px 16px}
   .ob-tile small{display:block;font-size:12px;font-weight:400;letter-spacing:0;color:${C.te};margin-top:4px}
-  .ob-custom{display:flex;align-items:center;gap:10px;margin-top:12px;padding:5px 16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};transition:border-color .15s}
+  /* Réponse libre sous des tuiles : libellé à gauche, valeur à droite (pas de texte indicatif) */
+  .ob-custom{display:flex;align-items:center;gap:10px;margin-top:12px;padding:5px 16px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};cursor:text;transition:border-color .15s,background .15s;animation:obUp .45s ${EASE} .3s both}
+  .ob-custom:hover{border-color:${C.b3}}
   .ob-custom:focus-within{border-color:${C.b3}}
-  .ob-in{flex:1;min-width:0;padding:9px 0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:15px;font-variant-numeric:tabular-nums}
-  .ob-in::placeholder{color:${C.te}}
+  .ob-custom.on{border-color:#fff;background:rgba(255,255,255,.045)}
+  .ob-custom-l{flex-shrink:0;font-size:15px;font-weight:500;color:#fff}
+  .ob-in{flex:1;min-width:0;padding:10px 0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:16px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
   .ob-unit{font-size:14px;color:${C.te}}
-  .ob-times-wrap{margin-top:12px;display:flex;flex-direction:column;gap:10px;animation:obUp .35s ${EASE} both}
-  .ob-times{display:flex;gap:10px}
-  .ob-time{flex:1;display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid ${C.b};border-radius:14px;background:${C.sf};cursor:text}
-  .ob-time:focus-within{border-color:${C.b3}}
-  .ob-time small{font-size:12px;color:${C.te}}
-  .ob-time input{padding:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:20px;font-weight:500;font-variant-numeric:tabular-nums;color-scheme:dark}
+
+  /* Réponse libre dans une liste : une ligne d'option qui porte son champ */
+  .ob-free{cursor:text}
+  .ob-free:active{transform:none}
+  .ob-fin{flex-shrink:0;display:flex;align-items:center;gap:6px;width:92px;height:40px;padding:0 12px;border:1px solid ${C.b2};border-radius:11px;background:#000;transition:border-color .15s,box-shadow .15s}
+  .ob-fin:focus-within{border-color:${C.v};box-shadow:0 0 0 3px rgba(153,132,216,.18)}
+  .ob-fin input{width:100%;min-width:0;padding:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:17px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+  .ob-fin i{font-style:normal;font-size:14px;color:${C.te}}
+  .ob-fin.t{width:auto;padding:0 8px}
+  .ob-fin.t input{width:auto;min-width:58px;font-size:16px;text-align:center;color-scheme:dark}
+  .ob-free-h{flex-wrap:wrap;row-gap:10px}
+  .ob-free-h .ob-ot{flex:1 0 auto}
+  .ob-hrs{display:flex;align-items:center;gap:8px;margin-left:auto}
+  .ob-hrs-sep{color:${C.te}}
+  .ob-more{margin-top:12px;animation:obUp .35s ${EASE} both}
 
   .ob-notifs{display:flex;flex-direction:column;gap:10px}
   .ob-nt{display:flex;gap:12px;padding:14px 16px;border:1px solid ${C.b2};border-radius:18px;background:rgba(22,23,28,.92);box-shadow:0 18px 50px rgba(0,0,0,.5);animation:obDrop .7s ${EASE} both;animation-delay:calc(var(--i,0) * 700ms + 350ms)}
@@ -1049,6 +1177,6 @@ const css = `
     .ob-foot{position:sticky;bottom:0;z-index:4;margin-top:auto;padding:18px 0 calc(16px + env(safe-area-inset-bottom));background:linear-gradient(to top,#000 74%,rgba(0,0,0,0))}
     .ob-body + .ob-foot,.ob-sub + .ob-foot{margin-top:auto}
   }
-  @media (hover:none){.ob-k{display:none}.ob-kbd{display:none}}
+  @media (hover:none){.ob-k{display:none}.ob-kbd{display:none}.ob-fin.t input::-webkit-calendar-picker-indicator{display:none}}
   @media (prefers-reduced-motion:reduce){.ob *,.ob *::before,.ob *::after{animation:none!important;transition:none!important}}
 `
