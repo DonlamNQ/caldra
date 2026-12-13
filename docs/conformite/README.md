@@ -36,9 +36,8 @@ nouvelle fonctionnalité qui touche aux données ou au paiement.
 2. **Téléphone de l'éditeur** dans `LEGAL.phone` (loi pour la confiance dans l'économie
    numérique, article 6 III). Une ligne virtuelle professionnelle suffit.
 3. **Immatriculation** : numéro RCS ou RNE dans `LEGAL.registration` dès qu'il existe.
-4. **Hébergeur du VPS** (workers MT5, cTrader, Tradovate) : nom et pays dans
-   `LEGAL.workerHost`. S'il est hors Union européenne, ajouter le transfert dans
-   la politique de confidentialité.
+4. **Hébergeur du VPS** : Contabo GmbH, région EU, renseigné dans `LEGAL.workerHost`
+   le 13/12/2026. Reste à accepter le contrat de sous-traitance (DPA) dans le compte Contabo.
 5. **Dépôt GitHub privé** (voir violations.md, entrée 1). Le script
    `worker/install-tradovate-task.ps1` télécharge depuis raw.githubusercontent.com :
    lui donner un jeton d'accès en lecture ou copier les fichiers à la main.

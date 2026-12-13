@@ -12,7 +12,7 @@ un contrat (DPA). Les prestataires « libre-service » l'intègrent à leurs con
 | Sendinblue SAS (Brevo) | Emails du service | Email, prénom, contenu des emails | France | Sans objet (UE) | DPA intégré aux conditions Brevo |
 | Amazon Web Services EMEA SARL | Emails d'authentification (SES, SMTP de Supabase) | Email, lien de connexion | AWS | Data Privacy Framework + CCT | DPA intégré aux conditions AWS |
 | Anthropic, PBC | Débriefs IA (Max) | Chiffres de trading sans identité | États-Unis | CCT (conditions commerciales) | DPA intégré aux conditions commerciales |
-| Fournisseur du VPS (à préciser dans `LEGAL.workerHost`) | Workers MT5, cTrader, Tradovate | Secrets d'accès déchiffrés en mémoire, trades | À préciser | À préciser | À vérifier |
+| Contabo GmbH (VPS, `LEGAL.workerHost`) | Workers MT5, cTrader, Tradovate | Secrets d'accès déchiffrés en mémoire, trades | Union européenne (région EU) | Aucun transfert hors UE | DPA Contabo à accepter dans le compte client |
 
 Destinataires qui ne sont pas des sous-traitants : plateformes de trading (sources des
 données, à la demande de l'utilisateur), services push des navigateurs (contenu

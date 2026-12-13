@@ -32,7 +32,7 @@ export const LEGAL = {
   },
   // Serveur qui lit les comptes MT5, cTrader et Tradovate (worker/). À compléter
   // avec le fournisseur et le pays du VPS pour la politique de confidentialité.
-  workerHost: { name: null as string | null, country: null as string | null },
+  workerHost: { name: 'Contabo GmbH' as string | null, country: 'Union européenne' as string | null },
 
   // Médiateur de la consommation (art. L612-1 du Code de la consommation) :
   // obligatoire. Renseigner nom, adresse et site dès l'adhésion.
