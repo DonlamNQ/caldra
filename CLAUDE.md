@@ -8,7 +8,7 @@ SaaS de monitoring comportemental pour traders. Analyse chaque trade en temps r�
 
 | Couche | Techno |
 |---|---|
-| Framework | Next.js 14 App Router |
+| Framework | Next.js 15.5 App Router (React 19) |
 | Auth + DB + Realtime | Supabase (`@supabase/ssr` v0.3.0) |
 | Billing | Stripe |
 | IA coaching | Anthropic SDK (`claude-sonnet-4-6`) |
@@ -58,8 +58,11 @@ caldra/
 │   │   ├── page.tsx                  # Server Component — charge plan depuis user_profiles
 │   │   └── BillingClient.tsx         # Plans Free/Pro/Team, Stripe checkout/portal
 │   ├── pricing/page.tsx              # Page tarifs (public)
-│   ├── onboarding, pricing, support, forgot-password, reset-password,
-│   │   mentions-legales, confidentialite   # pages standalone
+│   ├── onboarding, pricing, support, forgot-password, reset-password   # pages standalone
+│   ├── mentions-legales, cgu, cgv, confidentialite, cookies   # pages légales : gabarit components/site/LegalShell.tsx,
+│   │                                 #   identité du vendeur et version des conditions dans lib/legal.ts
+│   ├── resiliation/                  # « Résilier votre contrat » (art. L215-1-1) : avec ou sans connexion,
+│   │                                 #   export et suppression du compte même sans abonnement
 │   └── api/
 │       ├── ingest/route.ts           # POST — ingest trades via x-caldra-key
 │       ├── rules/route.ts            # GET/PUT — trading_rules
@@ -78,9 +81,11 @@ caldra/
 │       │                             #   NinjaTrader) ; link / heartbeat / disconnect = extension ;
 │       │                             #   connect + callback = OAuth partenaire (inactif)
 │       └── billing/
-│           ├── checkout/route.ts     # POST — crée Stripe Checkout Session
-│           ├── portal/route.ts       # POST — lien Stripe Customer Portal
-│           └── webhook/route.ts      # POST — Stripe webhook (update plan)
+│           ├── checkout/route.ts     # POST/GET : Checkout (case CGV obligatoire) ou changement de plan sur l'abonnement en cours
+│           ├── portal/route.ts       # POST : lien Stripe Customer Portal (factures, carte)
+│           ├── cancel/route.ts       # GET état du contrat / POST résiliation à l'échéance (connecté)
+│           ├── cancel-request/route.ts # POST : résiliation sans connexion (réponse toujours ok, copie au support)
+│           └── webhook/route.ts      # POST : Stripe webhook (plan, emails de contrat, fin d'essai, résiliation)
 ├── components/
 │   ├── AppShell.tsx                  # Layout sidebar partagé (toutes les pages authentifiées)
 │   ├── AppHeader.tsx                 # Header legacy (encore utilisé dans dashboard/alerts/analytics)
@@ -101,6 +106,8 @@ caldra/
 │   │                                 #   valeurs dans detector_config.__propfirm : steps, daily, total,
 │   │                                 #   target1, target2, minDays). Toujours passer par resolvePropFirm()
 │   ├── brevo.ts / push.ts            # Emails Brevo / web push
+│   ├── legal.ts                      # Identité légale (éditeur, SIREN, hébergeurs, médiateur, termsVersion) : source unique
+│   ├── billing.ts                    # Stripe : abonnement en cours, résiliation à l'échéance, rappel de fin d'essai, origine sûre
 │   ├── emailLayout.ts                # Mise en page commune des emails (style de l'app, replyTo support)
 │   ├── pdf/WeeklyReport.tsx          # Rapport PDF mensuel et hebdo (style sombre de l'app, Geist embarquée dans pdf/fonts/)
 │   ├── schema.sql                    # Schéma complet Supabase v2 (à exécuter en SQL Editor)
@@ -114,7 +121,9 @@ caldra/
 │                                     #   de trader.tradovate.com, reconstruit les trades (core.js) → /api/ingest.
 │                                     #   npm run test:tradovate | npm run ext:tradovate (zip → public/downloads)
 │                                     #   Doc complète + publication Chrome Web Store : docs/tradovate.md
-├── middleware.ts                     # Auth guard + session refresh Supabase
+├── middleware.ts                     # Auth guard + session refresh Supabase + limites de débit par IP (cf-connecting-ip)
+├── docs/conformite/                  # Registre RGPD, analyse d'impact, sous-traitants, durées, droits, violations,
+│                                     #   sécurité, consommateurs ; README = actions restantes côté propriétaire
 ├── .env.local                        # Variables d'env (ne JAMAIS committer)
 ├── .env.local.example                # Template variables d'env
 └── tasks.json                        # Suivi des sprints
@@ -385,6 +394,7 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - **`window.location.href`** pour les navigations post-auth dans les Client Components (logout)
 - **Service role key** uniquement côté serveur (API routes, Server Actions, Server Components)
 - **Schéma DB** : toujours `user_id` (pas `session_id`), `level` (pas `severity`), `entry_time` (pas `opened_at`)
+- **Next.js 15** : `cookies()`, `headers()`, `params` et `searchParams` sont asynchrones, toujours `await`
 
 ---
 
@@ -481,6 +491,14 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - Une seule méthode à la fois : la connexion directe délie l'extension, relier l'extension retire la connexion directe.
 - `/api/ingest` : une clôture met aussi à jour `size` et `entry_price` ; les ouvertures envoyées avec une clé `Tradovate*` sont dédoublonnées (actif + sens + heure d'entrée).
 - Worker installé sur le VPS le 2026-12-12 (`worker/SETUP-VPS.md` section 10 : PowerShell administrateur, le `.env` de `C:\caldra-ctrader` n'est jamais modifié, `MT5_ENC_KEY` lue dans `C:\caldra-worker\.env`). Compte réel testé avec succès le 2026-12-12 (connexion, lecture des comptes et des exécutions par le worker, accord en lecture seule). Reste : voir passer un vrai trade, puis tester un compte prop firm (« Compte démo », identifiant Tradovate donné par la prop firm). Page volontairement la plus simple possible, à la demande du user : étape 1 « Compte réel » (présélectionné) puis « Compte démo », sans texte dessous (prop firms et évaluations = démo), consignes d'une ligne, pas de bloc de garanties, pas de bloc annexe ni d'autre méthode, FAQ réduite à 2 questions (prop firm, ordres), pas de bloc « Déjà connecté » : la page ne lit pas la base, l'état et « Déconnecter » sont sur la carte Tradovate des Intégrations (qui coupe démo et réel ensemble). Un échec sans compte vient le plus souvent du type de compte choisi : le message le dit en premier, puis propose de se déconnecter de NinjaTrader si le compte NinjaTrader nommé n'est pas le bon. Extension : publication Chrome Web Store (`docs/tradovate.md`). Doc complète : `docs/tradovate.md`.
+
+### ✅ Conformité et sécurité avant lancement (2026-12-13)
+- **Pages légales** : mentions légales, CGU, CGV, confidentialité, cookies (gabarit `LegalShell`, identité dans `lib/legal.ts`). Les CGV contiennent l'encadré officiel de garantie légale (annexe de l'article D. 211-4) et le formulaire de rétractation. Changer un texte = incrémenter `LEGAL.termsVersion` et prévenir les abonnés 30 jours avant. Médiateur de la consommation à renseigner dans `LEGAL.mediator` après adhésion.
+- **Consentement** : case obligatoire à l'inscription (majorité, CGU, confidentialité ; en mode payant aussi CGV et accès immédiat pendant le délai de rétractation), sur Tarifs et dans Abonnement. Preuve dans `user_metadata` (`terms_accepted_at`, `terms_version`) et sur l'abonnement Stripe (`cgv_version`, `cgv_accepted_at`, `immediate_start`, `consent_source`). Checkout sans consentement refusé (400 ou retour `/pricing?consent=required`).
+- **Résiliation** : bouton « Résilier mon abonnement » (Abonnement) et page publique `/resiliation`, effet à l'échéance (`scheduleCancellation`), email de confirmation via le webhook. Sans connexion, la demande part aussi au support. Changement de plan = `subscriptions.update` au prorata, jamais un second abonnement.
+- **Emails** : confirmation du contrat avec formulaire de rétractation, rappel 2 jours avant la fin de l'essai (cron `daily-nudges` + webhook `trial_will_end`), confirmation de résiliation, confirmation de suppression de compte.
+- **Sécurité** : CSP sans script ni police externes (Google Fonts retiré), `object-src`, `base-uri`, `form-action`, COOP, pas de cache sur `/api`, `robots.txt`, `/.well-known/security.txt`. Fonctions Vercel à Francfort (`regions: ["fra1"]` dans `vercel.json`). Next.js 15.5.29 + React 19 (Next.js 14 en fin de vie, 26 failles), PostCSS forcé en 8.5.35 : `npm audit --omit=dev` = 0. Liste VIP dans la variable `CALDRA_VIP_EMAILS` (plus dans le code).
+- **Dossier** `docs/conformite/` : registre des traitements, analyse d'impact, sous-traitants, durées, droits, violations, sécurité, consommateurs. Le README liste ce qui reste au propriétaire (médiateur, dépôt privé, double authentification, variables Vercel « Sensitive », Supabase Pro et sauvegardes, réglages Stripe, DPA Supabase).
 
 ### ✅ Inscription et communication (2026-12-13)
 - **Confirmation d'inscription** : le lien ouvert dans un autre navigateur (Safari puis l'app Gmail sur iPhone) ouvrait le compte déjà connecté et finissait sur son dashboard. Corrigé (c6f81cf) : `caldra_claim_auth_code` (migration v2.27 `lib/migrations/auth_code_claim.sql`, appliquée en prod) et liens `token_hash` dans les nouveaux modèles. Aussi corrigé : la connexion envoyait tout le monde sur le dashboard (redirect avalé par un try/catch), les comptes créés côté client restaient en plan `pro` en alpha (passés en `max` à l'onboarding).
