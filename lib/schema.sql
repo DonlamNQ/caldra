@@ -426,3 +426,15 @@ create policy "users read own tradovate_accounts" on tradovate_accounts for sele
 revoke all on tradovate_accounts from anon, authenticated;
 grant select (id, user_id, mode, environment, status, last_sync_at, account_names, extension_version, created_at)
   on tradovate_accounts to authenticated;
+
+-- ============================================================
+-- v2.26 à v2.28 : fichiers séparés dans lib/migrations, déjà appliqués en prod.
+-- Sur une base neuve, les exécuter dans cet ordre après ce fichier :
+--   v2.26 tradovate_mcp.sql               connexion directe Tradovate (serveur MCP)
+--   v2.27 auth_code_claim.sql             confirmation d'inscription dans un autre navigateur
+--   v2.28 security_hardening_v2_28.sql    audit avant lancement (2026-12-13) : le navigateur
+--         ne fait que lire ses propres lignes, colonnes secrètes masquées, aucun accès
+--         anonyme, fonctions de trigger non appelables, tables héritées rangées dans
+--         le schéma legacy. Toute nouvelle table : RLS + policy select_own + grants
+--         de colonnes si elle contient un secret (voir la fin de ce fichier v2.28).
+-- ============================================================
