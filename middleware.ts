@@ -2,24 +2,49 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isVip, ALPHA_OPEN } from '@/lib/plans'
 
-const PUBLIC_ROUTES = ['/', '/login', '/signup', '/pricing', '/support', '/mentions-legales', '/confidentialite', '/auth/callback', '/api/billing/webhook', '/api/waitlist', '/forgot-password', '/reset-password']
+const PUBLIC_ROUTES = ['/', '/login', '/signup', '/pricing', '/support', '/mentions-legales', '/confidentialite', '/cgu', '/cgv', '/cookies', '/auth/callback', '/api/billing/webhook', '/forgot-password', '/reset-password']
 
-// ── Rate limiting in-memory (par IP) ─────────────────────────────────────────
-// Limites : /api/ingest 60 req/min | /api/waitlist 5 req/min | /api/api-key 10 req/min
+// ── Limites de débit en mémoire (par instance) ───────────────────────────────
+// Premier rempart contre le martelage d'une route (force brute, envoi d'emails en
+// masse, coût IA). Les clés sont par IP, sauf /api/ingest : les workers (VPS MT5 et
+// Tradovate, Railway cTrader) postent pour tous les comptes depuis une même IP, la
+// limite y est donc comptée par clé d'API.
 const RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
-  '/api/ingest':   { max: 60,  windowMs: 60_000 },
-  '/api/waitlist': { max: 5,   windowMs: 60_000 },
+  '/api/ingest':   { max: 120, windowMs: 60_000 },
   '/api/api-key':  { max: 10,  windowMs: 60_000 },
+  '/api/rules':    { max: 30,  windowMs: 60_000 },
+  '/api/support':  { max: 5,   windowMs: 60_000 },
+  '/api/debrief':  { max: 10,  windowMs: 60_000 },
+  '/api/report/weekly':    { max: 10, windowMs: 60_000 },
+  '/api/account/export':   { max: 5,  windowMs: 60_000 },
+  '/api/account/delete':   { max: 5,  windowMs: 60_000 },
+  '/api/push/subscribe':   { max: 20, windowMs: 60_000 },
+  '/api/billing/checkout': { max: 10, windowMs: 60_000 },
+  '/api/billing/portal':   { max: 10, windowMs: 60_000 },
+  '/api/mt5/connect':      { max: 10, windowMs: 60_000 },
+  '/api/ibkr/connect':     { max: 10, windowMs: 60_000 },
+  '/api/ctrader/connect':  { max: 10, windowMs: 60_000 },
   '/api/tradovate/heartbeat': { max: 30, windowMs: 60_000 },
   '/api/tradovate/link':      { max: 10, windowMs: 60_000 },
   '/api/tradovate/mcp/start':      { max: 10, windowMs: 60_000 },
   '/api/tradovate/mcp/finish':     { max: 10, windowMs: 60_000 },
   '/api/tradovate/mcp/disconnect': { max: 10, windowMs: 60_000 },
 }
+// Formulaires envoyés par Server Action (POST sur la page) : connexion et renvoi
+// de l'email de confirmation. Côté Supabase, ces appels partent tous de l'IP de
+// Vercel : sans cette limite, un robot pourrait tester des mots de passe en boucle
+// ou épuiser le quota d'emails d'authentification.
+const POST_LIMITS: Record<string, { max: number; windowMs: number }> = {
+  '/login':      { max: 10, windowMs: 60_000 },
+  '/onboarding': { max: 30, windowMs: 60_000 },
+}
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>()
 
 function checkRateLimit(key: string, max: number, windowMs: number): boolean {
   const now = Date.now()
+  if (rateLimitStore.size > 50_000) {
+    rateLimitStore.forEach((v, k) => { if (now > v.resetAt) rateLimitStore.delete(k) })
+  }
   const entry = rateLimitStore.get(key)
   if (!entry || now > entry.resetAt) {
     rateLimitStore.set(key, { count: 1, resetAt: now + windowMs })
@@ -30,21 +55,41 @@ function checkRateLimit(key: string, max: number, windowMs: number): boolean {
   return true
 }
 
+// Empreinte courte (FNV-1a) : la clé d'API brute n'est jamais gardée en mémoire.
+function fingerprint(s: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) }
+  return (h >>> 0).toString(36)
+}
+
+// getcaldra.com passe par Cloudflare avant Vercel : l'IP réelle du visiteur est dans
+// cf-connecting-ip (posé par Cloudflare), x-real-ip étant alors celle de Cloudflare.
+function clientIp(request: NextRequest): string {
+  return request.headers.get('cf-connecting-ip')
+    ?? request.headers.get('x-real-ip')
+    ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+    ?? 'unknown'
+}
+
+const TOO_MANY = { error: 'Trop de requêtes. Réessaie dans une minute.' }
+
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname
 
-  // Rate limiting sur les endpoints sensibles
+  // Limites de débit sur les routes sensibles
   const limit = RATE_LIMITS[pathname]
   if (limit) {
-    const ip =
-      request.headers.get('cf-connecting-ip') ??
-      request.headers.get('x-real-ip') ??
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-      'unknown'
-    const key = `${pathname}:${ip}`
-    if (!checkRateLimit(key, limit.max, limit.windowMs)) {
-      return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
+    const apiKey = pathname === '/api/ingest'
+      ? (request.headers.get('x-caldra-key') ?? request.nextUrl.searchParams.get('key'))
+      : null
+    const who = apiKey ? `k:${fingerprint(apiKey)}` : `ip:${clientIp(request)}`
+    if (!checkRateLimit(`${pathname}:${who}`, limit.max, limit.windowMs)) {
+      return NextResponse.json(TOO_MANY, { status: 429, headers: { 'Retry-After': '60' } })
     }
+  }
+  const postLimit = request.method === 'POST' ? POST_LIMITS[pathname] : undefined
+  if (postLimit && !checkRateLimit(`post:${pathname}:${clientIp(request)}`, postLimit.max, postLimit.windowMs)) {
+    return new NextResponse(TOO_MANY.error, { status: 429, headers: { 'Retry-After': '60', 'Content-Type': 'text/plain; charset=utf-8' } })
   }
 
   // Toutes les routes /api/ gèrent leur propre auth — jamais de redirection middleware

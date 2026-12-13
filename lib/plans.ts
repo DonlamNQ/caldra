@@ -61,26 +61,31 @@ export const MAX_ONLY_DETECTORS = new Set<string>([
   'position_stacking',
 ])
 
-// Comptes VIP permanents : accès complet et traités comme plan Max, SANS abonnement
-// Stripe. Bypass du gate d'abonnement + déblocage des fonctionnalités Max. Pas d'expiration.
-export const VIP_EMAILS = new Set<string>([
-  'alhamkone@gmail.com',
-])
-
-// Comptes VIP temporaires : email → date d'expiration (ISO). L'accès Max se coupe
-// tout seul passé cette date (comparaison en UTC, la journée entière est incluse).
-// Format 'YYYY-MM-DD' → expire à la fin de ce jour (soit à minuit UTC le lendemain).
-export const VIP_EXPIRING: Record<string, string> = {
-  'moudouroudavid91@icloud.com': '2026-07-21',
+// Comptes VIP : accès complet traité comme plan Max, SANS abonnement (fondateur,
+// testeurs). La liste n'est jamais écrite dans le code (le dépôt est public) : elle
+// est lue dans la variable d'environnement serveur CALDRA_VIP_EMAILS (Vercel et
+// .env.local). Format : emails séparés par des virgules, avec une date de fin
+// facultative, incluse jusqu'à la fin du jour en UTC :
+//   CALDRA_VIP_EMAILS="moi@exemple.com, testeur@exemple.com:2027-01-31"
+// Côté navigateur la variable n'existe pas : isVip y renvoie toujours false.
+function vipEntries(): Map<string, string | null> {
+  const out = new Map<string, string | null>()
+  const raw = typeof process !== 'undefined' ? process.env.CALDRA_VIP_EMAILS : undefined
+  for (const item of (raw ?? '').split(',')) {
+    const [email, until] = item.trim().toLowerCase().split(':')
+    if (!email || !email.includes('@')) continue
+    out.set(email, until && /^\d{4}-\d{2}-\d{2}$/.test(until) ? until : null)
+  }
+  return out
 }
 
 /** true si l'email est un compte VIP actif (permanent, ou temporaire non expiré). */
 export function isVip(email: string | null | undefined): boolean {
   if (!email) return false
+  const entries = vipEntries()
   const normalized = email.trim().toLowerCase()
-  if (VIP_EMAILS.has(normalized)) return true
-  const expiry = VIP_EXPIRING[normalized]
-  if (!expiry) return false
+  if (!entries.has(normalized)) return false
+  const until = entries.get(normalized)
   // Actif jusqu'à la fin du jour d'expiration inclus.
-  return Date.now() < Date.parse(`${expiry}T23:59:59.999Z`)
+  return !until || Date.now() < Date.parse(`${until}T23:59:59.999Z`)
 }

@@ -147,7 +147,7 @@ export async function POST(req: NextRequest) {
         .eq('id', existing.id)
         .select()
         .single()
-      if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: CORS_HEADERS })
+      if (error) { console.error('[ingest] db', error.message); return NextResponse.json({ error: 'Enregistrement impossible.' }, { status: 500, headers: CORS_HEADERS }) }
       trade = updated
     } else {
       // Anti-doublon : un même trade fermé peut être ré-émis (reconnexion cTrader,
@@ -175,7 +175,7 @@ export async function POST(req: NextRequest) {
         .insert({ user_id, symbol, direction, size, entry_price, exit_price, entry_time, exit_time, pnl, stop_loss: stopLoss, status: 'closed' })
         .select()
         .single()
-      if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: CORS_HEADERS })
+      if (error) { console.error('[ingest] db', error.message); return NextResponse.json({ error: 'Enregistrement impossible.' }, { status: 500, headers: CORS_HEADERS }) }
       trade = inserted
     }
   } else {
@@ -207,7 +207,7 @@ export async function POST(req: NextRequest) {
       .insert({ user_id, symbol, direction, size, entry_price, entry_time, stop_loss: stopLoss, status: 'open' })
       .select()
       .single()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: CORS_HEADERS })
+    if (error) { console.error('[ingest] db', error.message); return NextResponse.json({ error: 'Enregistrement impossible.' }, { status: 500, headers: CORS_HEADERS }) }
     trade = inserted
   }
 

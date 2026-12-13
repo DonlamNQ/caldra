@@ -14,7 +14,9 @@ const env = Object.fromEntries(
 )
 const URL_ = env.NEXT_PUBLIC_SUPABASE_URL
 const KEY = env.SUPABASE_SERVICE_ROLE_KEY
-const email = (process.argv[2] || 'samsam.kone@gmail.com').toLowerCase()
+// Email obligatoire : ce script efface l'historique du compte visé, jamais de valeur par défaut.
+const email = (process.argv[2] || '').trim().toLowerCase()
+if (!email) { console.error('Usage : node scripts/seed-history.mjs <email>'); process.exit(1) }
 if (!URL_ || !KEY) { console.error('Clés Supabase manquantes dans .env.local'); process.exit(1) }
 
 const sb = createClient(URL_, KEY, { auth: { persistSession: false } })

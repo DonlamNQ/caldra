@@ -1600,6 +1600,7 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
   const notifInp: React.CSSProperties = { width: '100%', background: C.bg, border: `.5px solid ${C.b2}`, borderRadius: 8, padding: '10px 13px', color: C.tx, fontSize: 12.5, fontFamily: SANS, outline: 'none', boxSizing: 'border-box' }
 
   const [webhookSave, setWebhookSave] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [webhookErr, setWebhookErr] = useState('')
   const [savedHook, setSavedHook] = useState(!!initialWebhook)
   const [savedTg, setSavedTg] = useState(!!(initialTgToken && initialTgChat))
 
@@ -1842,12 +1843,17 @@ namespace CaldraBot
         body: JSON.stringify({ ...current, slack_webhook_url: webhookUrl || null, telegram_bot_token: (intIsMax && tgToken) || null, telegram_chat_id: (intIsMax && tgChat) || null }),
       })
       setWebhookSave(res.ok ? 'saved' : 'error')
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}))
+        setWebhookErr(typeof j?.error === 'string' ? j.error : '')
+      }
       if (res.ok) {
         setSavedHook(!!webhookUrl)
         setSavedTg(!!(intIsMax && tgToken && tgChat))
         setTimeout(() => setWebhookSave('idle'), 3000)
       }
     } catch {
+      setWebhookErr('')
       setWebhookSave('error')
     }
   }
@@ -2092,7 +2098,7 @@ namespace CaldraBot
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <button className="btn btn-p" onClick={saveWebhook} disabled={webhookSave === 'saving'}>{webhookSave === 'saving' ? 'Enregistrement…' : 'Enregistrer les canaux'}</button>
         {webhookSave === 'saved' && <span className="fm-msg" style={{ color: C.g }}>Canaux enregistrés.</span>}
-        {webhookSave === 'error' && <span className="fm-msg" style={{ color: DANGER }}>L’enregistrement a échoué. Réessaie.</span>}
+        {webhookSave === 'error' && <span className="fm-msg" style={{ color: DANGER }}>{webhookErr || 'L’enregistrement a échoué. Réessaie.'}</span>}
       </div>
 
       {/* Avancé : clé API pour intégration sur-mesure (repliée par défaut) */}
@@ -2916,6 +2922,7 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
   const [email,     setEmail]     = useState(userEmail)
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleting,  setDeleting]  = useState(false)
+  const [deleteErr, setDeleteErr] = useState('')
 
   async function saveProfile() {
     setSave('saving')
@@ -2952,15 +2959,19 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
 
   async function deleteAccount() {
     if (deleteConfirm !== 'SUPPRIMER') return
-    setDeleting(true)
+    setDeleting(true); setDeleteErr('')
     try {
       const res = await fetch('/api/account/delete', { method: 'DELETE' })
       if (res.ok) {
         const { createClient } = await import('@/lib/supabase/client')
         await createClient().auth.signOut()
         window.location.href = '/login'
-      } else setDeleting(false)
-    } catch { setDeleting(false) }
+      } else {
+        const j = await res.json().catch(() => ({}))
+        setDeleteErr(typeof j?.error === 'string' ? j.error : 'La suppression a échoué. Réessaie.')
+        setDeleting(false)
+      }
+    } catch { setDeleteErr('La suppression a échoué. Réessaie.'); setDeleting(false) }
   }
 
   async function logout() {
@@ -3045,13 +3056,14 @@ function ProfilPanel({ userEmail, userMeta, plan }: { userEmail: string; userMet
 
           <div className="sl-card pf-danger">
             <div className="sl-ct"><h2>Supprimer mon compte</h2></div>
-            <p className="rg-desc">Action définitive : tes trades, alertes et règles sont effacés. Ton abonnement se résilie à part, dans Abonnement.</p>
+            <p className="rg-desc">Action définitive : ton compte, tes trades, alertes, règles et connexions sont effacés, et ton abonnement en cours est résilié sans nouveau prélèvement. Les factures déjà émises restent conservées 10 ans par Stripe, comme la loi l’impose.</p>
             <div className="fm-field">
               <label htmlFor="pf-del">Pour confirmer, tape SUPPRIMER</label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <input id="pf-del" className="fm-input" style={{ maxWidth: 240 }} value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} autoComplete="off" />
                 <button className="btn btn-d" onClick={deleteAccount} disabled={deleteConfirm !== 'SUPPRIMER' || deleting}>{deleting ? 'Suppression…' : 'Supprimer définitivement'}</button>
               </div>
+              {deleteErr && <span className="fm-msg" style={{ color: DANGER }}>{deleteErr}</span>}
             </div>
           </div>
         </div>

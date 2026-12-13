@@ -1,5 +1,6 @@
 import webpush from 'web-push'
 import { createClient } from '@supabase/supabase-js'
+import { isAllowedPushEndpoint } from './validate'
 
 export async function sendPushToUser(
   userId: string,
@@ -33,7 +34,7 @@ export async function sendPushToUser(
   const payload = JSON.stringify({ title, body, level, url, tag, icon })
 
   await Promise.allSettled(
-    subs.map(sub =>
+    subs.filter(sub => isAllowedPushEndpoint(sub.endpoint)).map(sub =>
       webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         payload,

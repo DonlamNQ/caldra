@@ -33,11 +33,12 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json()
   } catch {
-    return NextResponse.json({ error: 'Bad request' }, { status: 400 })
+    return NextResponse.json({ error: 'Requête invalide.' }, { status: 400 })
   }
 
-  const message = (body.message ?? '').trim()
-  const subject = (body.subject ?? '').trim()
+  const message = (typeof body.message === 'string' ? body.message : '').trim()
+  // Sujet sur une ligne (pas de retour à la ligne dans l'objet de l'email), 150 caractères au plus.
+  const subject = (typeof body.subject === 'string' ? body.subject : '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 150)
   if (!message) return NextResponse.json({ error: 'Écris ton message avant de l\'envoyer.' }, { status: 400 })
   if (message.length > 5000) return NextResponse.json({ error: 'Message trop long : 5 000 caractères au maximum.' }, { status: 400 })
 

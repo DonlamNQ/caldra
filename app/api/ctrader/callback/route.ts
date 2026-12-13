@@ -24,21 +24,21 @@ export async function GET(req: NextRequest) {
   // compte). On la prend du cookie httpOnly posé au /connect (nonce.userId), avec repli
   // sur la session Supabase (même navigateur). Si cTrader renvoie `state`, il doit matcher
   // le nonce du cookie.
+  // Le cookie est obligatoire : sans lui, un lien piégé contenant le code OAuth d'un
+  // tiers pourrait lier SON compte cTrader au compte Caldra de la personne qui clique.
   const cookieVal = req.cookies.get('ctrader_oauth')?.value ?? ''
   const [cookieNonce, cookieUserId] = cookieVal.split('.')
   const returnedState = searchParams.get('state')
-  if (cookieNonce && returnedState && returnedState !== cookieNonce) {
+  if (!cookieNonce || !cookieUserId || (returnedState && returnedState !== cookieNonce)) {
     return NextResponse.redirect(`${errorRedirect}&reason=invalid_state`)
   }
-
-  let userId: string | null = cookieUserId || null
-  if (!userId) {
-    const sessionClient = await createSessionClient()
-    const { data: { user } } = await sessionClient.auth.getUser()
-    userId = user?.id ?? null
+  // Si une session est ouverte dans ce navigateur, ce doit être celle qui a lancé la connexion.
+  const sessionClient = await createSessionClient()
+  const { data: { user: sessionUser } } = await sessionClient.auth.getUser()
+  if (sessionUser && sessionUser.id !== cookieUserId) {
+    return NextResponse.redirect(`${errorRedirect}&reason=invalid_state`)
   }
-
-  if (!userId) return NextResponse.redirect(`${errorRedirect}&reason=no_session`)
+  const userId: string = cookieUserId
 
   try {
     // Exchange auth code for tokens
@@ -90,9 +90,11 @@ export async function GET(req: NextRequest) {
       ingest_key:        plain,
     })
 
-    return NextResponse.redirect(`${appUrl}/dashboard?ctrader=connected`)
+    const done = NextResponse.redirect(`${appUrl}/dashboard?ctrader=connected`)
+    done.cookies.delete('ctrader_oauth')
+    return done
   } catch (e: any) {
     console.error('[ctrader/callback]', e)
-    return NextResponse.redirect(`${errorRedirect}&reason=${encodeURIComponent('exception:' + (e?.message ?? ''))}`)
+    return NextResponse.redirect(`${errorRedirect}&reason=exception`)
   }
 }

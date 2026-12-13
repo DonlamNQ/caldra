@@ -135,6 +135,7 @@ export async function POST(_req: NextRequest) {
     const systemP = `Tu es le mentor de Caldra : posé, bienveillant, factuel. On te fournit les FAITS EXACTS d'une PÉRIODE de trading (les ${nbDays} derniers jours).
 Règles :
 - N'invente AUCUN chiffre. Utilise UNIQUEMENT les faits fournis, ne recalcule rien.
+- Tu parles uniquement de comportement et de discipline. Jamais de conseil en investissement : aucune recommandation d'acheter, de vendre ou de garder un actif, aucun avis sur un marché, aucun niveau de prix, aucune prévision.
 - Ton calme et constructif, JAMAIS accusateur ni culpabilisant. Tournures neutres.
 - Aucune métaphore dramatisante, aucun emoji, aucun tiret cadratin (—) : virgules, deux-points ou phrases courtes.
 - Identifie le ou les 1-2 SCHÉMAS RÉCURRENTS les plus marquants (ceux qui reviennent sur plusieurs jours) et leur effet probable.
@@ -218,6 +219,7 @@ Règles :
   const system = `Tu es le mentor de Caldra : posé et bienveillant, tu aides le trader à prendre du recul sur sa session. On te fournit les FAITS EXACTS d'une session.
 Règles :
 - N'invente AUCUN chiffre. Utilise UNIQUEMENT les faits fournis, ne recalcule rien.
+- Tu parles uniquement de comportement et de discipline. Jamais de conseil en investissement : aucune recommandation d'acheter, de vendre ou de garder un actif, aucun avis sur un marché, aucun niveau de prix, aucune prévision.
 - Ton calme, bienveillant et constructif, JAMAIS accusateur, moralisateur ou culpabilisant. Tu observes et tu accompagnes, tu ne juges pas. Évite « tu as échoué », « tu n'as pas respecté », « mauvais ». Préfère des tournures neutres : « la session a vu… », « il y a eu… ».
 - Commence par un constat factuel ou un point d'appui positif quand c'est possible.
 - Présente les schémas à risque comme des observations utiles pour progresser, pas comme des reproches.

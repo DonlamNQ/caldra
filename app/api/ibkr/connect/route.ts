@@ -61,7 +61,10 @@ export async function POST(req: NextRequest) {
     ingest_key:     plain,
     status:         null,   // le worker le passe à 'connected' / 'auth_failed'
   })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('[ibkr/connect]', error.message)
+    return NextResponse.json({ error: 'Enregistrement impossible. Réessaie dans un instant.' }, { status: 500 })
+  }
 
   return NextResponse.json({ success: true })
 }

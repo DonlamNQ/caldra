@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createClient as createServerClient } from '@/lib/supabase/server'
+import { isAllowedWebhookUrl, isTelegramBotToken, isTelegramChatId, clampNum, isClockTime, isTimeZone, isSmallJsonObject } from '@/lib/validate'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,33 +59,55 @@ export async function PUT(req: NextRequest) {
   const user = await getUser()
   if (!user) return NextResponse.json({ error: 'Ta session a expiré. Reconnecte-toi à Caldra.' }, { status: 401 })
 
-  const body = await req.json()
+  let body: Record<string, any>
+  try { body = await req.json() } catch { body = {} }
+  if (!body || typeof body !== 'object') body = {}
+
+  // Canaux de notification : seules des adresses officielles sont acceptées (voir lib/validate.ts).
+  const webhook = typeof body.slack_webhook_url === 'string' ? body.slack_webhook_url.trim() : ''
+  if (webhook && !isAllowedWebhookUrl(webhook)) {
+    return NextResponse.json({ error: 'Adresse de webhook non reconnue. Colle l’adresse fournie par Slack ou Discord.' }, { status: 400 })
+  }
+  const tgToken = typeof body.telegram_bot_token === 'string' ? body.telegram_bot_token.trim() : ''
+  if (tgToken && !isTelegramBotToken(tgToken)) {
+    return NextResponse.json({ error: 'Jeton de bot Telegram non reconnu. Copie celui donné par BotFather.' }, { status: 400 })
+  }
+  const tgChat = typeof body.telegram_chat_id === 'string' || typeof body.telegram_chat_id === 'number' ? String(body.telegram_chat_id).trim() : ''
+  if (tgChat && !isTelegramChatId(tgChat)) {
+    return NextResponse.json({ error: 'Identifiant de conversation Telegram non reconnu.' }, { status: 400 })
+  }
+  if (body.detector_config != null && !isSmallJsonObject(body.detector_config)) {
+    return NextResponse.json({ error: 'Réglages des détecteurs invalides.' }, { status: 400 })
+  }
+
+  const validDate = (v: unknown) => typeof v === 'string' && v.length <= 40 && !isNaN(Date.parse(v))
+  const propFirm = typeof body.prop_firm === 'string' && body.prop_firm.trim() ? body.prop_firm.trim().slice(0, 40) : null
 
   const rules = {
     user_id: user.id,
-    max_daily_drawdown_pct: Number(body.max_daily_drawdown_pct),
-    max_consecutive_losses: Math.round(Number(body.max_consecutive_losses)),
-    min_time_between_entries_sec: Math.round(Number(body.min_time_between_entries_sec)),
-    session_start: String(body.session_start),
-    session_end: String(body.session_end),
-    max_trades_per_session: Math.round(Number(body.max_trades_per_session)),
-    max_risk_per_trade_pct: Number(body.max_risk_per_trade_pct),
-    account_size: Number(body.account_size) || 10000,
-    slack_webhook_url: body.slack_webhook_url ? String(body.slack_webhook_url) : null,
-    tz_offset_hours: Math.round(Number(body.tz_offset_hours ?? 0)),
-    timezone: (typeof body.timezone === 'string' && body.timezone.includes('/')) ? body.timezone : 'Europe/Paris',
-    max_leverage: Number(body.max_leverage) || 30,
+    max_daily_drawdown_pct: clampNum(body.max_daily_drawdown_pct, DEFAULTS.max_daily_drawdown_pct, 0, 100),
+    max_consecutive_losses: Math.round(clampNum(body.max_consecutive_losses, DEFAULTS.max_consecutive_losses, 0, 1000)),
+    min_time_between_entries_sec: Math.round(clampNum(body.min_time_between_entries_sec, DEFAULTS.min_time_between_entries_sec, 0, 86400)),
+    session_start: isClockTime(body.session_start) ? body.session_start : DEFAULTS.session_start,
+    session_end: isClockTime(body.session_end) ? body.session_end : DEFAULTS.session_end,
+    max_trades_per_session: Math.round(clampNum(body.max_trades_per_session, DEFAULTS.max_trades_per_session, 0, 10000)),
+    max_risk_per_trade_pct: clampNum(body.max_risk_per_trade_pct, DEFAULTS.max_risk_per_trade_pct, 0, 100),
+    account_size: clampNum(body.account_size, 0, 0, 1e10) || DEFAULTS.account_size,
+    slack_webhook_url: webhook || null,
+    tz_offset_hours: Math.round(clampNum(body.tz_offset_hours ?? 0, 0, -14, 14)),
+    timezone: isTimeZone(body.timezone) ? body.timezone : 'Europe/Paris',
+    max_leverage: clampNum(body.max_leverage, 0, 0, 10000) || DEFAULTS.max_leverage,
     require_stop_loss: body.require_stop_loss === true || body.require_stop_loss === 'true',
-    telegram_bot_token: body.telegram_bot_token ? String(body.telegram_bot_token).trim() : null,
-    telegram_chat_id: body.telegram_chat_id ? String(body.telegram_chat_id).trim() : null,
-    detector_config: (body.detector_config && typeof body.detector_config === 'object') ? body.detector_config : {},
-    prop_firm: body.prop_firm ? String(body.prop_firm) : null,
+    telegram_bot_token: tgToken || null,
+    telegram_chat_id: tgChat || null,
+    detector_config: isSmallJsonObject(body.detector_config) ? body.detector_config : {},
+    prop_firm: propFirm,
     // Horodatage d'activation prop firm : accepte une date (legacy) OU un timestamp ISO complet.
-    prop_firm_started_at: (body.prop_firm && body.prop_firm_started_at && !isNaN(Date.parse(String(body.prop_firm_started_at)))) ? String(body.prop_firm_started_at) : null,
+    prop_firm_started_at: (propFirm && validDate(body.prop_firm_started_at)) ? String(body.prop_firm_started_at) : null,
     // Début de la PHASE en cours (suivi de challenge) ; repli sur l'évaluation si absent.
-    prop_firm_phase_started_at: (body.prop_firm && body.prop_firm_phase_started_at && !isNaN(Date.parse(String(body.prop_firm_phase_started_at)))) ? String(body.prop_firm_phase_started_at) : ((body.prop_firm && body.prop_firm_started_at && !isNaN(Date.parse(String(body.prop_firm_started_at)))) ? String(body.prop_firm_started_at) : null),
+    prop_firm_phase_started_at: (propFirm && validDate(body.prop_firm_phase_started_at)) ? String(body.prop_firm_phase_started_at) : ((propFirm && validDate(body.prop_firm_started_at)) ? String(body.prop_firm_started_at) : null),
     // Vue active : on n'est en vue prop firm que si une firme est configurée ET le flag est vrai.
-    prop_firm_active: !!(body.prop_firm && body.prop_firm_active),
+    prop_firm_active: !!(propFirm && body.prop_firm_active),
     // Phase du challenge : p1 / p2 / funded (défaut p1).
     prop_firm_phase: ['p1', 'p2', 'funded'].includes(String(body.prop_firm_phase)) ? String(body.prop_firm_phase) : 'p1',
   }
@@ -96,15 +119,8 @@ export async function PUT(req: NextRequest) {
     .single()
 
   if (error) {
-    // Retry without optional columns that may not exist yet in older DB schemas
-    const { account_size, slack_webhook_url, tz_offset_hours, timezone, max_leverage, require_stop_loss, telegram_bot_token, telegram_chat_id, detector_config, prop_firm, prop_firm_started_at, prop_firm_phase_started_at, prop_firm_active, prop_firm_phase, ...baseRules } = rules
-    const { data: data2, error: error2 } = await service()
-      .from('trading_rules')
-      .upsert(baseRules, { onConflict: 'user_id' })
-      .select()
-      .single()
-    if (error2) return NextResponse.json({ error: error2.message }, { status: 500 })
-    return NextResponse.json(data2)
+    console.error('[rules] upsert', error.message)
+    return NextResponse.json({ error: 'Enregistrement impossible. Réessaie dans un instant.' }, { status: 500 })
   }
   return NextResponse.json(data)
 }

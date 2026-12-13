@@ -1,5 +1,6 @@
 import { groupNotif, alertNotif, notifIcon } from './notifContent'
 import { alertLabel } from './alertLabels'
+import { isAllowedWebhookUrl, isTelegramBotToken, isTelegramChatId } from './validate'
 import { emailLayout, kicker, h1, p, button, stats as statRow, note, quote, esc, money, APP_URL, SUPPORT_EMAIL } from './emailLayout'
 
 // Envoi Brevo commun. Les réponses aux emails partent vers le support (replyTo) :
@@ -236,6 +237,8 @@ export async function sendWebhookAlertGroup(
   sessionDate: string
 ): Promise<void> {
   if (!webhookUrl || !alerts.length) return
+  // Jamais d'appel vers une adresse libre : Slack ou Discord officiels seulement (SSRF).
+  if (!isAllowedWebhookUrl(webhookUrl)) return
 
   const { title, body, level, type } = groupNotif(alerts)
   const isDiscord = /discord(app)?\.com/.test(webhookUrl)
@@ -262,6 +265,8 @@ export async function sendWebhookAlertGroup(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
   }).catch(() => {})
 }
 
@@ -273,11 +278,99 @@ export async function sendTelegramAlertGroup(
   sessionDate: string
 ): Promise<void> {
   if (!botToken || !chatId || !alerts.length) return
+  if (!isTelegramBotToken(botToken) || !isTelegramChatId(chatId)) return
   const { title, body } = groupNotif(alerts)
   const text = `<b>${escHtml(title)}</b>\n${escHtml(body)}\n\n<i>Session du ${sessionDay(sessionDate)}</i>`
   await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
   }).catch(() => {})
+}
+
+// ── Emails de cycle de vie du compte (audit conformité du 2026-12-13) ─────────
+// Support durable exigé par le Code de la consommation : confirmation de
+// résiliation (art. L215-1-1), rappel avant la fin de l'essai gratuit, et
+// confirmation d'effacement des données (RGPD, art. 17 et 19).
+
+function firstNameOf(name?: string | null): string {
+  return (name ?? '').trim().split(/\s+/)[0] ?? ''
+}
+
+function frDate(d: Date): string {
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`
+}
+
+export async function sendAccountDeletedEmail(opts: { email: string; name?: string | null; subscriptionCanceled: boolean }): Promise<boolean> {
+  if (!opts.email) return false
+  const first = firstNameOf(opts.name)
+  return brevoSend({
+    sender: SENDER,
+    replyTo: REPLY_TO,
+    to: [{ email: opts.email }],
+    subject: 'Ton compte Caldra est supprimé',
+    htmlContent: emailLayout({
+      preheader: 'Ton compte et tes données de trading ont été effacés.',
+      body: [
+        kicker('Compte'),
+        h1('Compte supprimé'),
+        p(`${first ? `${esc(first)}, ton` : 'Ton'} compte Caldra a été supprimé à ta demande. Ton profil, tes règles, tes trades, tes alertes, tes clés d’API et tes connexions de plateforme sont effacés de notre base.`),
+        opts.subscriptionCanceled
+          ? p('Ton abonnement est résilié : aucun nouveau prélèvement ne sera fait.')
+          : '',
+        p('Les factures déjà émises restent conservées par notre prestataire de paiement pendant la durée imposée par la loi (10 ans). Les sauvegardes techniques sont écrasées en quelques jours.', true),
+        p('Si tu n’es pas à l’origine de cette suppression, réponds tout de suite à cet email.', true),
+      ].filter(Boolean).join('\n'),
+      footer: 'Tu reçois cet email car le compte Caldra lié à cette adresse vient d’être supprimé.',
+    }),
+  }, 'sendAccountDeletedEmail')
+}
+
+export async function sendTrialEndingEmail(opts: { email: string; name?: string | null; planName: string; amount: string; chargeDate: Date }): Promise<boolean> {
+  if (!opts.email) return false
+  const first = firstNameOf(opts.name)
+  return brevoSend({
+    sender: SENDER,
+    replyTo: REPLY_TO,
+    to: [{ email: opts.email }],
+    subject: `Ton essai se termine le ${frDate(opts.chargeDate)}`,
+    htmlContent: emailLayout({
+      preheader: `Premier prélèvement de ${opts.amount} le ${frDate(opts.chargeDate)}, sauf résiliation avant.`,
+      body: [
+        kicker('Abonnement'),
+        h1('Ton essai gratuit se termine bientôt'),
+        p(`${first ? `${esc(first)}, ton` : 'Ton'} essai du plan ${esc(opts.planName)} se termine le ${frDate(opts.chargeDate)}. Ce jour-là, ta carte sera débitée de ${esc(opts.amount)}, puis chaque mois à la même date.`),
+        p('Pour ne pas être prélevé, résilie avant cette date en deux clics : Caldra, menu Abonnement, puis « Résilier mon abonnement ». Tu gardes l’accès jusqu’à la fin de l’essai.'),
+        button('Gérer mon abonnement', `${APP_URL}/dashboard`),
+      ].join('\n'),
+      footer: 'Tu reçois cet email car tu as commencé un essai gratuit de Caldra avec cette adresse.',
+    }),
+  }, 'sendTrialEndingEmail')
+}
+
+export async function sendSubscriptionCanceledEmail(opts: { email: string; name?: string | null; planName: string; accessUntil: Date | null }): Promise<boolean> {
+  if (!opts.email) return false
+  const first = firstNameOf(opts.name)
+  const until = opts.accessUntil && opts.accessUntil.getTime() > Date.now()
+    ? `Tu gardes l’accès jusqu’au ${frDate(opts.accessUntil)} inclus, puis aucun nouveau prélèvement ne sera fait.`
+    : 'Aucun nouveau prélèvement ne sera fait.'
+  return brevoSend({
+    sender: SENDER,
+    replyTo: REPLY_TO,
+    to: [{ email: opts.email }],
+    subject: 'Résiliation de ton abonnement Caldra confirmée',
+    htmlContent: emailLayout({
+      preheader: 'Ta demande de résiliation est enregistrée.',
+      body: [
+        kicker('Abonnement'),
+        h1('Résiliation confirmée'),
+        p(`${first ? `${esc(first)}, ta` : 'Ta'} résiliation du plan ${esc(opts.planName)} est enregistrée le ${frDate(new Date())}. ${until}`),
+        p('Ton compte et ton historique restent disponibles. Tu peux te réabonner quand tu veux depuis le menu Abonnement.', true),
+        p('Si tu n’es pas à l’origine de cette résiliation, réponds à cet email.', true),
+      ].join('\n'),
+      footer: 'Tu reçois cet email car un abonnement Caldra lié à cette adresse vient d’être résilié. Garde-le : il fait foi de ta résiliation.',
+    }),
+  }, 'sendSubscriptionCanceledEmail')
 }
