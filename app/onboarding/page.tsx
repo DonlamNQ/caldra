@@ -4,7 +4,7 @@ import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { ALPHA_OPEN, isMaxPlan, isVip } from '@/lib/plans'
 import OnboardingWizard from './OnboardingWizard'
 
-export default async function OnboardingPage({ searchParams }: { searchParams: { preview?: string } }) {
+export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ preview?: string }> }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
@@ -15,7 +15,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
 
-  const preview = !!searchParams.preview
+  const preview = !!(await searchParams).preview
   if (!preview) {
     const { data: rules } = await service
       .from('trading_rules')

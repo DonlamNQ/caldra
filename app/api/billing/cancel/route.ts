@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 // GET : récapitulatif du contrat ; POST : notification de la résiliation.
 
 async function currentUser() {
-  const cookieStore = cookies()
+  const cookieStore = await cookies()
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
