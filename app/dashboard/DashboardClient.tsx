@@ -21,7 +21,7 @@ const C_DARK = {
   red: '#9984d8', rd: 'rgba(153,132,216,.14)', rb: 'rgba(153,132,216,.32)', rg: 'rgba(153,132,216,.07)',
   bg: '#000000', sf: '#0c0d10', sf2: '#15161a',  // cartes éclaircies (2026-12-12) : visibles aussi sur écran d'ordinateur
   b: 'rgba(255,255,255,.08)', b2: 'rgba(255,255,255,.13)', b3: 'rgba(255,255,255,.24)',
-  tx: '#ffffff', tm: 'rgba(255,255,255,.86)', td: 'rgba(255,255,255,.58)', te: 'rgba(255,255,255,.40)',
+  tx: '#ffffff', tm: 'rgba(255,255,255,.86)', td: 'rgba(255,255,255,.64)', te: 'rgba(255,255,255,.50)',  // te : 5,3:1 sur le noir (minimum 4,5:1)
   g: '#3fcb7f', o: '#f5a623',
   pnl: '#e8eaee',
   btn: '#ffffff', btnTx: '#000000',
@@ -39,7 +39,7 @@ const C_LIGHT = {
   red: '#6b55cf', rd: 'rgba(107,85,207,.09)', rb: 'rgba(107,85,207,.26)', rg: 'rgba(107,85,207,.05)',
   bg: '#f4f4f6', sf: '#ffffff', sf2: '#f6f6f8',
   b: 'rgba(12,12,16,.08)', b2: 'rgba(12,12,16,.13)', b3: 'rgba(12,12,16,.26)',
-  tx: '#0c0c10', tm: 'rgba(12,12,16,.84)', td: 'rgba(12,12,16,.60)', te: 'rgba(12,12,16,.46)',
+  tx: '#0c0c10', tm: 'rgba(12,12,16,.84)', td: 'rgba(12,12,16,.72)', te: 'rgba(12,12,16,.60)',  // te : 4,7:1 sur le fond, 5,2:1 sur les cartes
   g: '#0b7a4b', o: '#b35309',
   pnl: '#0c0c10',
   btn: '#0c0c10', btnTx: '#ffffff',
@@ -218,9 +218,15 @@ function readLocalSeen(userId: string, withLegacy: boolean): Seen {
 // parte du bon montant : tout l'historique, ou seulement le challenge en cours.
 type CapitalBase = { before: number; beforeProp: number; propStart: string | null }
 
-function fmtPnl(v: number) { return `${v >= 0 ? '+' : ''}${v.toFixed(2)}` }
-function fmtEur(v: number) { return `${v >= 0 ? '+€' : '-€'}${Math.abs(v).toFixed(0)}` }
-function fmtCapital(v: number) { return `€${Math.round(v).toLocaleString('fr-FR')}` }
+// Montants au format français : « +60 € », « −42 € », « 10 000 € », avec le vrai signe
+// moins et une espace insécable avant l'euro. Décimales avec une virgule (« 1,85 »).
+const NBSP = '\u00a0'
+function fmtInt(v: number) { return Math.abs(Math.round(v)).toLocaleString('fr-FR') }
+function fmtEur(v: number) { const r = Math.round(v); return r === 0 ? `0${NBSP}€` : `${r > 0 ? '+' : '−'}${fmtInt(r)}${NBSP}€` }
+function fmtCapital(v: number) { return `${Math.round(v) < 0 ? '−' : ''}${fmtInt(v)}${NBSP}€` }
+function fmtDec(v: number, digits: number) {
+  return `${v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
+}
 function fmtTime(iso: string) {
   return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 }
@@ -251,7 +257,7 @@ function LiveClock() {
     const update = () => setTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }))
     update(); const id = setInterval(update, 1000); return () => clearInterval(id)
   }, [])
-  return <span style={{ fontFamily: SANS, fontSize: 11, color: C.td }}>{time}</span>
+  return <span style={{ fontFamily: SANS, fontSize: 12, color: C.td }}>{time}</span>
 }
 
 // ── Icône d'alerte (glyphes de lib/alertIcons.ts, partagés avec les notifications) ──
@@ -484,10 +490,38 @@ function SessionLine({ alerts, score, pnl }: { alerts: AlertRow[]; score: number
   )
 }
 
+// ── AxisY — montants à gauche d'un graphique, en HTML à 12 px ───────────────────
+// Largeur fixée par le plus long libellé (copie invisible), positions en % de la
+// hauteur du tracé : le texte ne s'étire jamais, quelle que soit la taille de l'écran.
+function AxisY({ labels }: { labels: { s: string; top: number }[] }) {
+  const C = useContext(ThemeCtx)
+  const longest = labels.reduce((a, l) => (l.s.length > a.length ? l.s : a), '')
+  const txt: React.CSSProperties = { fontSize: 12, lineHeight: 1, color: C.te, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }
+  return (
+    <div style={{ position: 'relative', flexShrink: 0, paddingRight: 8 }}>
+      <span aria-hidden="true" style={{ ...txt, display: 'block', height: 0, overflow: 'hidden', visibility: 'hidden' }}>{longest}</span>
+      {labels.map((l, i) => (
+        <span key={i} style={{ ...txt, position: 'absolute', right: 8, top: `${l.top}%`, transform: 'translateY(-50%)' }}>{l.s}</span>
+      ))}
+    </div>
+  )
+}
+
 // ── PnlChart — cumulative SVG chart with Y/X axes ────────────────────────────
 function PnlChart({ trades, drawdownAmt, baseline, multiDay }: { trades: TradeRow[]; drawdownAmt?: number; baseline?: number; multiDay?: boolean }) {
   const C = useContext(ThemeCtx)
   const [hover, setHover] = useState<number | null>(null)
+  // Largeur réelle du tracé : décide combien d'heures tiennent en bas sans se chevaucher.
+  const [plotW, setPlotW] = useState(0)
+  const roRef = useRef<ResizeObserver | null>(null)
+  const plotRef = useCallback((el: HTMLDivElement | null) => {
+    roRef.current?.disconnect()
+    roRef.current = null
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([e]) => setPlotW(e.contentRect.width))
+    ro.observe(el)
+    roRef.current = ro
+  }, [])
   const sorted = [...trades]
     .filter(t => t.pnl != null && t.entry_time)
     .sort((a, b) => new Date(a.entry_time).getTime() - new Date(b.entry_time).getTime())
@@ -498,24 +532,23 @@ function PnlChart({ trades, drawdownAmt, baseline, multiDay }: { trades: TradeRo
   const propMode = baseline != null
 
   const W = 600, H = 120
-  // Les chiffres de l'axe Y sont dans une gouttière À GAUCHE (PXL), hors du tracé.
-  // Gouttière volontairement fine pour limiter le décalage de la courbe.
-  const PXL = propMode ? 42 : 30, PXR = 10, PYT = 6, PYB = 18
+  // Montants (à gauche) et heures (en bas) en HTML à 12 px, hors du SVG : avec
+  // preserveAspectRatio="none", un <text> SVG s'étirait et devenait illisible sur téléphone.
+  const PXL = 2, PXR = 10, PYT = 6, PYB = 20
   const DW = W - PXL - PXR, DH = H - PYT - PYB
-  const axisColor = C.te
   const gridColor = C.b
-  const fmtY = (v: number) => propMode
-    ? `€${Math.round(v).toLocaleString('fr-FR')}`
-    : v === 0 ? '€0' : v > 0 ? `+€${Math.abs(v).toFixed(0)}` : `-€${Math.abs(v).toFixed(0)}`
+  const fmtY = (v: number) => propMode ? fmtCapital(v) : fmtEur(v)
 
   if (sorted.length === 0) {
     const yMid = PYT + DH / 2
     return (
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: '100%' }} preserveAspectRatio="none">
-        <line x1={PXL} y1={PYT} x2={PXL} y2={H - PYB} stroke={gridColor} strokeWidth={1} />
-        <line x1={PXL} y1={H - PYB} x2={W - PXR} y2={H - PYB} stroke={gridColor} strokeWidth={1} />
-        <text x={PXL - 3} y={yMid + 3} textAnchor="end" fill={axisColor} fontSize="8" style={{ fontFamily: SANS }}>{fmtY(base)}</text>
-      </svg>
+      <div style={{ display: 'flex', width: '100%', height: '100%' }}>
+        <AxisY labels={[{ s: fmtY(base), top: (yMid / H) * 100 }]} />
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ flex: 1, minWidth: 0, height: '100%' }} preserveAspectRatio="none">
+          <line x1={PXL} y1={PYT} x2={PXL} y2={H - PYB} stroke={gridColor} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          <line x1={PXL} y1={H - PYB} x2={W - PXR} y2={H - PYB} stroke={gridColor} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        </svg>
+      </div>
     )
   }
 
@@ -572,10 +605,13 @@ function PnlChart({ trades, drawdownAmt, baseline, multiDay }: { trades: TradeRo
     return ticks.filter((v, i, a) => a.findIndex(x => Math.abs(x - v) < 0.01) === i)
   })()
 
-  const step = Math.max(1, Math.floor((n - 1) / 4))
-  const xIdxSet = new Set([0, n - 1])
-  for (let i = step; i < n - 1; i += step) xIdxSet.add(i)
-  const xIdxs = [...xIdxSet].sort((a, b) => a - b)
+  // Heures en bas : le point de départ n'a pas d'heure, et aucun libellé trop près du
+  // dernier (ils se chevaucheraient).
+  const maxLabels = plotW > 0 ? Math.max(2, Math.floor(plotW / 60)) : 4   // une heure fait ~35 px à 12 px
+  const step = Math.max(1, Math.ceil((n - 1) / maxLabels))
+  const xIdxSet = new Set([n - 1])
+  for (let i = step; i < n - 1 - step / 2; i += step) xIdxSet.add(i)
+  const xIdxs = [...xIdxSet].sort((a, b) => a - b).filter(i => pts[i].t)
 
   // Survol/scrub : à la souris on n'affiche l'info QUE si le curseur est sur la
   // ligne ou dans la zone colorée à cette position X ; au doigt (mobile) on suit
@@ -607,75 +643,79 @@ function PnlChart({ trades, drawdownAmt, baseline, multiDay }: { trades: TradeRo
   const hx = hover != null ? xOf(hover) : 0
   const hyV = hover != null ? yOf(pts[hover].v) : 0
 
+  // Montants de l'axe, sans doublon après arrondi à l'euro.
+  const yLabels = yTicks
+    .filter((v, i, a) => a.findIndex(x => fmtY(x) === fmtY(v)) === i)
+    .map(v => ({ s: fmtY(v), top: (Math.max(PYT, Math.min(H - PYB, yOf(v))) / H) * 100 }))
+
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', touchAction: 'pan-y' }}
-      onMouseMove={onMove} onMouseLeave={() => setHover(null)}
-      onTouchStart={onTouch} onTouchMove={onTouch} onTouchEnd={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: '100%', display: 'block' }} preserveAspectRatio="none">
-        <defs>
-          {/* Ligne : la couleur suit la ligne du zéro — vert au-dessus de 0, rouge
-              en-dessous (bascule pile à zf). Le tracé passe au vert dès que le P&L
-              cumulé repasse positif, et inversement. */}
-          <linearGradient id="pnl-line" x1="0" y1={PYT} x2="0" y2={H - PYB} gradientUnits="userSpaceOnUse">
-            <stop offset={0} stopColor={GREEN}/>
-            <stop offset={zf} stopColor={GREEN}/>
-            <stop offset={zf} stopColor={RED}/>
-            <stop offset={1} stopColor={RED}/>
-          </linearGradient>
-          {/* Aplat : même bascule, faible opacité, estompé vers la ligne du zéro. */}
-          <linearGradient id="pnl-fill" x1="0" y1={PYT} x2="0" y2={H - PYB} gradientUnits="userSpaceOnUse">
-            <stop offset={0} stopColor={GREEN} stopOpacity="0.22"/>
-            <stop offset={zf} stopColor={GREEN} stopOpacity="0.04"/>
-            <stop offset={zf} stopColor={RED} stopOpacity="0.04"/>
-            <stop offset={1} stopColor={RED} stopOpacity="0.22"/>
-          </linearGradient>
-        </defs>
-        {yTicks.map(v => (
-          <line key={`g${v}`} x1={PXL} y1={yOf(v)} x2={W - PXR} y2={yOf(v)} stroke={gridColor} strokeWidth={0.5} />
+    <div style={{ display: 'flex', width: '100%', height: '100%' }}>
+      <AxisY labels={yLabels} />
+      <div ref={plotRef} style={{ position: 'relative', flex: 1, minWidth: 0, touchAction: 'pan-y' }}
+        onMouseMove={onMove} onMouseLeave={() => setHover(null)}
+        onTouchStart={onTouch} onTouchMove={onTouch} onTouchEnd={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: '100%', display: 'block' }} preserveAspectRatio="none">
+          <defs>
+            {/* Ligne : la couleur suit la ligne du zéro, verte au-dessus de 0, rouge
+                en dessous (bascule pile à zf). */}
+            <linearGradient id="pnl-line" x1="0" y1={PYT} x2="0" y2={H - PYB} gradientUnits="userSpaceOnUse">
+              <stop offset={0} stopColor={GREEN}/>
+              <stop offset={zf} stopColor={GREEN}/>
+              <stop offset={zf} stopColor={RED}/>
+              <stop offset={1} stopColor={RED}/>
+            </linearGradient>
+            {/* Aplat : même bascule, faible opacité, estompé vers la ligne du zéro. */}
+            <linearGradient id="pnl-fill" x1="0" y1={PYT} x2="0" y2={H - PYB} gradientUnits="userSpaceOnUse">
+              <stop offset={0} stopColor={GREEN} stopOpacity="0.22"/>
+              <stop offset={zf} stopColor={GREEN} stopOpacity="0.04"/>
+              <stop offset={zf} stopColor={RED} stopOpacity="0.04"/>
+              <stop offset={1} stopColor={RED} stopOpacity="0.22"/>
+            </linearGradient>
+          </defs>
+          {yTicks.map(v => (
+            <line key={`g${v}`} x1={PXL} y1={yOf(v)} x2={W - PXR} y2={yOf(v)} stroke={gridColor} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          ))}
+          <line x1={PXL} y1={PYT} x2={PXL} y2={H - PYB} stroke={gridColor} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          <line x1={PXL} y1={H - PYB} x2={W - PXR} y2={H - PYB} stroke={gridColor} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          {/* Mode prop firm : ligne de référence au capital de départ */}
+          {propMode && <line x1={PXL} y1={y0} x2={W - PXR} y2={y0} stroke={C.b3} strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
+          <path d={fillPath} fill="url(#pnl-fill)" />
+          {/* Trait d'épaisseur constante (non-scaling-stroke) quelle que soit la largeur
+              de l'écran ; `butt` aux extrémités, pas de pastille à l'origine. */}
+          <polyline points={polyPoints} fill="none" stroke="url(#pnl-line)" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="butt" vectorEffect="non-scaling-stroke" />
+          {hover != null && (
+            <line x1={hx} y1={PYT} x2={hx} y2={H - PYB} stroke={C.b3} strokeWidth={1} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+          )}
+        </svg>
+        {xIdxs.map((i, k) => (
+          <span key={i} style={{
+            position: 'absolute', bottom: 0, left: `${(xOf(i) / W) * 100}%`,
+            transform: k === xIdxs.length - 1 ? 'translateX(-100%)' : 'translateX(-50%)',
+            fontSize: 12, lineHeight: 1, color: C.te, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', pointerEvents: 'none',
+          }}>{pts[i].t}</span>
         ))}
-        <line x1={PXL} y1={PYT} x2={PXL} y2={H - PYB} stroke={gridColor} strokeWidth={1} />
-        <line x1={PXL} y1={H - PYB} x2={W - PXR} y2={H - PYB} stroke={gridColor} strokeWidth={1} />
-        {/* Mode prop firm : ligne de référence au capital de départ */}
-        {propMode && <line x1={PXL} y1={y0} x2={W - PXR} y2={y0} stroke={C.b3} strokeWidth={0.6} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
-        {yTicks.map(v => (
-          <text key={`t${v}`} x={PXL - 3} y={Math.max(PYT + 5, Math.min(H - PYB, yOf(v) + 2))}
-            textAnchor="end" fill={axisColor} fontSize="6.5" style={{ fontFamily: SANS }}>{fmtY(v)}</text>
-        ))}
-        {xIdxs.map(i => (
-          <text key={i} x={Math.max(PXL + 14, Math.min(W - PXR - 14, xOf(i)))}
-            y={H - PYB + 12} textAnchor="middle" fill={axisColor} fontSize="5" style={{ fontFamily: SANS }}>
-            {pts[i].t}
-          </text>
-        ))}
-        {n >= 2 && <path d={fillPath} fill="url(#pnl-fill)" />}
-        {n >= 2
-          // Ligne en dégradé positionnel : verte tant que la courbe est au-dessus de 0,
-          // rouge en-dessous — la couleur suit la ligne du zéro et bascule pile au
-          // croisement de 0. `butt` aux extrémités → pas de pastille à l'origine.
-          ? <polyline points={polyPoints} fill="none" stroke="url(#pnl-line)" strokeWidth={0.9} strokeLinejoin="round" strokeLinecap="butt" />
-          : <circle cx={xOf(0)} cy={yOf(pts[0].v)} r={3} fill={colorForV(pts[0].v)} />
-        }
+        {/* Point survolé en HTML : un <circle> s'étirerait en ovale. */}
         {hover != null && (
-          <g pointerEvents="none">
-            <line x1={hx} y1={PYT} x2={hx} y2={H - PYB} stroke={C.b3} strokeWidth={0.6} strokeDasharray="2 2" />
-            <circle cx={hx} cy={hyV} r={2.6} fill={colorForV(pts[hover].v)} stroke={C.sf} strokeWidth={1} />
-          </g>
+          <span style={{
+            position: 'absolute', left: `${(hx / W) * 100}%`, top: `${(hyV / H) * 100}%`, width: 7, height: 7, borderRadius: '50%',
+            transform: 'translate(-50%, -50%)', background: colorForV(pts[hover].v), border: `1.5px solid ${C.sf}`, pointerEvents: 'none',
+          }} />
         )}
-      </svg>
-      {hp && (
-        <div style={{
-          position: 'absolute', left: `${Math.max(16, Math.min(84, (hx / W) * 100))}%`, top: `${(hyV / H) * 100}%`,
-          transform: 'translate(-50%, calc(-100% - 9px))', pointerEvents: 'none', zIndex: 5,
-          background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 6, padding: '5px 8px',
-          whiteSpace: 'nowrap', fontFamily: SANS, fontSize: 9.5, lineHeight: 1.45,
-          boxShadow: C.shTip,
-        }}>
-          <div style={{ color: C.te, marginBottom: 1 }}>
-            {hp.pnl == null ? (multiDay ? 'Début du challenge' : 'Début de session') : `${hp.t} · ${hp.sym} ${hp.dir}`}
+        {hp && (
+          <div style={{
+            position: 'absolute', left: `${Math.max(16, Math.min(84, (hx / W) * 100))}%`, top: `${(hyV / H) * 100}%`,
+            transform: 'translate(-50%, calc(-100% - 10px))', pointerEvents: 'none', zIndex: 5,
+            background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 7, padding: '6px 9px',
+            whiteSpace: 'nowrap', fontFamily: SANS, fontSize: 12, lineHeight: 1.45,
+            boxShadow: C.shTip,
+          }}>
+            <div style={{ color: C.te, marginBottom: 1 }}>
+              {hp.pnl == null ? (multiDay ? 'Début du challenge' : 'Début de session') : `${hp.t} · ${hp.sym} ${hp.dir}`}
+            </div>
+            <div><span style={{ color: C.te }}>{propMode ? 'Solde ' : 'Cumul '}</span><span style={{ color: C.tm }}>{fmtY(hp.v)}</span></div>
           </div>
-          <div><span style={{ color: C.te }}>{propMode ? 'Solde ' : 'Cumul '}</span><span style={{ color: C.tm }}>{fmtY(hp.v)}</span></div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }
@@ -715,7 +755,7 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
   const progressPct = targetAmt > 0 ? Math.max(0, Math.min(100, Math.round(cumPnl / targetAmt * 100))) : 0
   const dailyUsedPct = dailyLimit > 0 ? Math.min(100, Math.round(todayLoss / dailyLimit * 100)) : 0
   const totalUsedPct = totalLimit > 0 ? Math.min(100, Math.round(totalLoss / totalLimit * 100)) : 0
-  const fmt = (v: number) => `€${Math.round(v).toLocaleString('fr-FR')}`
+  const fmt = fmtCapital
   // Chiffres en blanc ; la barre reste neutre tant que la marge est confortable et
   // passe au violet dès 80 % consommés (anti-biais : pas de vert sur l'écran Session).
   const barCol = (used: number) => used >= 80 ? C.red : C.b3
@@ -740,8 +780,8 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
   const Bar = ({ label, value, used, neutral }: { label: string; value: string; used: number; neutral?: boolean }) => (
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
-        <span style={{ fontSize: 11.5, color: C.td }}>{label}</span>
-        <span style={{ fontSize: 11.5, fontFamily: SANS, color: C.tx, fontWeight: 600 }}>{value}</span>
+        <span style={{ fontSize: 12, color: C.td }}>{label}</span>
+        <span style={{ fontSize: 12, fontFamily: SANS, color: C.tx, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{value}</span>
       </div>
       <div style={{ height: 7, background: C.b, borderRadius: 4, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${used}%`, background: neutral ? C.tm : barCol(used), borderRadius: 4, transition: 'width .4s' }} />
@@ -751,11 +791,11 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
 
   return (
     <>
-      <button ref={btnRef} onClick={toggle} style={{
+      <button ref={btnRef} onClick={toggle} aria-expanded={open} style={{
         background: open ? C.rd : 'transparent', border: `.5px solid ${open ? C.red : C.rb}`,
         borderRadius: 6, padding: '2px 8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5,
-        fontFamily: SANS, fontSize: 9.5, fontWeight: 600, color: C.red, letterSpacing: .3,
-        whiteSpace: 'nowrap', outline: 'none', transition: 'all .15s', WebkitTapHighlightColor: 'transparent',
+        fontFamily: SANS, fontSize: 12, fontWeight: 500, color: C.red,
+        whiteSpace: 'nowrap', transition: 'all .15s', WebkitTapHighlightColor: 'transparent',
       }}>
         {preset.name} · {phaseLabel}
         <span style={{ fontSize: 7, opacity: .8 }}>{open ? '▲' : '▼'}</span>
@@ -772,17 +812,17 @@ function ChallengeBadge({ data }: { data: ChallengeData }) {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '11px 14px', borderBottom: `.5px solid ${C.b}` }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 600, color: C.tx }}>{preset.name}</span>
-                <span style={{ fontSize: 10.5, color: C.red, fontWeight: 600 }}>{phaseLabel}</span>
+                <span style={{ fontSize: 12, color: C.red, fontWeight: 600 }}>{phaseLabel}</span>
               </div>
               <button className="cd-icbtn" aria-label="Fermer" onClick={() => setOpen(false)} style={{ width: 26, height: 26 }}><Ico name="close" size={14} /></button>
             </div>
             <div style={{ padding: 14 }}>
-              {targetPct > 0 && <Bar label="Objectif de profit" value={`${fmt(cumPnl)} / ${fmt(targetAmt)} · ${progressPct}%`} used={progressPct} neutral />}
+              {targetPct > 0 && <Bar label="Objectif de profit" value={`${fmt(cumPnl)} / ${fmt(targetAmt)} · ${progressPct}${NBSP}%`} used={progressPct} neutral />}
               <Bar label="Marge avant perte journalière" value={fmt(dailyLeft)} used={dailyUsedPct} />
               <Bar label="Marge avant perte totale" value={fmt(totalLeft)} used={totalUsedPct} />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 4 }}>
-                <span style={{ fontSize: 11, color: C.tm, fontStyle: 'italic', lineHeight: 1.45 }}>{milestone}</span>
-                {preset.minDays > 0 && <span style={{ fontSize: 10.5, color: C.te, fontFamily: SANS, flexShrink: 0 }}>{daysTraded}/{preset.minDays} j</span>}
+                <span style={{ fontSize: 12, color: C.tm, lineHeight: 1.45 }}>{milestone}</span>
+                {preset.minDays > 0 && <span style={{ fontSize: 12, color: C.te, fontFamily: SANS, flexShrink: 0 }}>{daysTraded}/{preset.minDays} j</span>}
               </div>
             </div>
           </div>
@@ -800,7 +840,7 @@ function PropFirmChip({ start }: { start?: string | null }) {
   const C = useContext(ThemeCtx)
   if (!start) return null
   return (
-    <span style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: 1.1, color: C.red, background: C.rd, border: `.5px solid ${C.rb}`, borderRadius: 5, padding: '2px 7px', textTransform: 'uppercase' as const, fontFamily: SANS, whiteSpace: 'nowrap' as const }}>
+    <span style={{ fontSize: 12, fontWeight: 500, color: C.red, background: C.rd, border: `.5px solid ${C.rb}`, borderRadius: 6, padding: '2px 8px', fontFamily: SANS, whiteSpace: 'nowrap' as const }}>
       Prop firm
     </span>
   )
@@ -935,7 +975,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
                 </div>
                 <div className="sl-sub">
                   <div><b>{sel.tradeCount}</b><small>trades</small></div>
-                  <div><b>{sel.tradeCount > 0 ? `${Math.round(sel.wins / sel.tradeCount * 100)}%` : '—'}</b><small>réussite</small></div>
+                  <div><b>{sel.tradeCount > 0 ? `${Math.round(sel.wins / sel.tradeCount * 100)}${NBSP}%` : '—'}</b><small>réussite</small></div>
                   <div><b>{sel.alertCount}</b><small>alertes</small></div>
                 </div>
                 {sel.alerts.length > 0 ? (
@@ -1062,10 +1102,10 @@ function EquityCurve({ trades, height, base = 0 }: { trades: JournalTrade[]; hei
     const t = build(rawRange / 3)
     return t.length >= 3 ? t : build(rawRange / 5)
   })()
-  // Avec un capital : montant du compte (€10 240). Sans : P&L cumulé signé (+€240).
-  const fmtSigned = (v: number) => v === 0 ? '€0' : `${v > 0 ? '+' : '-'}€${Math.abs(v).toFixed(0)}`
+  // Avec un capital : montant du compte (10 240 €). Sans : P&L cumulé signé (+240 €).
+  const fmtSigned = fmtEur
   const fmtY = (v: number) => base > 0 ? fmtCapital(v) : fmtSigned(v)
-  const gutter = Math.round(Math.max(4, ...yTicks.map(v => fmtY(v).length)) * 5.4 + 10)
+  const gutter = Math.round(Math.max(4, ...yTicks.map(v => fmtY(v).length)) * 7.2 + 10)  // libellés à 12 px
 
   // Survol/scrub : à la souris, on n'affiche l'info que si le curseur est sur la
   // ligne ou dans l'aplat ; au doigt (mobile), on suit simplement la position X
@@ -1096,7 +1136,7 @@ function EquityCurve({ trades, height, base = 0 }: { trades: JournalTrade[]; hei
     <div style={{ height: height ?? H, marginTop: 6, position: 'relative' }}>
       {/* Montants : gouttière en pixels à gauche du tracé, en HTML pour ne pas s'étirer. */}
       {yTicks.map(v => (
-        <div key={v} style={{ position: 'absolute', left: 0, width: gutter, paddingRight: 8, boxSizing: 'border-box' as const, top: `${(Math.max(PYT, Math.min(H - PYB, yOf(v))) / H) * 100}%`, transform: 'translateY(-50%)', textAlign: 'right', fontSize: 9, fontFamily: SANS, color: C.te, lineHeight: 1, whiteSpace: 'nowrap' }}>{fmtY(v)}</div>
+        <div key={v} style={{ position: 'absolute', left: 0, width: gutter, paddingRight: 8, boxSizing: 'border-box' as const, top: `${(Math.max(PYT, Math.min(H - PYB, yOf(v))) / H) * 100}%`, transform: 'translateY(-50%)', textAlign: 'right', fontSize: 12, fontFamily: SANS, color: C.te, lineHeight: 1, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmtY(v)}</div>
       ))}
       <div style={{ position: 'absolute', left: gutter, right: 0, top: 0, bottom: 0, touchAction: 'pan-y' }}
         onMouseMove={onMove} onMouseLeave={() => setHover(null)}
@@ -1115,12 +1155,13 @@ function EquityCurve({ trades, height, base = 0 }: { trades: JournalTrade[]; hei
           {hover != null && (
             <g pointerEvents="none">
               <line x1={hx} y1={PYT} x2={hx} y2={H - PYB} stroke={C.b3} strokeWidth={0.6} strokeDasharray="2 2" />
-              <circle cx={hx} cy={hyV} r={2.8} fill={eqCol} stroke={C.sf} strokeWidth={1} vectorEffect="non-scaling-stroke" />
             </g>
           )}
         </svg>
+        {/* Point survolé en HTML : un <circle> s'étirerait en ovale (preserveAspectRatio="none"). */}
+        {hover != null && <span style={{ position: 'absolute', left: `${(hx / W) * 100}%`, top: `${(hyV / H) * 100}%`, width: 7, height: 7, borderRadius: '50%', transform: 'translate(-50%, -50%)', background: eqCol, border: `1.5px solid ${C.sf}`, pointerEvents: 'none' }} />}
         {/* Dates début / fin */}
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', justifyContent: 'space-between', paddingLeft: `${(PXL / W) * 100}%`, paddingRight: `${(PXR / W) * 100}%`, fontSize: 9, fontFamily: SANS, color: C.te }}>
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', justifyContent: 'space-between', paddingLeft: `${(PXL / W) * 100}%`, paddingRight: `${(PXR / W) * 100}%`, fontSize: 12, fontFamily: SANS, color: C.te }}>
           <span>{fmtD(sorted[0].exit_time ?? sorted[0].entry_time)}</span>
           <span>{fmtD(sorted[sorted.length - 1].exit_time ?? sorted[sorted.length - 1].entry_time)}</span>
         </div>
@@ -1129,7 +1170,7 @@ function EquityCurve({ trades, height, base = 0 }: { trades: JournalTrade[]; hei
             position: 'absolute', left: `${Math.max(16, Math.min(84, (hx / W) * 100))}%`, top: `${(hyV / H) * 100}%`,
             transform: 'translate(-50%, calc(-100% - 9px))', pointerEvents: 'none', zIndex: 5,
             background: C.sf2, border: `.5px solid ${C.b2}`, borderRadius: 6, padding: '5px 8px',
-            whiteSpace: 'nowrap', fontFamily: SANS, fontSize: 9.5, lineHeight: 1.5,
+            whiteSpace: 'nowrap', fontFamily: SANS, fontSize: 12, lineHeight: 1.5,
             boxShadow: C.shTip,
           }}>
             <div style={{ color: C.te, marginBottom: 1 }}>
@@ -1198,7 +1239,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
   const totalWins = sessions.reduce((s, d) => s + d.wins, 0)
   const winRate = totalTrades > 0 ? Math.round(totalWins / totalTrades * 100) : 0
   const totalAlerts = sessions.reduce((s, d) => s + d.alertCount, 0)
-  const avgTrades = sessions.length > 0 ? (totalTrades / sessions.length).toFixed(1) : '—'
+  const avgTrades = sessions.length > 0 ? fmtDec(totalTrades / sessions.length, 1) : '—'
 
   // Heatmap from weekday performance
   const dayNames = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven']
@@ -1239,7 +1280,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
     acc[k].pnl += (t.pnl ?? 0); acc[k].n += 1
     return acc
   }, {})).sort((a, b) => b[1].pnl - a[1].pnl)
-  const fmtPF = (v: number) => v === Infinity ? '∞' : v.toFixed(2)
+  const fmtPF = (v: number) => v === Infinity ? '∞' : fmtDec(v, 2)
   // Courbe d'equity trade-par-trade + max drawdown (sur l'equity réalisée)
   const jSorted = [...jt].sort((a, b) => new Date(a.exit_time ?? a.entry_time).getTime() - new Date(b.exit_time ?? b.entry_time).getTime())
   let cum = 0, peak = 0, maxDD = 0
@@ -1269,7 +1310,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
     <div className="sl">
       <div className="sl-top">
         <div>
-          <h1>Analytics</h1>
+          <h1>Analytique</h1>
           <p>{summary}</p>
         </div>
         <div className="sl-top-r">
@@ -1292,7 +1333,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
           </svg>
           <div>
             <div className="sl-k">Taux de réussite</div>
-            <b>{nJ ? `${jWinRate}%` : '—'}</b>
+            <b>{nJ ? `${jWinRate}${NBSP}%` : '—'}</b>
             <small>{jWins.length} gagnant{jWins.length > 1 ? 's' : ''} · {jLosses.length} perdant{jLosses.length > 1 ? 's' : ''}</small>
           </div>
         </div>
@@ -1316,7 +1357,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
         <div className="sl-card an-side">
           <div className="sl-ct"><h2>Risque et rendement</h2></div>
           {([
-            { k: 'Drawdown max', v: maxDD > 0 ? fmtEur(-maxDD) : '—', s: maxDD > 0 ? `${maxDDpct.toFixed(1)} % du capital` : 'pire creux depuis un sommet' },
+            { k: 'Drawdown max', v: maxDD > 0 ? fmtEur(-maxDD) : '—', s: maxDD > 0 ? `${fmtDec(maxDDpct, 1)}${NBSP}% du capital` : 'pire creux depuis un sommet' },
             { k: 'R:R réalisé', v: avgLoss > 0 ? fmtPF(payoff) : '—', s: 'gain moyen ÷ perte moyenne' },
             { k: 'Gain moyen', v: jWins.length ? fmtEur(avgWin) : '—', s: `sur ${jWins.length} gagnant${jWins.length > 1 ? 's' : ''}` },
             { k: 'Perte moyenne', v: jLosses.length ? fmtEur(-avgLoss) : '—', s: `sur ${jLosses.length} perdant${jLosses.length > 1 ? 's' : ''}` },
@@ -1416,7 +1457,7 @@ function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, journalTrades: jou
                   const h = Math.abs(v) / m * 100
                   return (
                     <div key={name}>
-                      <span style={{ color: v === 0 ? C.te : pnlCol(v) }}>{v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(Math.round(v))}`}</span>
+                      <span style={{ color: v === 0 ? C.te : pnlCol(v) }}>{Math.round(v) === 0 ? '0' : `${v > 0 ? '+' : '−'}${fmtInt(v)}`}</span>
                       <div className="an-dow-bar"><i style={{ height: `${Math.max(v === 0 ? 0 : 3, h)}%`, background: v === 0 ? BAR : barTone(h) }} /></div>
                       <small>{name}</small>
                     </div>
@@ -1527,7 +1568,7 @@ function RapportsPanel({ plan, onUpgrade }: { plan: string; onUpgrade: () => voi
         </div>
 
         <div className="sl-card">
-          <div className="sl-ct"><h2>Rapports hebdomadaires</h2>{!isMax && <span className="tag max">MAX</span>}</div>
+          <div className="sl-ct"><h2>Rapports hebdomadaires</h2>{!isMax && <span className="tag max">Max</span>}</div>
           {isMax ? (
             <div className="rp-list">
               {weeks.map((monday, i) => row(
@@ -1602,7 +1643,7 @@ function IntegrationsPanel({ apiKeyPrefix, initialWebhook, ctraderConn, setCtrad
   const [tgToken, setTgToken] = useState(initialTgToken ?? '')
   const [tgChat, setTgChat] = useState(initialTgChat ?? '')
   const intIsMax = isMaxPlan(plan)
-  const notifInp: React.CSSProperties = { width: '100%', background: C.bg, border: `.5px solid ${C.b2}`, borderRadius: 8, padding: '10px 13px', color: C.tx, fontSize: 12.5, fontFamily: SANS, outline: 'none', boxSizing: 'border-box' }
+  const notifInp: React.CSSProperties = { width: '100%', background: C.bg, border: `.5px solid ${C.b2}`, borderRadius: 8, padding: '10px 13px', color: C.tx, fontSize: 12.5, fontFamily: SANS, boxSizing: 'border-box' }
 
   const [webhookSave, setWebhookSave] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [webhookErr, setWebhookErr] = useState('')
@@ -2077,7 +2118,7 @@ namespace CaldraBot
         <div className="sl-card int-card">
           <div className="int-h">
             <div className="int-logo">TG</div>
-            <div style={{ minWidth: 0 }}><h3>Telegram {!intIsMax && <span className="tag max">MAX</span>}</h3></div>
+            <div style={{ minWidth: 0 }}><h3>Telegram {!intIsMax && <span className="tag max">Max</span>}</h3></div>
             {intIsMax && savedTg && badge('Configuré', 'ok')}
           </div>
           {intIsMax && <p className="int-p">Token du bot à obtenir auprès de @BotFather, Chat ID à récupérer avec @userinfobot.</p>}
@@ -2495,7 +2536,7 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
         </section>
 
         {/* Mode prop firm — presets de garde-fous (plan Max) */}
-        <RuleGroup title="Mode prop firm" right={!isMaxRules ? <span className="tag max">MAX</span> : (propActive && pfPreset ? <span>{pfPreset.name}</span> : undefined)}
+        <RuleGroup title="Mode prop firm" right={!isMaxRules ? <span className="tag max">Max</span> : (propActive && pfPreset ? <span>{pfPreset.name}</span> : undefined)}
           desc="Aligne tes garde-fous sur les règles de ton challenge et suis ta progression jour après jour.">
           {!isMaxRules ? (
             <div className="upsell">
@@ -2556,7 +2597,7 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
                         <div><small>Perte journalière max</small><b>{pfPreset.daily} %</b></div>
                         <div><small>Perte totale max</small><b>{pfPreset.total} %</b></div>
                       </div>
-                      <p className="rg-desc" style={{ margin: 0 }}>Valeurs du challenge 2-step principal de la firme : vérifie selon ta variante exacte. Le suivi du challenge s’affiche dans Session live.</p>
+                      <p className="rg-desc" style={{ margin: 0 }}>Valeurs du challenge 2-step principal de la firme : vérifie selon ta variante exacte. Le suivi du challenge s’affiche dans l’onglet Session.</p>
                     </>
                   )}
                   {pfPreset && propFirmStart && (
@@ -2569,7 +2610,7 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
         </RuleGroup>
 
         {/* Détecteurs — on/off + seuils (plan Max) */}
-        <RuleGroup title="Détecteurs" right={isMaxRules ? <span>{activeCount} actifs sur {DETECTOR_DEFS.length}</span> : <span className="tag max">MAX</span>}
+        <RuleGroup title="Détecteurs" right={isMaxRules ? <span>{activeCount} actifs sur {DETECTOR_DEFS.length}</span> : <span className="tag max">Max</span>}
           desc="Coupe un détecteur qui ne colle pas à ta façon de trader, ou ajuste son seuil.">
           {!isMaxRules ? (
             <div className="upsell">
@@ -2582,7 +2623,7 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
                 const on = detEnabled(d.type)
                 return (
                   <div key={d.type} className={`det-row${on ? '' : ' off'}`}>
-                    <span>{d.label}{MAX_ONLY_DETECTORS.has(d.type) && <span className="tag max">MAX</span>}</span>
+                    <span>{d.label}{MAX_ONLY_DETECTORS.has(d.type) && <span className="tag max">Max</span>}</span>
                     <div className="det-th">
                       {on && d.thresholds?.map(th => (
                         <label key={th.key} className="det-th" title={th.label}>
@@ -2781,9 +2822,9 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
           <div style={{ display: 'flex', gap: 6, padding: '10px 14px 0', flexShrink: 0 }}>
             {tabs.map(tb => (
               <button key={tb.k} onClick={() => select(tb.k)} style={{
-                flex: 1, fontSize: 11.5, padding: '6px 0', borderRadius: 7, cursor: 'pointer', fontFamily: SANS,
+                flex: 1, fontSize: 12, padding: '6px 0', borderRadius: 7, cursor: 'pointer', fontFamily: SANS,
                 background: view === tb.k ? C.b2 : 'transparent', border: `.5px solid ${view === tb.k ? C.b2 : C.b}`,
-                color: view === tb.k ? C.tx : C.td, transition: 'all .15s', outline: 'none',
+                color: view === tb.k ? C.tx : C.td, transition: 'all .15s',
               }}>{tb.label}</button>
             ))}
           </div>
@@ -2812,7 +2853,7 @@ function DebriefMenu({ tradesToday, sessionEnd }: { tradesToday: number; session
             })}
             {/* Transparence (règlement européen sur l'IA, art. 50) et absence de conseil en investissement */}
             {avail(view) && !cur.loading && cur.text && (
-              <div style={{ marginTop: 12, paddingTop: 10, borderTop: `.5px solid ${C.b}`, fontSize: 11.5, color: C.te, lineHeight: 1.5 }}>
+              <div style={{ marginTop: 12, paddingTop: 10, borderTop: `.5px solid ${C.b}`, fontSize: 12, color: C.te, lineHeight: 1.5 }}>
                 Rédigé par une IA à partir de tes chiffres, à titre indicatif. Pas un conseil en investissement : les chiffres de l’application font foi.
               </div>
             )}
@@ -3142,8 +3183,8 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
     { q: 'Mes trades n’apparaissent pas, que faire ?', a: "Commence par l'onglet Intégrations : la carte de ta plateforme doit indiquer Connecté, et le haut de l'onglet donne l'heure du dernier trade reçu. Avec MetaTrader 5, un refus vient presque toujours du mot de passe ou du nom exact du serveur. Avec Tradovate, la première lecture arrive dans la minute qui suit l'autorisation. Avec Interactive Brokers, compte quelques minutes, le temps qu'IBKR publie la confirmation. Si rien ne bouge, écris-nous avec le formulaire de cette page." },
     { q: 'Caldra peut-il passer des ordres sur mon compte ?', a: "Non. Toutes les connexions sont en lecture seule : mot de passe investisseur pour MetaTrader 5 (stocké chiffré), autorisation en lecture pour cTrader, token Flex pour Interactive Brokers, autorisation en lecture chez NinjaTrader pour Tradovate. Caldra lit tes trades, il ne peut ni ouvrir ni fermer une position. Tes données ne sont visibles que par toi, et tu peux les exporter ou tout supprimer depuis l'onglet Profil." },
     { q: 'Pourquoi mon score baisse alors que je suis en gain ?', a: "Parce que le score mesure ta discipline, pas ton résultat. Un trade gagnant pris en revenge sizing ou hors de ta fenêtre reste un écart, et il coûte des points. Chaque jour tu repars de 100 : une alerte de niveau 1 retire 3 points, une de niveau 2 en retire 8, une de niveau 3 en retire 18." },
-    { q: 'Que faire quand une alerte tombe ?', a: "L'alerte dit ce qui vient de se passer, chiffres à l'appui. Au niveau 1, ralentis et relis ton plan avant la prochaine entrée. Au niveau 2, fais une vraie pause de quelques minutes. Au niveau 3, arrête la session pour aujourd'hui. Les alertes du jour restent dans Session live, celles des jours passés dans le Calendrier." },
-    { q: 'Comment régler mes limites ?', a: "Dans l'onglet Règles : perte maximale du jour, nombre de trades, pertes d'affilée, risque par trade, horaires de session et capital. Les garde-fous de Session live et les alertes suivent ces réglages dès l'enregistrement, à partir du trade suivant. Avec le plan Max, tu peux aussi activer ou couper chaque détecteur et régler ses seuils." },
+    { q: 'Que faire quand une alerte tombe ?', a: "L'alerte dit ce qui vient de se passer, chiffres à l'appui. Au niveau 1, ralentis et relis ton plan avant la prochaine entrée. Au niveau 2, fais une vraie pause de quelques minutes. Au niveau 3, arrête la session pour aujourd'hui. Les alertes du jour restent dans l'onglet Session, celles des jours passés dans le Calendrier." },
+    { q: 'Comment régler mes limites ?', a: "Dans l'onglet Règles : perte maximale du jour, nombre de trades, pertes d'affilée, risque par trade, horaires de session et capital. Les garde-fous de l'onglet Session et les alertes suivent ces réglages dès l'enregistrement, à partir du trade suivant. Avec le plan Max, tu peux aussi activer ou couper chaque détecteur et régler ses seuils." },
     { q: 'Je ne reçois pas les notifications sur mon téléphone', a: "Sur iPhone, Caldra doit être installé sur l'écran d'accueil (Partager, puis « Sur l'écran d'accueil ») : ouvre l'app depuis cette icône et appuie sur Activer les notifications. Sur Android et sur ordinateur, autorise les notifications de Caldra dans ton navigateur. Tu reçois une seule notification par trade, même s'il déclenche plusieurs alertes." },
     { q: 'Comment fonctionne le mode prop firm ?', a: "Dans l'onglet Règles (plan Max), choisis ta prop firm ou des règles personnalisées, puis ta phase. Caldra suit alors ta marge de perte journalière et totale, ton objectif et, si la firme l'impose, la règle de consistance. Ton score comportemental, lui, reste calculé sur toute ton activité." },
   ]
@@ -3252,7 +3293,7 @@ function SupportPanel({ userEmail, onReplayGuide }: { userEmail: string; onRepla
         <div className="det-cat">
           {shownDets.map(d => (
             <div key={d.type}>
-              <b><span className="det-ic"><AlertIcon type={d.type} size={14} /></span>{alertLabel(d.type)}{MAX_ONLY_DETECTORS.has(d.type) && <span className="tag max">MAX</span>}</b>
+              <b><span className="det-ic"><AlertIcon type={d.type} size={14} /></span>{alertLabel(d.type)}{MAX_ONLY_DETECTORS.has(d.type) && <span className="tag max">Max</span>}</b>
               <p>{d.desc}</p>
             </div>
           ))}
@@ -3321,7 +3362,7 @@ function FloatNote({ icon, kicker, tone = 'violet', bottom = false, action, onCl
         <Ico name={icon} size={17} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 10.5, fontWeight: 500, letterSpacing: '.08em', textTransform: 'uppercase', color: accent, marginBottom: 2 }}>{kicker}</div>
+        <div style={{ fontSize: 12, fontWeight: 500, color: accent, marginBottom: 2 }}>{kicker}</div>
         <div style={{ fontSize: 13, lineHeight: 1.45, color: C.tm }}>{children}</div>
       </div>
       {action}
@@ -3355,29 +3396,30 @@ function shellCss(C: Palette) {
   :root{--tb-b:max(8px, calc(env(safe-area-inset-bottom) - 8px))}
   @media (display-mode: standalone){@supports (-webkit-touch-callout: none){:root{--tb-b:max(34px, calc(env(safe-area-inset-bottom) + 2px))}}}
   .cd-app{display:grid;grid-template-columns:240px minmax(0,1fr);height:100vh;background:${C.bg};color:${C.tx};font-family:${SANS};letter-spacing:-.011em;-webkit-font-smoothing:antialiased}
+  :focus-visible{outline:2px solid ${C.red};outline-offset:2px}
   .cd-rail{display:flex;flex-direction:column;border-right:1px solid ${C.b};padding:20px 14px 14px;min-height:0;overflow-y:auto}
   .cd-logo{display:flex;align-items:baseline;gap:9px;padding:2px 10px 22px}
   .cd-logo b{font-size:13px;letter-spacing:8px;font-weight:600;color:${C.tx}}
   .cd-logo span{font-size:7px;letter-spacing:3px;color:${C.red};font-weight:600}
   .cd-status{display:flex;align-items:center;gap:10px;margin:0 2px 8px;padding:11px 12px;border:1px solid ${C.b};border-radius:12px;background:${C.sf};box-shadow:${C.sh};font-size:12.5px;color:${C.tm}}
-  .cd-status small{display:block;font-size:11px;color:${C.te};margin-top:1px}
+  .cd-status small{display:block;font-size:12px;color:${C.te};margin-top:1px}
   .cd-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
   .cd-dot.live{background:${C.g};box-shadow:0 0 0 3px ${C.g}22;animation:pulse 2.4s infinite}
-  .cd-grp{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:${C.te};padding:18px 10px 7px}
+  .cd-grp{font-size:12px;font-weight:500;color:${C.te};padding:18px 10px 7px}
   .cd-nav{display:flex;align-items:center;gap:11px;width:100%;padding:8px 10px;border-radius:9px;font-size:13.5px;color:${C.td};background:none;border:0;cursor:pointer;text-align:left;font-family:inherit;letter-spacing:inherit;position:relative;transition:color .15s,background .15s}
   .cd-nav:hover{color:${C.tx};background:${C.hv}}
   .cd-nav.on{color:${C.tx};background:${dark ? C.sf2 : C.sf};box-shadow:${dark ? `inset 0 0 0 1px ${C.b}` : `${C.sh},inset 0 0 0 1px ${C.b}`}}
   .cd-nav.on::before{content:'';position:absolute;left:-14px;top:9px;bottom:9px;width:2px;border-radius:0 2px 2px 0;background:${C.red}}
-  .cd-nav .cd-badge{margin-left:auto;font-size:10.5px;padding:1px 7px;border-radius:99px;background:${C.rd};color:${C.red};border:1px solid ${C.rb}}
+  .cd-nav .cd-badge{margin-left:auto;font-size:12px;padding:1px 7px;border-radius:99px;background:${C.rd};color:${C.red};border:1px solid ${C.rb}}
   .cd-foot{margin-top:auto;padding-top:16px;display:flex;flex-direction:column;gap:6px}
   .cd-tool{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border-radius:9px;font-size:12.5px;color:${C.td};background:none;border:0;cursor:pointer;font-family:inherit;text-align:left}
   .cd-tool:hover{color:${C.tx};background:${C.hv}}
   .cd-tool.hot{color:${C.red}}
   .cd-user{display:flex;align-items:center;gap:10px;padding:10px;margin-top:6px;border:1px solid ${C.b};border-radius:12px;background:${C.sf};box-shadow:${C.sh}}
-  .cd-av{width:32px;height:32px;border-radius:50%;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex-shrink:0;color:${C.tx}}
+  .cd-av{width:32px;height:32px;border-radius:50%;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex-shrink:0;color:${C.tx}}
   .cd-user-t{min-width:0;flex:1}
   .cd-user-t div{font-size:12.5px;color:${C.tx};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cd-user-t small{font-size:11px;color:${C.te}}
+  .cd-user-t small{font-size:12px;color:${C.te}}
   .cd-icbtn{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:${C.td};background:none;border:0;cursor:pointer;flex-shrink:0}
   .cd-icbtn:hover{color:${C.tx};background:${C.hv}}
   .cd-main{display:flex;flex-direction:column;min-width:0;min-height:0}
@@ -3403,7 +3445,7 @@ function shellCss(C: Palette) {
     .cd-tb.on .cd-tb-dot{box-shadow:0 0 0 2px ${C.tx}}
     .cd-sheet-bg{display:block;position:fixed;inset:0;z-index:78;background:${C.ov};animation:fadeIn .15s}
     .cd-sheet{display:block;position:fixed;left:50%;bottom:calc(${TB_B} + 56px);z-index:79;width:min(330px,calc(100vw - 24px));transform:translateX(-50%);padding:6px;border-radius:18px;background:${C.sf};border:1px solid ${C.b2};box-shadow:0 20px 60px rgba(0,0,0,${dark ? '.55' : '.16'});animation:cdSheetIn .22s cubic-bezier(.2,.8,.2,1)}
-    .cd-sheet-h{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:${C.te};padding:10px 12px 6px}
+    .cd-sheet-h{font-size:12px;font-weight:500;color:${C.te};padding:10px 12px 6px}
     .cd-sheet-it{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:0;border-radius:12px;background:none;color:${C.tm};font-family:inherit;font-size:14.5px;letter-spacing:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .cd-sheet-it:hover,.cd-sheet-it.on{background:${C.sf2};color:${C.tx}}
     .cd-sheet-go{margin-left:auto;display:flex;color:${C.te}}
@@ -3433,7 +3475,7 @@ function shellCss(C: Palette) {
   .sl-sub{display:flex;gap:18px;margin-top:18px;padding-top:16px;border-top:1px solid ${C.b};flex-wrap:wrap}
   .sl-sub div{min-width:62px}
   .sl-sub b{display:block;font-size:17px;font-weight:500;font-variant-numeric:tabular-nums;color:${C.tx};letter-spacing:-.02em}
-  .sl-sub small{font-size:11.5px;color:${C.te}}
+  .sl-sub small{font-size:12px;color:${C.te}}
   .sl-guard{margin-bottom:15px}
   .sl-guard:last-child{margin-bottom:0}
   .sl-guard-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:7px;font-size:12.5px}
@@ -3447,26 +3489,26 @@ function shellCss(C: Palette) {
   .sl-al{padding:12px 14px;border-radius:12px;border:1px solid ${C.b};background:${C.bg};animation:fadeUp .25s ease}
   .sl-al-h{display:flex;align-items:center;gap:8px;margin-bottom:5px}
   .sl-al-h b{font-size:12.5px;font-weight:500}
-  .sl-al-h time{margin-left:auto;font-size:11.5px;color:${C.te};font-variant-numeric:tabular-nums}
+  .sl-al-h time{margin-left:auto;font-size:12px;color:${C.te};font-variant-numeric:tabular-nums}
   .sl-al p{font-size:13px;color:${C.tm};line-height:1.45}
   .sl-al em{display:block;font-style:normal;font-size:12px;color:${C.td};line-height:1.45;margin-top:7px;padding-top:7px;border-top:1px solid ${C.b}}
-  .sl-lvl{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:5px;border:1px solid}
+  .sl-lvl{font-size:12px;font-weight:600;padding:1px 6px;border-radius:5px;border:1px solid}
   .sl-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:36px 16px;color:${C.td};font-size:13px;line-height:1.5}
   .sl-empty .ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid ${C.b2};color:${C.tm}}
   .sl-tr{display:grid;grid-template-columns:52px minmax(90px,1.2fr) 70px 70px minmax(70px,.8fr) 44px;align-items:center;gap:10px;padding:11px 8px;border-radius:10px;cursor:pointer;font-size:13px;font-variant-numeric:tabular-nums}
   .sl-tr:hover{background:${C.hv}}
-  .sl-tr.hd{cursor:default;font-size:11.5px;color:${C.te};padding-top:0;padding-bottom:8px;border-bottom:1px solid ${C.b};border-radius:0;margin-bottom:4px}
+  .sl-tr.hd{cursor:default;font-size:12px;color:${C.te};padding-top:0;padding-bottom:8px;border-bottom:1px solid ${C.b};border-radius:0;margin-bottom:4px}
   .sl-tr.hd:hover{background:none}
   .sl-tr .r{text-align:right}
   .sl-tr .m{color:${C.td}}
-  .sl-dir{font-size:11px;padding:2px 7px;border-radius:5px;border:1px solid ${C.b2};color:${C.td};margin-left:7px}
+  .sl-dir{font-size:12px;padding:2px 7px;border-radius:5px;border:1px solid ${C.b2};color:${C.td};margin-left:7px}
   .sl-det{display:flex;gap:22px;flex-wrap:wrap;margin:2px 8px 8px 62px;padding:12px 14px;border-radius:10px;background:${C.bg};border:1px solid ${C.b};animation:fadeIn .15s}
-  .sl-det small{display:block;font-size:11px;color:${C.te};margin-bottom:2px}
+  .sl-det small{display:block;font-size:12px;color:${C.te};margin-bottom:2px}
   .sl-det span{font-size:12.5px;color:${C.tm};font-variant-numeric:tabular-nums}
   .sl-mini{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;margin-top:10px}
   .sl-mini div{text-align:center;padding:8px 4px;border-radius:10px;background:${C.bg};border:1px solid ${C.b}}
   .sl-mini b{display:block;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
-  .sl-mini small{font-size:10.5px;color:${C.te}}
+  .sl-mini small{font-size:12px;color:${C.te}}
   .sl-toast{position:fixed;bottom:22px;right:22px;z-index:300;max-width:340px;background:${C.sf2};border:1px solid ${C.b2};border-radius:16px;padding:16px 18px;animation:fadeUp .35s ease}
   @media(max-width:1180px){.sl-hero{grid-template-columns:1fr 1fr}.sl-hero>:last-child{grid-column:1/-1}}
   @media(max-width:900px){
@@ -3489,12 +3531,12 @@ function shellCss(C: Palette) {
   .an-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid ${C.b}}
   .an-row:first-of-type{border-top:0;padding-top:0}
   .an-row span{display:block;font-size:13px;color:${C.tm}}
-  .an-row small{display:block;font-size:11.5px;color:${C.te};margin-top:2px}
+  .an-row small{display:block;font-size:12px;color:${C.te};margin-top:2px}
   .an-row b{font-size:17px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:${C.tx};white-space:nowrap}
   .an-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   .an-bw{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
   .an-bw div{padding:12px 14px;border-radius:12px;background:${C.bg};border:1px solid ${C.b}}
-  .an-bw small{display:block;font-size:11.5px;color:${C.te};margin-bottom:4px}
+  .an-bw small{display:block;font-size:12px;color:${C.te};margin-bottom:4px}
   .an-bw b{font-size:18px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
   .an-bw span{font-size:12px;color:${C.td};margin-left:7px}
   .an-pat{display:grid;grid-template-columns:minmax(0,150px) 1fr 34px;align-items:center;gap:12px;margin-bottom:11px;font-size:12.5px}
@@ -3505,13 +3547,13 @@ function shellCss(C: Palette) {
   .an-ls-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
   .an-ls-h span{font-size:14px;color:${C.tx}}
   .an-ls-h b{font-size:17px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-  .an-ls small{display:block;font-size:11.5px;color:${C.te};margin-top:7px}
+  .an-ls small{display:block;font-size:12px;color:${C.te};margin-top:7px}
   .an-dow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;height:170px}
   .an-dow>div{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:0}
   .an-dow>div>span{font-size:12px;font-variant-numeric:tabular-nums}
   .an-dow-bar{flex:1;width:100%;max-width:44px;display:flex;align-items:flex-end;border-radius:8px;background:${C.bg};border:1px solid ${C.b};overflow:hidden}
   .an-dow-bar i{display:block;width:100%;border-radius:6px 6px 0 0;transition:height .5s cubic-bezier(.2,.8,.2,1)}
-  .an-dow small{font-size:11.5px;color:${C.te}}
+  .an-dow small{font-size:12px;color:${C.te}}
   .ca-legend{display:flex;gap:14px;font-size:12px;color:${C.td}}
   .ca-legend span{display:inline-flex;align-items:center;gap:6px}
   .ca-legend i{width:8px;height:8px;border-radius:50%}
@@ -3521,7 +3563,7 @@ function shellCss(C: Palette) {
   .ca-today{font-size:12px}
   .ca-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
   .ca-dow{margin-bottom:6px}
-  .ca-dow div{font-size:11.5px;color:${C.te};text-align:center;padding:2px 0}
+  .ca-dow div{font-size:12px;color:${C.te};text-align:center;padding:2px 0}
   .ca-day{position:relative;min-height:86px;border-radius:12px;border:1px solid ${C.b};background:${C.bg};padding:9px 10px 12px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;font-family:inherit;color:${C.tx};overflow:hidden}
   .ca-day.off{opacity:.5}
   .ca-day.we{opacity:.25}
@@ -3532,7 +3574,7 @@ function shellCss(C: Palette) {
   .ca-n{display:flex;align-items:center;gap:6px;font-size:12px;color:${C.te};font-variant-numeric:tabular-nums}
   .ca-n i{width:5px;height:5px;border-radius:50%}
   .ca-day b{font-size:22px;font-weight:500;letter-spacing:-.03em;line-height:1;margin-top:auto;font-variant-numeric:tabular-nums}
-  .ca-day small{font-size:11.5px;color:${C.td};margin-top:4px;font-variant-numeric:tabular-nums}
+  .ca-day small{font-size:12px;color:${C.td};margin-top:4px;font-variant-numeric:tabular-nums}
   .ca-bar{position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0}
   .ca-pf{position:absolute;top:8px;right:8px;font-size:8.5px;font-weight:600;letter-spacing:.04em;color:${C.red};border:1px solid ${C.rb};border-radius:4px;padding:0 4px}
   @media(max-width:1180px){.an-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.an-eq,.ca-layout{grid-template-columns:1fr}}
@@ -3592,7 +3634,7 @@ function shellCss(C: Palette) {
   .st{display:inline-flex;align-items:center;gap:7px;font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid;white-space:nowrap;flex-shrink:0}
   .st i{width:6px;height:6px;border-radius:50%;background:currentColor}
   .st.pulse i{animation:pulse 1.5s infinite}
-  .tag{display:inline-flex;align-items:center;font-size:10px;font-weight:600;letter-spacing:.06em;padding:1px 6px;border-radius:5px;border:1px solid ${C.b2};color:${C.te};flex-shrink:0}
+  .tag{display:inline-flex;align-items:center;font-size:12px;font-weight:500;padding:1px 7px;border-radius:5px;border:1px solid ${C.b2};color:${C.te};flex-shrink:0}
   .tag.max{color:${C.red};border-color:${C.rb}}
   .callout{display:flex;gap:11px;align-items:flex-start;padding:13px 15px;border-radius:12px;background:${C.bg};border:1px solid ${C.b};font-size:13px;color:${C.td};line-height:1.55}
   .callout.info{border-color:${C.rb};background:${C.rd};color:${C.tm}}
@@ -3611,7 +3653,7 @@ function shellCss(C: Palette) {
   .int-card{display:flex;flex-direction:column}
   .int-card.soon{opacity:.55}
   .int-h{display:flex;align-items:center;gap:13px;margin-bottom:14px}
-  .int-logo{width:44px;height:44px;border-radius:12px;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:${C.tx};flex-shrink:0;letter-spacing:.02em}
+  .int-logo{width:44px;height:44px;border-radius:12px;background:${C.sf2};border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:${C.tx};flex-shrink:0;letter-spacing:.02em}
   .int-h h3{font-size:15px;font-weight:500;color:${C.tx};display:flex;align-items:center;gap:8px}
   .int-h .st{margin-left:auto}
   .int-p{font-size:13px;color:${C.td};line-height:1.6;margin-bottom:16px}
@@ -3620,7 +3662,7 @@ function shellCss(C: Palette) {
   .int-act .btn{flex:1}
   .int-steps{display:flex;flex-direction:column;gap:9px}
   .int-steps div{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;color:${C.td};line-height:1.5}
-  .int-steps b{width:20px;height:20px;border-radius:50%;border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;color:${C.tm};flex-shrink:0}
+  .int-steps b{width:20px;height:20px;border-radius:50%;border:1px solid ${C.b2};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:500;color:${C.tm};flex-shrink:0}
   .adv{border:1px solid ${C.b};border-radius:16px;background:${C.sf};box-shadow:${C.sh}}
   .adv summary{list-style:none;display:flex;align-items:center;gap:12px;padding:16px 20px;cursor:pointer;font-size:13.5px;color:${C.tx}}
   .adv summary::-webkit-details-marker{display:none}
@@ -3638,7 +3680,7 @@ function shellCss(C: Palette) {
   .det-row>span{display:flex;align-items:center;gap:8px;font-size:13px;color:${C.tm};min-width:0}
   .det-row.off>span{color:${C.te}}
   .det-th{display:flex;align-items:center;gap:6px}
-  .det-th small{font-size:11.5px;color:${C.te}}
+  .det-th small{font-size:12px;color:${C.te}}
   .rg-save{position:sticky;bottom:16px;z-index:6;display:flex;align-items:center;gap:14px;padding:12px 12px 12px 18px;border-radius:14px;background:${C.sf2};border:1px solid ${C.b2};box-shadow:${C.shPop};margin-top:4px}
   .rg-save.dirty{border-color:${C.rb}}
   .rg-save>div{flex:1;min-width:0}
@@ -3731,7 +3773,7 @@ function shellCss(C: Palette) {
     .rg-save{bottom:calc(${TB_B} + 56px)}
     .rg-save small{display:none}
   }
-  .sl-ct .tag{font-size:10px}
+  .sl-ct .tag{font-size:12px}
   .rg-desc{font-size:13px;color:${C.td};line-height:1.55;margin-bottom:16px}
   .pf-body{display:flex;flex-direction:column;gap:16px;padding-top:16px;margin-top:13px;border-top:1px solid ${C.b}}
   .pf-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -3784,7 +3826,7 @@ function ScoreDial({ score, size = 148 }: { score: number; size?: number }) {
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         <span style={{ fontSize: size * 0.3, fontWeight: 500, letterSpacing: '-.04em', lineHeight: 1, color: C.tx, fontVariantNumeric: 'tabular-nums' }}>{score}</span>
-        <span style={{ fontSize: 11.5, color: C.te, marginTop: 5 }}>sur 100</span>
+        <span style={{ fontSize: 12, color: C.te, marginTop: 5 }}>sur 100</span>
       </div>
     </div>
   )
@@ -3858,14 +3900,18 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
 
   const tone = scoreTone(score, C)
   const status = score >= 70 ? 'Sous contrôle' : score >= 40 ? 'Vigilance' : 'Pause conseillée'
+  const serious = alerts.filter(a => (a.level ?? a.severity ?? 1) >= 2).length
   const verdict = trades.length === 0 && alerts.length === 0
     ? (connected ? 'Aucun trade pour l’instant. Caldra surveille chaque entrée dès qu’elle arrive.' : 'Connecte ta plateforme dans Intégrations pour que Caldra suive ta session en direct.')
-    : score >= 70
+    : score >= 70 && serious === 0
     ? `Session propre : ${stats.total_trades} trade${stats.total_trades > 1 ? 's' : ''}, ${alerts.length === 0 ? 'aucune alerte' : `${alerts.length} alerte${alerts.length > 1 ? 's' : ''} mineure${alerts.length > 1 ? 's' : ''}`}. Continue sur ce rythme.`
+    : score >= 70
+    // Score encore haut mais une alerte de niveau 2 ou 3 : on ne parle plus d'alertes mineures.
+    ? `${stats.total_trades} trade${stats.total_trades > 1 ? 's' : ''}, ${alerts.length} alerte${alerts.length > 1 ? 's' : ''} dont ${serious} de niveau 2 ou 3. Relis ton plan avant la prochaine entrée.`
     : score >= 40
     ? `${alerts.length} alerte${alerts.length > 1 ? 's' : ''} sur ${stats.total_trades} trade${stats.total_trades > 1 ? 's' : ''}. Un schéma se dessine : ralentis avant la prochaine entrée.`
     : `${alerts.length} alertes, dont des alertes graves. Ta session se dégrade : une pause vaut mieux qu’un trade de plus.`
-  const note = score >= 70
+  const note = score >= 70 && serious === 0
     ? 'Sizing et timing cohérents sur les derniers trades.'
     : score >= 40
     ? 'Un comportement à risque a été détecté. Reste attentif.'
@@ -3875,7 +3921,7 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
 
   // Barre neutre, violette dès 80 % de la limite ; chiffres toujours en blanc.
   const guardCol = (pct: number) => pct >= 80 ? C.red : C.b3
-  const fmtMoney = (v: number) => `€${Math.round(v).toLocaleString('fr-FR')}`
+  const fmtMoney = fmtCapital
   const guards = [
     { label: 'Perte du jour', value: ddLimit > 0 ? `${fmtMoney(ddLoss)} / ${fmtMoney(ddLimit)}` : '—', pct: ddPct },
     { label: 'Trades', value: maxTrades > 0 ? `${stats.total_trades} / ${maxTrades}` : String(stats.total_trades), pct: maxTrades > 0 ? Math.min(100, Math.round(stats.total_trades / maxTrades * 100)) : 0 },
@@ -3912,7 +3958,7 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
           <div className="sl-big">{fmtEur(financialPnl)}</div>
           <div className="sl-sub">
             <div><b>{stats.total_trades}</b><small>trades</small></div>
-            <div><b>{winRate == null ? '—' : `${winRate}%`}</b><small>réussite</small></div>
+            <div><b>{winRate == null ? '—' : `${winRate}${NBSP}%`}</b><small>réussite</small></div>
             <div><b>{stats.wins}·{stats.losses}</b><small>gains·pertes</small></div>
             {yesterdayStats && <div><b style={{ color: C.td }}>{fmtEur(yesterdayStats.pnl)}</b><small>hier · {yesterdayStats.score} pts</small></div>}
           </div>
@@ -3959,7 +4005,7 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
                     <div className="sl-al-h">
                       <span className="sl-lvl" style={levelPill(a.level, C)}>N{a.level}</span>
                       <b>{alertLabel(a.type)}</b>
-                      {a.count > 1 && <span style={{ fontSize: 11.5, color: C.td }}>×{a.count}</span>}
+                      {a.count > 1 && <span style={{ fontSize: 12, color: C.td }}>×{a.count}</span>}
                       {a.created_at && <time>{fmtTime(a.created_at)}</time>}
                     </div>
                     <p>{a.message}</p>
@@ -4001,7 +4047,10 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
                   : null
                 return (
                   <div key={key}>
-                    <div className="sl-tr" onClick={() => setExpandedTrade(open ? null : key)} style={open ? { background: C.b } : undefined}>
+                    <div className="sl-tr" role="button" tabIndex={0} aria-expanded={open}
+                      onClick={() => setExpandedTrade(open ? null : key)}
+                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedTrade(open ? null : key) } }}
+                      style={open ? { background: C.b } : undefined}>
                       <span className="m">{fmtTime(t.entry_time)}</span>
                       <span style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
                         <span style={{ color: C.tx, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.symbol}</span>
@@ -4018,7 +4067,7 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
                         <div><small>Sortie</small><span>{t.exit_price ?? '—'}</span></div>
                         <div><small>Durée</small><span>{fmtDuration(t.entry_time, t.exit_time)}</span></div>
                         <div><small>Taille</small><span>{t.size} lot</span></div>
-                        {pts !== null && <div><small>Points / pips</small><span>{`${pts >= 0 ? '+' : ''}${pts.toFixed(2)}`}</span></div>}
+                        {pts !== null && <div><small>Points / pips</small><span>{`${pts > 0 ? '+' : ''}${fmtDec(pts, 2)}`}</span></div>}
                         {tradeAlerts.slice(0, 3).map((a, ai) => (
                           <div key={ai}><small>Alerte</small><span style={{ color: levelColor(a.level ?? 1, C) }}>N{a.level ?? 1} · {alertLabel(a.type)}</span></div>
                         ))}
@@ -4053,9 +4102,9 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
 
 // ── Main component ─────────────────────────────────────────────────────────────
 const TABS: Array<{ id: string; label: string }> = [
-  { id: 'session',     label: 'Session live' },
+  { id: 'session',     label: 'Session' },
   { id: 'calendrier', label: 'Calendrier' },
-  { id: 'analytics',  label: 'Analytics' },
+  { id: 'analytics',  label: 'Analytique' },
   { id: 'integrations',  label: 'Intégrations' },
 ]
 
@@ -4063,16 +4112,16 @@ const SETTINGS_ITEMS = [
   { id: 'profil',        label: 'Profil' },
   { id: 'regles',        label: 'Règles' },
   { id: 'rapports',   label: 'Rapports' },
-  { id: 'billing',       label: 'Billing' },
+  { id: 'billing',       label: 'Abonnement' },
 ]
 
 type TabId = 'session' | 'calendrier' | 'analytics' | 'rapports' | 'integrations' | 'regles' | 'billing' | 'profil' | 'aide'
 
 const NAV_GROUPS: { label: string; items: { id: TabId; label: string }[] }[] = [
   { label: 'Trading', items: [
-    { id: 'session', label: 'Session live' },
+    { id: 'session', label: 'Session' },
     { id: 'calendrier', label: 'Calendrier' },
-    { id: 'analytics', label: 'Analytics' },
+    { id: 'analytics', label: 'Analytique' },
     { id: 'rapports', label: 'Rapports' },
   ] },
   { label: 'Configuration', items: [
@@ -4088,15 +4137,15 @@ const NAV_GROUPS: { label: string; items: { id: TabId; label: string }[] }[] = [
 // Bascule sur l'onglet de l'étape ET met en surbrillance l'élément ciblé (data-tour) :
 // la carte se déplace près de lui. S'affiche 1× (localStorage), rejouable depuis Aide.
 const GUIDE_STEPS: { tab?: TabId; target?: string; highlight?: boolean; icon: string; title: string; body: string }[] = [
-  { tab: 'session', icon: 'debrief', title: 'Bienvenue sur Caldra', body: "Caldra surveille ton comportement de trading en temps réel et te prévient sur tes dérapages comme le revenge sizing, l'overtrading ou le drawdown. Voici un tour rapide." },
-  { tab: 'session', target: 'score', highlight: true, icon: 'check', title: 'Le score de session', body: "C'est le phare de Caldra. Ta discipline notée sur 100 : tu pars de 100 et chaque alerte retire des points selon sa gravité. Il ne mesure PAS ton P&L, mais ton comportement." },
+  { tab: 'session', icon: 'debrief', title: 'Bienvenue sur Caldra', body: "Caldra lit chaque trade de ta plateforme et t'alerte quand ta taille grimpe après une perte, quand tu enchaînes les entrées ou quand ta limite du jour approche." },
+  { tab: 'session', target: 'score', highlight: true, icon: 'check', title: 'Le score de session', body: "Ta discipline notée sur 100. Tu pars de 100 et chaque alerte retire des points\u00a0: 3 au niveau 1, 8 au niveau 2, 18 au niveau 3. Le score ne dépend pas de ton P&L." },
   { tab: 'session', target: 'sessionline', highlight: true, icon: 'session', title: 'La ligne de session', body: "Ta séance en direct dans le temps. D'un coup d'œil tu vois si tu tiens ton cadre ou si ça commence à déraper." },
   { tab: 'session', target: 'alerts', highlight: true, icon: 'bell', title: 'Les alertes', body: "Dès qu'un comportement à risque se déclenche, l'alerte apparaît ici en temps réel, avec la conséquence à la clé pour t'aider à corriger." },
   { tab: 'calendrier', target: 'calendar', icon: 'calendrier', title: 'Calendrier', body: "Tes journées de trading en un coup d'œil. Le score et le résultat de chaque jour t'aident à repérer tes bonnes et mauvaises séries." },
   { tab: 'analytics', target: 'equity', icon: 'analytics', title: 'Analytique', body: "Tes vraies métriques : courbe d'évolution du capital, profit factor, performance par symbole, et tes patterns comportementaux récurrents." },
   { tab: 'rapports', target: 'reports', icon: 'rapports', title: 'Rapports', body: "Tes rapports hebdomadaire et mensuel en PDF : synthèse, métriques, comparaison avec la période précédente et recommandations." },
-  { tab: 'regles', target: 'rules', icon: 'regles', title: 'Règles', body: "Configure tes garde-fous (drawdown, horaires, taille de position) et active le mode prop firm si tu fais un challenge type FTMO ou FundedNext." },
-  { tab: 'integrations', target: 'integrations', icon: 'integrations', title: 'Intégrations', body: "Connecte ta plateforme (cTrader, MetaTrader 5, Interactive Brokers) en quelques clics, sans bot. Le dashboard se met à jour en temps réel dès qu'un trade arrive." },
+  { tab: 'regles', target: 'rules', icon: 'regles', title: 'Règles', body: "Règle tes garde-fous (perte du jour, horaires, taille de position) et active le mode prop firm si tu passes un challenge." },
+  { tab: 'integrations', target: 'integrations', icon: 'integrations', title: 'Intégrations', body: "Connecte cTrader, MetaTrader 5, Interactive Brokers ou Tradovate, en lecture seule. Le tableau de bord se met à jour dès qu'un trade arrive." },
   { tab: 'session', icon: 'flag', title: 'À toi de jouer', body: "Connecte ta plateforme dans Intégrations et Caldra analysera chaque trade. Bon trading, et garde la discipline." },
 ]
 
@@ -4758,7 +4807,7 @@ export default function DashboardClient({
           .nav-wrap{position:static!important;left:auto!important;transform:none!important;order:3;width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:5px 8px;border-top:.5px solid rgba(255,255,255,.055)}
           .nav-wrap::-webkit-scrollbar{display:none}
           .tab-nav{border-radius:10px;width:max-content}
-          .tab-btn{padding:6px 14px;font-size:11.5px}
+          .tab-btn{padding:6px 14px;font-size:12px}
           .date-lbl{display:none!important}
           .sidebar-col{display:none!important}
           .main-layout{grid-template-columns:1fr!important;overflow:visible!important;height:auto!important;flex:none!important}
