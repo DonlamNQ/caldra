@@ -1,105 +1,53 @@
-import Link from 'next/link'
+import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
+import { AuthShell, Check } from '@/components/site/SiteKit'
 
+export const metadata: Metadata = {
+  title: 'Abonnement · Caldra',
+  robots: { index: false },
+}
+
+// Page de retour de Stripe Checkout : ?success=1 (abonnement créé) ou ?canceled=1
+// (paiement abandonné). Sans paramètre, direction le tableau de bord.
 export default async function BillingPage({
   searchParams,
 }: {
   searchParams: Promise<{ success?: string; canceled?: string }>
 }) {
   const params = await searchParams
-  const isSuccess  = params.success  === '1'
+  const isSuccess = params.success === '1'
   const isCanceled = params.canceled === '1'
-
-  if (!isSuccess && !isCanceled) {
-    const { redirect } = await import('next/navigation')
-    redirect('/dashboard')
-  }
-
-  const BG   = '#08080d'
-  const SF   = '#0d0d1a'
-  const BORD = 'rgba(255,255,255,.07)'
-  const TX   = '#eae8f5'
-  const TE   = 'rgba(234,232,245,.35)'
-  const VIO  = '#7c3aed'
-  const GRN  = '#00d17a'
+  if (!isSuccess && !isCanceled) redirect('/dashboard')
 
   return (
-    <>
-      <style dangerouslySetInnerHTML={{ __html: `*{box-sizing:border-box;margin:0;padding:0}` }} />
-
-      <div style={{ minHeight: '100vh', background: BG, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "var(--font-geist-sans),'Geist',sans-serif", color: TX }}>
-      <div style={{ width: '100%', maxWidth: 480, padding: '0 24px' }}>
-
-        {/* Logo */}
-        <div style={{ textAlign: 'center', marginBottom: 44 }}>
-          <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'stretch' }}>
-            <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: 8, textTransform: 'uppercase', color: TX }}>
-              Cald<span style={{ color: VIO }}>ra</span>
-            </div>
+    <AuthShell
+      aside={{
+        title: <>Ta prochaine session, <em>sous surveillance.</em></>,
+        text: 'Caldra lit chaque trade de ta plateforme et t’alerte pendant la session, quand tu peux encore agir.',
+      }}
+    >
+      {isSuccess ? (
+        <>
+          <div className="done-ic"><Check /></div>
+          <h2 className="am-h">Abonnement activé</h2>
+          <p className="am-sub">Ton accès est actif. Si ta plateforme n’est pas encore connectée, Caldra te guide pour le faire en quelques minutes.</p>
+          <div className="am-form">
+            <a href="/onboarding" className="btn btn-p">Ouvrir Caldra</a>
           </div>
-        </div>
-
-        {/* Card */}
-        <div style={{ background: SF, border: `1px solid ${BORD}`, borderRadius: 16, padding: '52px 44px', position: 'relative', overflow: 'hidden' }}>
-
-          {/* Top accent bar */}
-          <div style={{
-            position: 'absolute', top: 0, left: 0, right: 0, height: 1,
-            background: isSuccess
-              ? `linear-gradient(90deg, transparent, ${GRN}80, transparent)`
-              : `linear-gradient(90deg, transparent, ${BORD}, transparent)`,
-          }} />
-
-          {/* Icon */}
-          <div style={{
-            width: 52, height: 52, borderRadius: '50%', margin: '0 auto 24px',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: isSuccess ? `${GRN}12` : 'rgba(255,255,255,.04)',
-            border: `1px solid ${isSuccess ? `${GRN}33` : BORD}`,
-          }}>
-            {isSuccess ? (
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={GRN} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-            ) : (
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={TE} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            )}
+          <p className="msg msg-info" style={{ marginTop: 24 }}>
+            Stripe t’envoie le reçu par email. Tes factures et ta carte se gèrent dans l’onglet Abonnement.
+          </p>
+        </>
+      ) : (
+        <>
+          <h2 className="am-h">Paiement annulé</h2>
+          <p className="am-sub">Aucun montant n’a été débité. Tu peux choisir un plan à tout moment.</p>
+          <div className="am-form">
+            <a href="/pricing" className="btn btn-p">Revoir les tarifs</a>
+            <a href="/dashboard" className="btn btn-o">Retour au tableau de bord</a>
           </div>
-
-          {/* Title */}
-          <div style={{ fontSize: 20, fontWeight: 600, color: TX, textAlign: 'center', marginBottom: 8 }}>
-            {isSuccess ? 'Abonnement activé' : 'Paiement annulé'}
-          </div>
-
-          {/* Subtitle */}
-          <div style={{ fontSize: 13, color: TE, textAlign: 'center', lineHeight: 1.6, marginBottom: 32 }}>
-            {isSuccess
-              ? 'Ton accès est maintenant actif. Bonne session.'
-              : "Aucun montant n'a été débité. Tu peux réessayer à tout moment."}
-          </div>
-
-          {/* CTA */}
-          <Link
-            href={isSuccess ? '/onboarding' : '/pricing'}
-            style={{
-              display: 'block', textAlign: 'center', padding: '11px',
-              borderRadius: 8, fontSize: 13, fontWeight: 500, textDecoration: 'none',
-              background: isSuccess ? VIO : 'transparent',
-              color: isSuccess ? '#fff' : TE,
-              border: isSuccess ? 'none' : `1px solid ${BORD}`,
-            }}
-          >
-            {isSuccess ? 'Configurer mon compte →' : '← Revoir les offres'}
-          </Link>
-        </div>
-
-        {/* Footer */}
-        <div style={{ textAlign: 'center', marginTop: 16, fontSize: 10.5, color: TE, letterSpacing: 0.3 }}>
-          {isSuccess ? 'Un email de confirmation Stripe a été envoyé.' : ''}
-        </div>
-      </div>
-      </div>
-    </>
+        </>
+      )}
+    </AuthShell>
   )
 }

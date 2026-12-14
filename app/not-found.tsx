@@ -1,52 +1,39 @@
-import Link from 'next/link'
+import type { Metadata } from 'next'
+import { SiteStyle, Logo } from '@/components/site/SiteKit'
+
+// Next.js ajoute déjà noindex sur cette page.
+export const metadata: Metadata = { title: 'Page introuvable · Caldra' }
+
+// Page 404 au style du site (SiteKit) : une phrase, trois liens.
+const CSS = `
+.nf{position:relative;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;overflow:hidden}
+.nf-top{position:relative;z-index:1;padding:24px clamp(20px,4vw,40px)}
+.nf-body{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px clamp(20px,4vw,40px) 96px;text-align:center}
+.nf-code{font-size:15px;font-weight:500;color:var(--ash);font-variant-numeric:tabular-nums}
+.nf .h1{max-width:12em}
+.nf .lead{max-width:30em}
+.nf-links{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:36px}
+`
 
 export default function NotFound() {
   return (
-    <>
-      <style dangerouslySetInnerHTML={{ __html: `
-        *{box-sizing:border-box;margin:0;padding:0}
-        body{background:#08080d;font-family:var(--font-geist-sans),system-ui,sans-serif;color:#e2e8f0;min-height:100vh;display:flex;align-items:center;justify-content:center}
-      ` }} />
-
-      <div style={{ width: '100%', maxWidth: 420, margin: '0 auto', padding: '0 24px', textAlign: 'center' }}>
-
-        <div style={{ fontSize: 11, letterSpacing: 6, textTransform: 'uppercase', color: 'rgba(226,232,240,.2)', marginBottom: 40, fontWeight: 300 }}>
-          Cald<span style={{ color: 'rgba(124,58,237,.5)' }}>ra</span>
-        </div>
-
-        <div style={{
-          fontSize: 96, fontWeight: 200, letterSpacing: -6, color: 'rgba(255,255,255,.06)',
-          lineHeight: 1, marginBottom: 32, fontFamily: "var(--font-geist-sans), system-ui, sans-serif",
-          userSelect: 'none',
-        }}>
-          404
-        </div>
-
-        <h1 style={{ fontSize: 22, fontWeight: 300, letterSpacing: -0.5, color: '#fff', marginBottom: 12, lineHeight: 1.2 }}>
-          Cette page n&rsquo;existe pas.
-        </h1>
-        <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.65, marginBottom: 36, fontWeight: 300 }}>
-          Tu t&rsquo;es perdu entre deux trades. Ça arrive.
-        </p>
-
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <Link href="/" style={{
-            padding: '11px 24px', background: 'rgba(124,58,237,.1)', border: '0.5px solid rgba(124,58,237,.3)',
-            borderRadius: 8, color: '#7c3aed', fontSize: 13, fontWeight: 500, textDecoration: 'none',
-            letterSpacing: 0.3, transition: 'all .2s',
-          }}>
-            ← Accueil
-          </Link>
-          <Link href="/dashboard" style={{
-            padding: '11px 24px', background: 'transparent', border: '0.5px solid #1e1e35',
-            borderRadius: 8, color: '#475569', fontSize: 13, textDecoration: 'none',
-            letterSpacing: 0.3,
-          }}>
-            Dashboard
-          </Link>
-        </div>
-
+    <div className="st">
+      <SiteStyle />
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      <div className="nf night">
+        <div className="ngrid" aria-hidden="true" />
+        <header className="nf-top"><Logo /></header>
+        <main className="nf-body" id="contenu">
+          <p className="nf-code">Erreur 404</p>
+          <h1 className="h1">Cette page n’existe pas.</h1>
+          <p className="lead">L’adresse est peut-être mal saisie, ou la page a changé de place.</p>
+          <nav className="nf-links" aria-label="Pages principales">
+            <a href="/" className="btn btn-p">Accueil</a>
+            <a href="/pricing" className="btn btn-o">Tarifs</a>
+            <a href="/support" className="btn btn-o">Support</a>
+          </nav>
+        </main>
       </div>
-    </>
+    </div>
   )
 }

@@ -153,19 +153,21 @@ interface SupportMessageOpts {
   message: string
   plan?: string
   userId?: string
+  /** false : pas d'accusé de réception (visiteur sans compte, adresse non vérifiée). */
+  ack?: boolean
 }
 
 /**
- * Envoie un message du formulaire d'aide in-app vers la boîte support, puis un accusé
- * de réception à l'utilisateur (copie de son message, réponse possible par email).
- * Retourne true si le message est parti vers le support.
+ * Envoie un message du formulaire d'aide (onglet Aide ou page /support) vers la boîte
+ * support, puis, pour un compte, un accusé de réception (copie de son message,
+ * réponse possible par email). Retourne true si le message est parti vers le support.
  */
 export async function sendSupportMessage(opts: SupportMessageOpts): Promise<boolean> {
   if (!opts.message) return false
   const supportInbox = process.env.SUPPORT_INBOX_EMAIL || SUPPORT_EMAIL
-  const subject = opts.subject?.trim()
-    ? `[Support] ${opts.subject.trim()}`
-    : '[Support] Nouveau message depuis le dashboard'
+  // Sans compte, l'adresse n'est pas vérifiée : on le voit dès l'objet.
+  const tag = opts.userId ? '[Support]' : '[Support, sans compte]'
+  const subject = opts.subject?.trim() ? `${tag} ${opts.subject.trim()}` : `${tag} Nouveau message`
 
   const row = (k: string, v?: string) => v
     ? `<tr><td style="padding:3px 14px 3px 0;color:#6b7280;white-space:nowrap;vertical-align:top">${k}</td><td style="padding:3px 0;color:#111827">${v}</td></tr>`
@@ -179,7 +181,7 @@ export async function sendSupportMessage(opts: SupportMessageOpts): Promise<bool
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;margin-bottom:16px">
     ${row('De', `${esc(opts.fromName || '')} &lt;${esc(opts.fromEmail)}&gt;`)}
     ${row('Plan', opts.plan ? esc(opts.plan) : undefined)}
-    ${row('Compte', opts.userId ? esc(opts.userId) : undefined)}
+    ${row('Compte', opts.userId ? esc(opts.userId) : 'Visiteur non connecté, adresse non vérifiée')}
     ${row('Sujet', opts.subject ? esc(opts.subject) : undefined)}
   </table>
   <div style="border-top:1px solid #e5e7eb;padding-top:16px;white-space:pre-wrap">${esc(opts.message)}</div>
@@ -189,7 +191,7 @@ export async function sendSupportMessage(opts: SupportMessageOpts): Promise<bool
   if (!sent) return false
 
   // Accusé de réception (best effort : un échec n'annule pas l'envoi au support).
-  if (opts.fromEmail) {
+  if (opts.fromEmail && opts.ack !== false) {
     const first = opts.fromName?.trim().split(/\s+/)[0]
     await brevoSend({
       sender: SENDER,
