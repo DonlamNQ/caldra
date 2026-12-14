@@ -1,10 +1,16 @@
 import type { Metadata, Viewport } from 'next'
 import { GeistSans } from 'geist/font/sans'
-import { GeistMono } from 'geist/font/mono'
+import { HOME_DESCRIPTION, OG_IMAGE, SITE_URL } from '@/lib/seo'
 
+// Valeurs par défaut (pages de l'app). Les pages publiques posent leur titre,
+// leur description et leur adresse canonique avec pageMeta() (lib/seo.ts). Le
+// titre et la description de partage ne sont pas fixés ici : chaque page reprend
+// les siens, sinon toutes les pages partageraient ceux de l'accueil.
 export const metadata: Metadata = {
-  title: "Caldra — Tu ne vois pas quand tu dérailles. Lui si.",
-  description: "Caldra détecte tes comportements à risque en temps réel, avant que le tilt, le revenge trading ou une décision émotionnelle ne coûtent ta session.",
+  metadataBase: new URL(SITE_URL),
+  title: 'Caldra',
+  description: HOME_DESCRIPTION,
+  applicationName: 'Caldra',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -20,19 +26,14 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: 'website',
-    url: 'https://getcaldra.com',
-    title: 'Caldra — Monitoring comportemental pour traders',
-    description: 'Caldra détecte en temps réel le revenge trading, l\'overtrading, les re-entrées impulsives et le tilt, avant que ça coûte.',
+    locale: 'fr_FR',
     siteName: 'Caldra',
-    images: [{ url: 'https://getcaldra.com/og.png', width: 1200, height: 630, alt: 'Caldra — Session Monitor' }],
+    images: [OG_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Caldra — Monitoring comportemental pour traders',
-    description: 'Caldra détecte en temps réel le revenge trading, le tilt et l\'overtrading, avant que ça coûte.',
-    images: ['https://getcaldra.com/og.png'],
+    images: [OG_IMAGE.url],
   },
-  keywords: ['trading', 'discipline trading', 'revenge trading', 'tilt trading', 'monitoring trader', 'caldra', 'session trading'],
 }
 
 export const viewport: Viewport = {
@@ -41,7 +42,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="fr" className={GeistSans.variable}>
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
         {/* Aucune police externe : Geist est servie par l'app elle-même (pas d'appel

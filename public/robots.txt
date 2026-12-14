@@ -7,3 +7,5 @@ Disallow: /billing
 Disallow: /auth
 Disallow: /api/
 Disallow: /reset-password
+
+Sitemap: https://www.getcaldra.com/sitemap.xml

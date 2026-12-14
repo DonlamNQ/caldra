@@ -10,6 +10,17 @@ const nextConfig = {
     '/api/cron/monthly-report': ['./lib/pdf/fonts/**/*'],
   },
 
+  // Adresses courtes en français (liens partagés, saisie directe). Traitées avant
+  // le middleware : elles restent accessibles sans compte.
+  async redirects() {
+    return [
+      { source: '/tarifs', destination: '/pricing', permanent: true },
+      { source: '/prix', destination: '/pricing', permanent: true },
+      { source: '/contact', destination: '/support', permanent: true },
+      { source: '/aide', destination: '/support', permanent: true },
+    ]
+  },
+
   async headers() {
     // 'unsafe-eval' seulement en développement (rechargement à chaud de React).
     const dev = process.env.NODE_ENV !== 'production'
