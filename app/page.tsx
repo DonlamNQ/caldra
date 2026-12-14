@@ -159,7 +159,7 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
 .mpg{opacity:clamp(0,(var(--mp) - var(--at)) * 30,1)}
 .ping-dot{fill:var(--violet)}
 .ping-ring{fill:none;stroke:var(--violet);stroke-width:1.2;transform-box:fill-box;transform-origin:center;opacity:0;animation:ring 2.6s ease-out infinite}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:clamp(64px,8vw,96px)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:clamp(64px,8vw,96px)}
 .stat{position:relative;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--card);transition:border-color .35s,transform .6s var(--ease)}
 .stat:hover{border-color:var(--line-2);transform:translateY(-3px)}
 .stat-l{font-size:14px;color:var(--ash)}
@@ -390,7 +390,6 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
   .lock{min-height:480px}
 }
 @media (max-width:860px){
-  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .det-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cmp{grid-template-columns:1fr}
   .tl{--lw:96px}
@@ -422,6 +421,7 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
   .row .qty{display:none}
   .toast{left:12px;right:12px;bottom:12%;width:auto}
   .stat{padding:16px}
+  .stats{grid-template-columns:1fr}
   .det-grid{grid-template-columns:1fr}
   .det{min-height:0}
   .lock{padding:22px}
@@ -598,7 +598,7 @@ const FAQ_HTML = FAQ.map(([q, a]) => `
         </div>`).join('')
 
 const PRO = ['14 détecteurs comportementaux', 'Dashboard temps réel', 'Alertes Discord', 'Personnalisation des règles', 'Rapport mensuel', 'Historique illimité']
-const MAX = ['23 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm (FTMO, FundedNext…)', 'Débriefs IA&nbsp;: jour, semaine, mois', 'Alertes Telegram', 'Rapport hebdomadaire']
+const MAX = ['23 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm', 'Débriefs IA&nbsp;: jour, semaine, mois', 'Alertes Telegram', 'Rapport hebdomadaire']
 const feats = (list: string[], offset = 0) => list.map((f, i) => `<li style="--i:${i + offset}">${CHK}<span>${f}</span></li>`).join('')
 
 const HTML = `
@@ -722,7 +722,6 @@ const HTML = `
       <div class="stat"><div class="stat-l">Détecteurs de comportement</div><div class="stat-n"><span data-count="23">23</span></div></div>
       <div class="stat"><div class="stat-l">Entre ton trade et l'alerte</div><div class="stat-n">&lt;&thinsp;1&thinsp;s</div></div>
       <div class="stat"><div class="stat-l">Historique conservé, quel que soit le plan</div><div class="stat-n">∞</div></div>
-      <div class="stat"><div class="stat-l">Ordre passé par Caldra sur ton compte</div><div class="stat-n">0</div></div>
     </div>
   </div>
 </section>

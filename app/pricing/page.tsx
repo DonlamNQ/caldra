@@ -6,7 +6,7 @@ import { SiteStyle, SiteNav, SiteFooter, FinalCta, Check, useSiteMotion, vi } fr
 import { ALPHA_OPEN } from '@/lib/plans'
 
 const PRO = ['14 détecteurs comportementaux', 'Dashboard temps réel', 'Alertes Discord', 'Personnalisation des règles', 'Rapport mensuel', 'Historique illimité']
-const MAX = ['23 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm (FTMO, FundedNext…)', 'Débriefs IA : jour, semaine, mois', 'Alertes Telegram', 'Rapport hebdomadaire']
+const MAX = ['23 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm', 'Débriefs IA : jour, semaine, mois', 'Alertes Telegram', 'Rapport hebdomadaire']
 
 // Comparatif : mêmes lignes que les deux listes ci-dessus (Max = tout Pro + ses ajouts).
 const ROWS: [string, string | boolean, string | boolean][] = [
@@ -17,7 +17,7 @@ const ROWS: [string, string | boolean, string | boolean][] = [
   ['Rapport mensuel', true, true],
   ['Historique illimité', true, true],
   ['Règles configurables (on/off + seuils)', false, true],
-  ['Mode prop firm (FTMO, FundedNext…)', false, true],
+  ['Mode prop firm', false, true],
   ['Débriefs IA : jour, semaine, mois', false, true],
   ['Alertes Telegram', false, true],
   ['Rapport hebdomadaire', false, true],

@@ -86,7 +86,7 @@ export async function PUT(req: NextRequest) {
   const rules = {
     user_id: user.id,
     max_daily_drawdown_pct: clampNum(body.max_daily_drawdown_pct, DEFAULTS.max_daily_drawdown_pct, 0, 100),
-    max_consecutive_losses: Math.round(clampNum(body.max_consecutive_losses, DEFAULTS.max_consecutive_losses, 0, 1000)),
+    max_consecutive_losses: Math.round(clampNum(body.max_consecutive_losses, DEFAULTS.max_consecutive_losses, 2, 5)),   // alerte de 2 à 5 pertes d'affilée
     min_time_between_entries_sec: Math.round(clampNum(body.min_time_between_entries_sec, DEFAULTS.min_time_between_entries_sec, 0, 86400)),
     session_start: isClockTime(body.session_start) ? body.session_start : DEFAULTS.session_start,
     session_end: isClockTime(body.session_end) ? body.session_end : DEFAULTS.session_end,

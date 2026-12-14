@@ -23,7 +23,7 @@ const SANS = "var(--font-geist-sans), 'Geist', system-ui, -apple-system, 'Segoe 
 
 // ── Modèle ─────────────────────────────────────────────────────────────────────
 type AccountKind = 'perso' | 'challenge' | 'funded'
-type Style = 'scalp' | 'day' | 'swing'
+type Style = 'scalp' | 'day' | 'swing' | 'mixed' | 'beginner'
 type Pain = 'reentry' | 'sizing' | 'overtrade' | 'stop' | 'streak'
 type StepId = 'welcome' | 'how' | 'account' | 'steps' | 'size' | 'pfrules' | 'style' | 'pains'
   | 'daily' | 'risk' | 'losses' | 'hours' | 'recap' | 'notif' | 'platform'
@@ -37,9 +37,7 @@ interface Answers {
   phase: 'p1' | 'p2'
   pf: PfVals | null            // règles du challenge saisies (null = valeurs les plus courantes)
   size: number | null
-  style: Style | 'own' | null  // 'own' : le trader fixe lui-même son rythme
-  ownTrades: number | null     // rythme personnalisé : trades max par session
-  ownGap: number | null        // rythme personnalisé : délai entre deux entrées, en secondes
+  style: Style | null
   pains: Pain[]
   daily: number | null
   risk: number | null
@@ -50,7 +48,7 @@ interface Answers {
 }
 
 const EMPTY: Answers = {
-  account: null, steps: null, phase: 'p1', pf: null, size: null, style: null, ownTrades: null, ownGap: null, pains: [],
+  account: null, steps: null, phase: 'p1', pf: null, size: null, style: null, pains: [],
   daily: null, risk: null, losses: null, hours: null, start: '09:00', end: '17:30',
 }
 
@@ -65,6 +63,8 @@ const STYLES: { id: Style; label: string; sub: string; trades: number; gap: numb
   { id: 'scalp', label: 'Scalping', sub: 'Beaucoup de trades courts, quelques minutes chacun.', trades: 20, gap: 60, tightTrades: 12, tightGap: 180 },
   { id: 'day', label: 'Day trading', sub: 'Quelques trades par jour, fermés avant le soir.', trades: 8, gap: 120, tightTrades: 5, tightGap: 300 },
   { id: 'swing', label: 'Swing', sub: 'Peu de trades, gardés plusieurs jours.', trades: 4, gap: 300, tightTrades: 3, tightGap: 600 },
+  { id: 'mixed', label: 'Un peu de tout', sub: 'Du scalping au swing, selon le marché.', trades: 12, gap: 90, tightTrades: 8, tightGap: 240 },
+  { id: 'beginner', label: 'Je débute', sub: 'Peu de trades, le temps de trouver ton style.', trades: 5, gap: 300, tightTrades: 3, tightGap: 600 },
 ]
 
 const PAINS: { id: Pain; label: string }[] = [
@@ -85,14 +85,11 @@ const DAILY = [{ v: 1, sub: 'Très prudent' }, { v: 2, sub: 'Prudent' }, { v: 3,
 const RISK = [{ v: 0.25, sub: 'Très prudent' }, { v: 0.5, sub: 'Prudent' }, { v: 1, sub: 'Standard' }, { v: 2, sub: 'Large' }]
 const LOSSES = [2, 3, 4, 5]
 
-// Réponses libres : mêmes bornes que le formulaire Règles du dashboard.
-type FreeKey = 'daily' | 'risk' | 'losses'
+// Réponses libres (ligne « Autre ») : mêmes bornes que le formulaire Règles du dashboard.
+type FreeKey = 'daily' | 'risk'
 const BOUNDS = {
   daily: { min: 0.1, max: 20 },
   risk: { min: 0.1, max: 10 },
-  losses: { min: 1, max: 20 },
-  trades: { min: 1, max: 100 },
-  gap: { min: 0, max: 60 },   // minutes
 }
 
 // Sessions de marché exprimées dans LEUR fuseau, converties dans celui du trader.
@@ -185,15 +182,13 @@ function computeFlow(a: Answers, skipNotif: boolean): StepId[] {
 function rulesOf(a: Answers) {
   const pf = pfOf(a)
   const st = styleOf(a)
-  // Rythme personnalisé : les valeurs du trader priment, ses difficultés ne les resserrent pas.
-  const own = a.style === 'own' && a.ownTrades != null && a.ownGap != null
   return {
     account_size: a.size ?? 10000,
     max_daily_drawdown_pct: pf ? pf.daily : (a.daily ?? 3),
     max_risk_per_trade_pct: a.risk ?? 1,
     max_consecutive_losses: a.losses ?? 3,
-    max_trades_per_session: own ? a.ownTrades! : a.pains.includes('overtrade') ? st.tightTrades : st.trades,
-    min_time_between_entries_sec: own ? a.ownGap! : a.pains.includes('reentry') ? st.tightGap : st.gap,
+    max_trades_per_session: a.pains.includes('overtrade') ? st.tightTrades : st.trades,
+    min_time_between_entries_sec: a.pains.includes('reentry') ? st.tightGap : st.gap,
     session_start: a.start,
     session_end: a.end,
     require_stop_loss: a.pains.includes('stop'),
@@ -275,16 +270,18 @@ interface Screen {
 }
 
 // ── Composant ──────────────────────────────────────────────────────────────────
-export default function OnboardingWizard({ userName, isMax, preview }: { userName: string; isMax: boolean; preview?: boolean }) {
+export default function OnboardingWizard({ userName, isMax, preview, resume }: { userName: string; isMax: boolean; preview?: boolean; resume?: boolean }) {
+  // resume : retour depuis une page de connexion ouverte à la dernière étape. Les règles sont
+  // déjà enregistrées, le parcours reprend sur « D'où viennent tes trades ? », sans Retour.
+  const first: StepId = resume ? 'platform' : 'welcome'
   const [a, setA] = useState<Answers>(EMPTY)
   const aRef = useRef<Answers>(EMPTY)
-  const [step, setStep] = useState<StepId>('welcome')
+  const [step, setStep] = useState<StepId>(first)
   const [dir, setDir] = useState<'f' | 'b'>('f')
   const [tz, setTz] = useState('Europe/Paris')
   const [skipNotif, setSkipNotif] = useState(false)
   const [customSize, setCustomSize] = useState('')
-  const [free, setFree] = useState<Record<FreeKey, string>>({ daily: '', risk: '', losses: '' })
-  const [own, setOwn] = useState({ trades: '', gap: '' })
+  const [free, setFree] = useState<Record<FreeKey, string>>({ daily: '', risk: '' })
   const cusRef = useRef<HTMLInputElement>(null)   // champ de réponse libre de l'écran affiché
   const [pfDraft, setPfDraft] = useState<PfDraft>({ daily: '', total: '', target1: '', target2: '' })
   const [customHours, setCustomHours] = useState(false)
@@ -399,13 +396,13 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
     choose({ size: digits !== '' && n >= 100 && n <= 100000000 ? n : null })
   }
 
-  // Réponse libre (perte du jour, risque par trade, pertes d'affilée) : la valeur saisie devient
-  // la réponse dès qu'elle est dans les bornes. Un choix proposé efface la saisie.
+  // Réponse libre (perte du jour, risque par trade) : la valeur saisie devient la réponse dès
+  // qu'elle est dans les bornes. Un choix proposé efface la saisie.
   function typeFree(k: FreeKey, raw: string) {
-    const v = k === 'losses' ? raw.replace(/\D/g, '').slice(0, 2) : raw.replace(/[^0-9.,]/g, '').slice(0, 5)
+    const v = raw.replace(/[^0-9.,]/g, '').slice(0, 5)
     setFree(f => ({ ...f, [k]: v }))
     const n = parsePct(v)
-    const ok = isFinite(n) && n >= BOUNDS[k].min && n <= BOUNDS[k].max && (k !== 'losses' || Number.isInteger(n))
+    const ok = isFinite(n) && n >= BOUNDS[k].min && n <= BOUNDS[k].max
     choose({ [k]: ok ? n : null } as Partial<Answers>)
   }
   function pickPreset(k: FreeKey, v: number) {
@@ -415,34 +412,10 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
   // Message seulement pour une valeur hors bornes (pas pendant la saisie de « 0, »).
   function freeErr(k: FreeKey): string {
     const n = parsePct(free[k])
-    if (!isFinite(n) || (n === 0 && k !== 'losses')) return ''
+    if (!isFinite(n) || n === 0) return ''
     const { min, max } = BOUNDS[k]
-    if (n >= min && n <= max && (k !== 'losses' || Number.isInteger(n))) return ''
-    return k === 'losses' ? `Indique un nombre entre ${min} et ${max}.` : `Indique un pourcentage entre ${fmtNum(min)} et ${fmtNum(max)}\u00a0%.`
-  }
-
-  // Rythme personnalisé : pré-rempli avec le rythme actuel (celui du récap s'il existe déjà).
-  function pickOwn() {
-    const ans = aRef.current
-    if (ans.style === 'own') return
-    const r = rulesOf(ans)
-    const trades = ans.ownTrades ?? r.max_trades_per_session
-    const gap = ans.ownGap ?? r.min_time_between_entries_sec
-    setOwn({ trades: String(trades), gap: fmtNum(Math.round(gap / 6) / 10) })
-    choose({ style: 'own', ownTrades: trades, ownGap: gap })
-  }
-  function typeOwn(k: 'trades' | 'gap', raw: string) {
-    const v = k === 'trades' ? raw.replace(/\D/g, '').slice(0, 3) : raw.replace(/[^0-9.,]/g, '').slice(0, 4)
-    setOwn(o => ({ ...o, [k]: v }))
-    const n = parsePct(v)
-    const ok = isFinite(n) && n >= BOUNDS[k].min && n <= BOUNDS[k].max && (k !== 'trades' || Number.isInteger(n))
-    choose(k === 'trades' ? { ownTrades: ok ? n : null } : { ownGap: ok ? Math.round(n * 60) : null })
-  }
-  function ownErr(): string {
-    const t = parsePct(own.trades), g = parsePct(own.gap)
-    if (own.trades !== '' && !(Number.isInteger(t) && t >= BOUNDS.trades.min && t <= BOUNDS.trades.max)) return `Indique entre ${BOUNDS.trades.min} et ${BOUNDS.trades.max} trades par session.`
-    if (own.gap !== '' && !(isFinite(g) && g >= BOUNDS.gap.min && g <= BOUNDS.gap.max)) return `Indique un délai entre ${BOUNDS.gap.min} et ${BOUNDS.gap.max} minutes.`
-    return ''
+    if (n >= min && n <= max) return ''
+    return `Indique un pourcentage entre ${fmtNum(min)} et ${fmtNum(max)}\u00a0%.`
   }
 
   // Entrée dans un champ : même effet que le bouton Continuer (s'il est actif).
@@ -457,7 +430,7 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
   }
 
   function back() {
-    if (busy.current || step === 'welcome') return
+    if (busy.current || step === first) return
     if (fromRecap.current) { fromRecap.current = false; return go('recap', 'b') }
     const prev = flow[idx - 1]
     if (prev) go(prev, 'b')
@@ -535,11 +508,23 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
     setNotif(await requestNotifications())
   }
 
+  // Vers une page de connexion : l'entrée d'historique de l'onboarding devient la dernière
+  // étape, et la page de connexion le sait (from=onboarding). Son bouton Retour comme celui
+  // du navigateur ramènent ici, sur « D'où viennent tes trades ? », et non au dashboard.
   function leave(href: string) {
     if (leaving) return
     setLeaving(true)
-    window.location.href = href
+    if (href.startsWith('/dashboard')) { window.location.href = href; return }
+    try { window.history.replaceState(null, '', `/onboarding?${preview ? 'preview=1&' : ''}step=platform`) } catch {}
+    window.location.href = href.startsWith('/connect/') ? `${href}?from=onboarding` : href
   }
+
+  // Page rendue par le cache du navigateur (bouton Retour) : les choix redeviennent cliquables.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) setLeaving(false) }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [])
 
   // ── Écrans ──
   function screen(): Screen {
@@ -705,43 +690,18 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
         }
       }
 
-      case 'style': {
-        const err = a.style === 'own' ? ownErr() : ''
+      case 'style':
         return {
           kicker: 'Ta façon de trader',
           title: 'Comment tu trades ?',
           body: (
-            <>
-              <div className="ob-opts">
-                {STYLES.map((o, i) => <Opt key={o.id} i={i} on={a.style === o.id} label={o.label} sub={o.sub} onClick={() => choose({ style: o.id })} />)}
-                <Opt i={STYLES.length} on={a.style === 'own'} label="Mon propre rythme" onClick={pickOwn} />
-              </div>
-              {a.style === 'own' && (
-                <div className="ob-pf ob-more">
-                  <label className="ob-pf-row" style={{ '--i': 0 } as CSSProperties}>
-                    <span className="ob-pf-l"><b>Trades max par session</b></span>
-                    <span className="ob-pf-in">
-                      <input ref={cusRef} inputMode="numeric" value={own.trades} aria-label="Trades max par session"
-                        onChange={e => typeOwn('trades', e.target.value)} onKeyDown={enterGo} />
-                    </span>
-                  </label>
-                  <label className="ob-pf-row" style={{ '--i': 1 } as CSSProperties}>
-                    <span className="ob-pf-l"><b>Délai entre deux trades</b></span>
-                    <span className="ob-pf-in">
-                      <input inputMode="decimal" value={own.gap} aria-label="Délai minimum entre deux trades, en minutes"
-                        onChange={e => typeOwn('gap', e.target.value)} onKeyDown={enterGo} />
-                      <i>min</i>
-                    </span>
-                  </label>
-                </div>
-              )}
-              {err && <p className="ob-err">{err}</p>}
-            </>
+            <div className="ob-opts">
+              {STYLES.map((o, i) => <Opt key={o.id} i={i} on={a.style === o.id} label={o.label} sub={o.sub} onClick={() => choose({ style: o.id })} />)}
+            </div>
           ),
-          options: [...STYLES.map(o => () => choose({ style: o.id })), pickOwn],
-          cta: { label: 'Continuer', onClick: proceed, disabled: !a.style || (a.style === 'own' && (a.ownTrades == null || a.ownGap == null)) },
+          options: STYLES.map(o => () => choose({ style: o.id })),
+          cta: { label: 'Continuer', onClick: proceed, disabled: !a.style },
         }
-      }
 
       case 'pains':
         return {
@@ -795,23 +755,14 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
           kicker: 'Ta discipline',
           title: "Après combien de pertes d'affilée veux-tu une alerte ?",
           body: (
-            <>
-              <div className="ob-tiles four">
-                {LOSSES.map((n, i) => (
-                  <button key={n} type="button" className={`ob-tile big${a.losses === n && !free.losses ? ' on' : ''}`} style={{ '--i': i } as CSSProperties}
-                    aria-pressed={a.losses === n && !free.losses} onClick={() => pickPreset('losses', n)}>{n}<small>pertes</small></button>
-                ))}
-              </div>
-              <label className={`ob-custom${free.losses !== '' && a.losses != null ? ' on' : ''}`}>
-                <span className="ob-custom-l">Autre nombre</span>
-                <input ref={cusRef} className="ob-in" inputMode="numeric" value={free.losses} aria-label="Autre nombre de pertes d'affilée"
-                  onChange={e => typeFree('losses', e.target.value)} onKeyDown={enterGo} />
-                <span className="ob-unit">{free.losses === '1' ? 'perte' : 'pertes'}</span>
-              </label>
-              {freeErr('losses') && <p className="ob-err">{freeErr('losses')}</p>}
-            </>
+            <div className="ob-tiles four">
+              {LOSSES.map((n, i) => (
+                <button key={n} type="button" className={`ob-tile big${a.losses === n ? ' on' : ''}`} style={{ '--i': i } as CSSProperties}
+                  aria-pressed={a.losses === n} onClick={() => choose({ losses: n })}>{n}<small>pertes</small></button>
+              ))}
+            </div>
           ),
-          options: [...LOSSES.map(n => () => pickPreset('losses', n)), focusFree],
+          options: LOSSES.map(n => () => choose({ losses: n })),
           cta: { label: 'Continuer', onClick: proceed, disabled: !a.losses },
         }
 
@@ -967,10 +918,10 @@ export default function OnboardingWizard({ userName, isMax, preview }: { userNam
             <h1 id="ob-h1" ref={h1Ref} tabIndex={-1} className="ob-h1">{s.title}</h1>
             {s.sub && <p className="ob-sub">{s.sub}</p>}
             {s.body && <div className="ob-body">{s.body}</div>}
-            {(s.cta || s.secondary || step !== 'welcome') && (
+            {(s.cta || s.secondary || step !== first) && (
               <div className="ob-foot">
                 <div className="ob-foot-row">
-                  {step !== 'welcome' && (
+                  {step !== first && (
                     <button type="button" className="ob-btn ghost ob-ret" onClick={back} aria-label={fromRecap.current ? 'Retour au récapitulatif' : 'Revenir à la question précédente'}>
                       <Ico d={P.back} />{fromRecap.current ? 'Retour au récap' : 'Retour'}
                     </button>

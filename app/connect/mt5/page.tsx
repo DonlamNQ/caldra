@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ConnectShell, Trust, Ico, P } from '../ConnectShell'
+import { ConnectShell, Ico, P } from '../ConnectShell'
 
 export default function ConnectMt5() {
   const router = useRouter()
@@ -83,12 +83,6 @@ export default function ConnectMt5() {
         {err && <div className="cn-err" role="alert">{err}</div>}
         <button type="submit" className="cn-btn" disabled={saving}>{saving ? 'Connexion…' : 'Connecter mon compte'}</button>
       </form>
-
-      <Trust items={[
-        { icon: P.eye, title: 'Lecture seule', text: 'Caldra voit tes trades, rien de plus.' },
-        { icon: P.lock, title: 'Chiffré', text: 'Mot de passe chiffré en AES-256-GCM.' },
-        { icon: P.power, title: 'Sans engagement', text: 'Une déconnexion en un clic dans Intégrations.' },
-      ]} />
     </ConnectShell>
   )
 }

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ConnectShell, Trust, P } from '../ConnectShell'
+import { ConnectShell } from '../ConnectShell'
 
 export default function ConnectIbkr() {
   const router = useRouter()
@@ -68,12 +68,6 @@ export default function ConnectIbkr() {
         {err && <div className="cn-err" role="alert">{err}</div>}
         <button type="submit" className="cn-btn" disabled={saving}>{saving ? 'Connexion…' : 'Connecter mon compte'}</button>
       </form>
-
-      <Trust items={[
-        { icon: P.eye, title: 'Lecture seule', text: 'Le token Flex ne sert qu\'à lire tes rapports.' },
-        { icon: P.lock, title: 'Chiffré', text: 'Token chiffré en AES-256-GCM.' },
-        { icon: P.power, title: 'Révocable', text: 'Désactive le token dans IBKR quand tu veux.' },
-      ]} />
     </ConnectShell>
   )
 }

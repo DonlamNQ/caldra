@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
 // ── Coque commune des pages de connexion de plateforme (/connect/*) ─────────────
@@ -24,15 +25,24 @@ export const P = {
 }
 export const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 
+// Ouverte depuis la dernière étape de l'onboarding (from=onboarding) : Retour y ramène,
+// sinon Retour mène aux Intégrations du dashboard.
+const BACK_ONBOARDING = '/onboarding?step=platform'
+const BACK_DASHBOARD = '/dashboard?tab=integrations'
+
 export function ConnectShell({ logo, kicker, title, sub, children }: {
   logo: string; kicker: string; title: string; sub: ReactNode; children: ReactNode
 }) {
+  const [backHref, setBackHref] = useState(BACK_DASHBOARD)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('from') === 'onboarding') setBackHref(BACK_ONBOARDING)
+  }, [])
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <main className="cn">
         <header className="cn-top">
-          <a className="cn-back" href="/dashboard?tab=integrations"><Ico d={P.back} />Retour</a>
+          <a className="cn-back" href={backHref}><Ico d={P.back} />Retour</a>
           <div className="cn-logo"><b>CALDRA</b><span>SESSION</span></div>
           <div />
         </header>

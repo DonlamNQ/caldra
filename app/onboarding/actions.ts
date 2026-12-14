@@ -21,7 +21,7 @@ export async function saveRulesAction(rules: Record<string, unknown>): Promise<{
   const base = {
     user_id: user.id,
     max_daily_drawdown_pct:       Number(rules.max_daily_drawdown_pct),
-    max_consecutive_losses:       Math.round(Number(rules.max_consecutive_losses)),
+    max_consecutive_losses:       Math.min(5, Math.max(2, Math.round(Number(rules.max_consecutive_losses) || 3))),
     min_time_between_entries_sec: Math.round(Number(rules.min_time_between_entries_sec)),
     session_start:                String(rules.session_start),
     session_end:                  String(rules.session_end),

@@ -8,6 +8,10 @@ import { rulesTz, tzOffsetMin } from '@/lib/tz'
 import type { AlertRow } from '@/components/dashboard/AlertFeed'
 import type { TradeRow } from '@/components/dashboard/TradeLog'
 
+// Mémoire « déjà vu » sur le compte (user_metadata.caldra_seen) en production depuis ce
+// moment. Les comptes plus anciens reprennent aussi les anciennes clés de l'appareil.
+const SEEN_ON_ACCOUNT_SINCE = '2026-12-12T15:00:00Z'
+
 export interface DaySession {
   date: string
   score: number
@@ -228,6 +232,7 @@ export default async function DashboardPage() {
       lastTradeAt={lastTrade?.created_at ?? null}
       platformConnected={platformConnected}
       initialSeen={meta.caldra_seen ?? null}
+      legacySeen={Date.parse(user.created_at ?? '') < Date.parse(SEEN_ON_ACCOUNT_SINCE)}
       capitalBase={{ before: pnlBefore, beforeProp: pnlBeforeProp, propStart: propStartedAt }}
       allTimePatterns={allTimePatterns}
       initialTheme={(await cookies()).get('caldra-theme')?.value === 'light' ? 'light' : 'dark'}

@@ -112,6 +112,7 @@ interface DashboardClientProps {
   platformConnected?: boolean
   allTimePatterns?: Record<string, number>
   initialSeen?: Seen | null
+  legacySeen?: boolean   // compte créé avant la mémoire sur le compte : anciennes clés locales reprises
   capitalBase?: CapitalBase | null
   initialTheme?: 'dark' | 'light'
 }
@@ -187,12 +188,16 @@ function localDay(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-// Mémoire de l'appareil : clé unique + anciennes clés (avant la mémoire sur le compte).
-function readLocalSeen(userId: string): Seen {
+// Mémoire de l'appareil : clé du compte + anciennes clés (avant la mémoire sur le compte).
+// Les anciennes clés valent pour tout le navigateur, quel que soit le compte : elles ne
+// sont reprises que pour les comptes qui existaient avant (withLegacy). Sinon un compte
+// créé sur un appareil déjà utilisé ne verrait jamais sa visite guidée.
+function readLocalSeen(userId: string, withLegacy: boolean): Seen {
   if (typeof window === 'undefined') return {}
   try {
     let own: Seen = {}
     try { own = JSON.parse(localStorage.getItem(`caldra_seen_${userId}`) || '{}') } catch {}
+    if (!withLegacy) return mergeSeen(own, {})
     const legacy: Seen = { ms: {}, rem: {} }
     for (const d of STREAK_DEFS) {
       const v = Number(localStorage.getItem(`caldra_milestone_${d.id}_${userId}`) || 0)
@@ -2447,7 +2452,7 @@ function ReglesPanel({ initial, plan, onSaved, onUpgrade }: { initial: TradingRu
               <input className="fm-input num" type="number" min={1} max={100} step={1} value={rules.max_trades_per_session} onChange={e => set('max_trades_per_session', e.target.value)} />
             </RuleField>
             <RuleField label="Pertes d’affilée max" hint="Alerte dès que la série atteint ce nombre." unit="">
-              <input className="fm-input num" type="number" min={1} max={20} step={1} value={rules.max_consecutive_losses} onChange={e => set('max_consecutive_losses', e.target.value)} />
+              <input className="fm-input num" type="number" min={2} max={5} step={1} value={rules.max_consecutive_losses} onChange={e => set('max_consecutive_losses', e.target.value)} />
             </RuleField>
             <RuleField label="Délai min entre deux trades" hint="Une entrée plus rapide après une sortie déclenche une alerte." unit="s">
               <input className="fm-input num" type="number" min={0} max={3600} step={10} value={rules.min_time_between_entries_sec} onChange={e => set('min_time_between_entries_sec', e.target.value)} />
@@ -2873,7 +2878,7 @@ function BillingPanel({ plan: initialPlan }: { plan: string }) {
     {
       id: 'max', name: 'Max', price: '29 €',
       sub: 'Pour les challenges prop firm et un suivi au plus près, semaine après semaine.',
-      features: ['Tout le plan Pro', '23 détecteurs comportementaux', 'Chaque détecteur réglable (marche, arrêt, seuils)', 'Mode prop firm (FTMO, FundedNext…)', 'Débriefs IA (jour, semaine, mois)', 'Tous tes schémas récurrents', 'Alertes Telegram', 'Rapport hebdomadaire en PDF'],
+      features: ['Tout le plan Pro', '23 détecteurs comportementaux', 'Chaque détecteur réglable (marche, arrêt, seuils)', 'Mode prop firm', 'Débriefs IA (jour, semaine, mois)', 'Tous tes schémas récurrents', 'Alertes Telegram', 'Rapport hebdomadaire en PDF'],
     },
   ]
   const curName = current === 'max' ? 'Max' : current === 'pro' ? 'Pro' : null
@@ -4191,7 +4196,7 @@ export default function DashboardClient({
   userId, userEmail, initialScore, initialAlerts, initialTrades, initialStats,
   yesterdayStats, tradingRules, apiKeyPrefix, historicalSessions, journalTrades, plan, userMeta,
   ctraderConnected, ctraderConflict, ctraderPending, lastTradeAt, platformConnected, allTimePatterns,
-  initialSeen, capitalBase, initialTheme,
+  initialSeen, legacySeen, capitalBase, initialTheme,
 }: DashboardClientProps) {
   // Thème lu côté serveur dans le cookie `caldra-theme` : la page arrive directement
   // dans le bon mode (plus de passage par le sombre ni d'erreur d'hydratation en clair).
@@ -4232,9 +4237,9 @@ export default function DashboardClient({
   const seenRef = useRef<Seen | null>(null)
   const seenTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const getSeen = useCallback((): Seen => {
-    if (!seenRef.current) seenRef.current = mergeSeen(initialSeen, readLocalSeen(userId))
+    if (!seenRef.current) seenRef.current = mergeSeen(initialSeen, readLocalSeen(userId, !!legacySeen))
     return seenRef.current
-  }, [initialSeen, userId])
+  }, [initialSeen, legacySeen, userId])
   const markSeen = useCallback((patch: Seen) => {
     seenRef.current = mergeSeen(getSeen(), patch)
     try { localStorage.setItem(`caldra_seen_${userId}`, JSON.stringify(seenRef.current)) } catch {}
@@ -4784,7 +4789,7 @@ export default function DashboardClient({
         <FloatNote icon="bell" kicker="Notifications" onClose={() => setNotifHint(null)}>{notifHint}</FloatNote>
       )}
 
-      {connectHint && activeTab !== 'integrations' && (
+      {connectHint && !showGuide && activeTab !== 'integrations' && (
         <FloatNote icon="integrations" kicker="Dernière étape" bottom onClose={dismissConnectHint}
           action={<button className="btn btn-p btn-sm" style={{ flexShrink: 0 }} onClick={() => { setActiveTab('integrations'); dismissConnectHint() }}>Connecter</button>}>
           Connecte ta plateforme de trading : Caldra analysera chaque trade en temps réel, dès le prochain.

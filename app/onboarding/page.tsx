@@ -4,7 +4,7 @@ import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { ALPHA_OPEN, isMaxPlan, isVip } from '@/lib/plans'
 import OnboardingWizard from './OnboardingWizard'
 
-export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ preview?: string }> }) {
+export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ preview?: string; step?: string }> }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
@@ -15,16 +15,22 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
 
-  const preview = !!(await searchParams).preview
+  const sp = await searchParams
+  const preview = !!sp.preview
+  // step=platform : retour depuis une page de connexion ouverte à la dernière étape. Les
+  // règles existent déjà, on reprend sur cette étape au lieu de renvoyer au dashboard.
+  let hasRules = false
   if (!preview) {
     const { data: rules } = await service
       .from('trading_rules')
       .select('user_id')
       .eq('user_id', user.id)
-      .single()
+      .maybeSingle()
 
-    if (rules) redirect('/dashboard')
+    hasRules = !!rules
+    if (hasRules && sp.step !== 'platform') redirect('/dashboard')
   }
+  const resume = sp.step === 'platform' && (preview || hasRules)
 
   // Plan : même règle que le dashboard (VIP = Max). Sert à proposer le suivi prop firm.
   const { data: profile } = await service.from('user_profiles').select('plan').eq('user_id', user.id).single()
@@ -41,5 +47,5 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const raw = String(user.user_metadata?.first_name ?? '').trim()
   const firstName = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : ''
 
-  return <OnboardingWizard userName={firstName} isMax={isMaxPlan(plan)} preview={preview} />
+  return <OnboardingWizard userName={firstName} isMax={isMaxPlan(plan)} preview={preview} resume={resume} />
 }
