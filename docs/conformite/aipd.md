@@ -38,14 +38,15 @@ chiffres agrégés à Anthropic pour rédiger un débrief.
 | Vol des accès aux plateformes | Fuite de la base, du VPS | Importante | Moyenne | Chiffrement AES-256-GCM (MT5, IBKR, Tradovate), clé hors base, colonnes illisibles par le navigateur, accès en lecture seule | Faible ; jetons cTrader non chiffrés au niveau applicatif (aucun compte cTrader connecté au 13/12/2026) : à chiffrer avec le prochain déploiement du worker |
 | Requête forgée côté serveur (webhooks, push, Telegram) | Adresse malveillante saisie par un utilisateur | Modérée | Moyenne | Listes d'adresses officielles, pas de redirection suivie, délais d'attente | Négligeable |
 | Attaque par force brute ou abus | Robots | Modérée | Élevée | Limites de débit par IP (Cloudflare) et par clé, liens de connexion à usage unique | Faible ; ajouter une règle Cloudflare sur la connexion |
-| Perte des données | Panne, erreur humaine | Importante | Moyenne (plan gratuit sans sauvegarde) | Supabase Pro avec sauvegardes quotidiennes au premier client ; d'ici là export manuel hebdomadaire (securite.md) | Moyen tant que le plan gratuit est utilisé |
+| Perte des données | Panne, erreur humaine | Importante | Moyenne | Supabase Pro depuis le 14/12/2026 : sauvegarde automatique chaque jour, conservée 7 jours ; export manuel en complément (securite.md) | Faible |
 | Divulgation par l'IA | Données envoyées à Anthropic | Modérée | Faible | Pas d'identité transmise, pas d'entraînement, suppression sous 30 jours | Négligeable |
 | Mauvaise interprétation comme conseil financier | Textes, débriefs | Modérée | Moyenne | Mentions dans les CGU, mentions légales, pied de page, débriefs ; consignes de l'IA interdisant toute recommandation | Faible |
 | Données exposées dans le dépôt GitHub public | Historique Git | Faible | Avérée (3 adresses email) | Code nettoyé, dépôt à passer en privé (violations.md) | Faible |
 
 ## Conclusion
 
-Le risque résiduel est acceptable sous réserve du plan d'action : sauvegardes
-(Supabase Pro), double authentification sur tous les comptes d'administration,
-chiffrement des jetons cTrader, dépôt privé. Pas de consultation préalable de la CNIL
-nécessaire (article 36), aucun risque résiduel élevé.
+Le risque résiduel est acceptable sous réserve du plan d'action : double
+authentification sur tous les comptes d'administration, chiffrement des jetons
+cTrader, dépôt privé. Les sauvegardes sont en place depuis le passage à Supabase Pro
+le 14/12/2026. Pas de consultation préalable de la CNIL nécessaire (article 36), aucun
+risque résiduel élevé.

@@ -42,8 +42,9 @@
 
 ## Sauvegardes
 
-Plan Supabase gratuit : aucune sauvegarde automatique. Jusqu'au passage en Pro, faire
-chaque semaine un export de la base :
+Supabase Pro depuis le 14/12/2026 (instance Micro) : sauvegarde automatique chaque jour,
+conservée 7 jours, restaurable depuis le tableau de bord de Supabase. Pour garder une
+copie plus ancienne ou hors de Supabase, faire en plus un export de la base :
 
 ```
 npx supabase db dump --db-url "<chaîne de connexion de Supabase, Settings, Database>" -f caldra-AAAA-MM-JJ.sql

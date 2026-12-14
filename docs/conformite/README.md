@@ -43,9 +43,9 @@ nouvelle fonctionnalité qui touche aux données ou au paiement.
    lui donner un jeton d'accès en lecture ou copier les fichiers à la main.
 6. **Double authentification** partout : GitHub, Vercel, Supabase, Stripe, Cloudflare,
    Brevo, AWS, Anthropic, boîte mail contact@getcaldra.com.
-7. **Supabase Pro** au premier client payant : sauvegardes quotidiennes, protection
-   contre les mots de passe divulgués. Dans Authentication, longueur minimale des
-   mots de passe : 8.
+7. **Supabase Pro** : fait le 14/12/2026 (instance Micro, sauvegardes quotidiennes
+   conservées 7 jours). Reste dans Authentication : activer la protection contre les
+   mots de passe divulgués et fixer la longueur minimale des mots de passe à 8.
 8. **Vercel Pro** au premier client payant (le plan Hobby est réservé à un usage non
    commercial). Recréer `CRON_SECRET`, `CTRADER_CLIENT_SECRET` et
    `SUPABASE_SERVICE_ROLE_KEY` en type « Sensitive » ; supprimer les variables

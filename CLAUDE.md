@@ -472,6 +472,7 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - Landing en mode **waitlist** — lancement prévu semaine du 05/05/2026
 - Webhook Stripe validé end-to-end
 - Auth + ingest + alertes fonctionnels
+- Supabase : plan Pro, instance Micro (1 Go) depuis le 2026-12-14. La Nano gratuite épuisait son budget disque (pannes les 4, 12, 13 et 14/12, la dernière de 04 h 13 à 14 h 02 UTC, qu'un Restart ne réglait plus). Pendant ces pannes, `get_project` affiche quand même « ACTIVE_HEALTHY » : tester `/auth/v1/health` et une requête avec la clé service. Une requête anonyme sur une table répond 401 depuis v2.28, c'est normal.
 
 ### ✅ Stripe configuré
 - Produits : Pro 19€/mois (`STRIPE_PRO_PRICE_ID`) + Max 29€/mois (`STRIPE_MAX_PRICE_ID`)
@@ -503,7 +504,7 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - **Résiliation** : bouton « Résilier mon abonnement » (Abonnement) et page publique `/resiliation`, effet à l'échéance (`scheduleCancellation`), email de confirmation via le webhook. Sans connexion, la demande part aussi au support. Changement de plan = `subscriptions.update` au prorata, jamais un second abonnement.
 - **Emails** : confirmation du contrat avec formulaire de rétractation, rappel 2 jours avant la fin de l'essai (cron `daily-nudges` + webhook `trial_will_end`), confirmation de résiliation, confirmation de suppression de compte.
 - **Sécurité** : CSP sans script ni police externes (Google Fonts retiré), `object-src`, `base-uri`, `form-action`, COOP, pas de cache sur `/api`, `robots.txt`, `/.well-known/security.txt`. Fonctions Vercel à Francfort (`regions: ["fra1"]` dans `vercel.json`). Next.js 15.5.29 + React 19 (Next.js 14 en fin de vie, 26 failles), PostCSS forcé en 8.5.35 : `npm audit --omit=dev` = 0. Liste VIP dans la variable `CALDRA_VIP_EMAILS` (plus dans le code).
-- **Dossier** `docs/conformite/` : registre des traitements, analyse d'impact, sous-traitants, durées, droits, violations, sécurité, consommateurs. Le README liste ce qui reste au propriétaire (médiateur, dépôt privé, double authentification, variables Vercel « Sensitive », Supabase Pro et sauvegardes, réglages Stripe, DPA Supabase).
+- **Dossier** `docs/conformite/` : registre des traitements, analyse d'impact, sous-traitants, durées, droits, violations, sécurité, consommateurs. Le README liste ce qui reste au propriétaire (médiateur, dépôt privé, double authentification, variables Vercel « Sensitive », réglages Authentication de Supabase, réglages Stripe, DPA Supabase). Supabase Pro et ses sauvegardes quotidiennes : en place depuis le 2026-12-14.
 
 ### ✅ Inscription et communication (2026-12-13)
 - **Confirmation d'inscription** : le lien ouvert dans un autre navigateur (Safari puis l'app Gmail sur iPhone) ouvrait le compte déjà connecté et finissait sur son dashboard. Corrigé (c6f81cf) : `caldra_claim_auth_code` (migration v2.27 `lib/migrations/auth_code_claim.sql`, appliquée en prod) et liens `token_hash` dans les nouveaux modèles. Aussi corrigé : la connexion envoyait tout le monde sur le dashboard (redirect avalé par un try/catch), les comptes créés côté client restaient en plan `pro` en alpha (passés en `max` à l'onboarding).
