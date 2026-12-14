@@ -52,13 +52,14 @@ export default function Confidentialite() {
             <tr><td>Encouragements et rappels dans l’application (désactivables dans les réglages)</td><td>Exécution du contrat</td></tr>
             <tr><td>Gérer l’abonnement, l’essai, la facturation et la comptabilité</td><td>Exécution du contrat et obligation légale</td></tr>
             <tr><td>Répondre aux demandes de support et aux réclamations</td><td>Exécution du contrat</td></tr>
+            <tr><td>Compter les visites des pages du site, sans cookie (Vercel Web Analytics)</td><td>Intérêt légitime : savoir quelles pages sont utiles et améliorer le site</td></tr>
             <tr><td>Sécuriser le service (limites de débit, détection d’abus, journaux), prévenir la fraude</td><td>Intérêt légitime : protéger le service et ses utilisateurs</td></tr>
             <tr><td>Conserver la preuve des conditions acceptées, se défendre en justice</td><td>Intérêt légitime et obligation légale</td></tr>
             <tr><td>Informer de l’ouverture du service (liste d’attente, avant le lancement)</td><td>Consentement, retirable à tout moment</td></tr>
           </tbody>
         </table>
       </div>
-      <p>Caldra n’envoie aucune publicité et n’utilise aucun outil de mesure d’audience ni traceur publicitaire. Tes données ne sont ni vendues, ni louées, ni utilisées pour du ciblage.</p>
+      <p>Caldra n’envoie aucune publicité et n’utilise aucun traceur publicitaire. Les visites des pages sont comptées sans cookie, en totaux seulement (détail sur la page <a href="/cookies">Cookies</a>). Tes données ne sont ni vendues, ni louées, ni utilisées pour du ciblage.</p>
 
       <h2>4. Analyse automatique et intelligence artificielle</h2>
       <p>Caldra analyse automatiquement tes trades pour produire des alertes, un score de discipline et un profil comportemental. C’est un profilage au sens du RGPD, utilisé uniquement pour te fournir le service. Il ne débouche sur aucune décision qui produit des effets juridiques à ton égard ou qui t’affecte de manière significative (article 22 du RGPD) : pas de décision d’accès, de crédit ou de prix.</p>
@@ -71,7 +72,7 @@ export default function Confidentialite() {
           <thead><tr><th>Prestataire</th><th>Rôle</th><th>Lieu et garanties</th></tr></thead>
           <tbody>
             <tr><td>Supabase Inc.</td><td>Base de données, authentification</td><td>Union européenne (Francfort), clauses contractuelles types</td></tr>
-            <tr><td>Vercel Inc.</td><td>Hébergement de l’application</td><td>Traitements exécutés à Francfort ; société américaine certifiée Data Privacy Framework</td></tr>
+            <tr><td>Vercel Inc.</td><td>Hébergement de l’application, mesure d’audience sans cookie</td><td>Traitements exécutés à Francfort ; société américaine certifiée Data Privacy Framework</td></tr>
             <tr><td>Cloudflare, Inc.</td><td>Nom de domaine, diffusion du site, protection contre les attaques</td><td>Réseau mondial ; certifiée Data Privacy Framework</td></tr>
             <tr><td>Stripe Payments Europe Ltd</td><td>Paiement et facturation</td><td>Irlande ; transferts vers Stripe, Inc. encadrés par le Data Privacy Framework</td></tr>
             <tr><td>Sendinblue SAS (Brevo)</td><td>Emails du service (alertes, rapports, support)</td><td>France</td></tr>

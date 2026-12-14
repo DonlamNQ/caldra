@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { GeistSans } from 'geist/font/sans'
 import { HOME_DESCRIPTION, OG_IMAGE, SITE_URL } from '@/lib/seo'
+import SiteAnalytics from '@/components/site/SiteAnalytics'
 
 // Valeurs par défaut (pages de l'app). Les pages publiques posent leur titre,
 // leur description et leur adresse canonique avec pageMeta() (lib/seo.ts). Le
@@ -48,7 +49,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Aucune police externe : Geist est servie par l'app elle-même (pas d'appel
             à Google Fonts, donc pas de transfert d'adresse IP vers Google). */}
       </head>
-      <body style={{ background: '#050505', margin: 0 }}>{children}</body>
+      <body style={{ background: '#050505', margin: 0 }}>
+        {children}
+        {/* Mesure d'audience sans cookie, en production seulement : en développement le
+            paquet chargerait un script externe, refusé par la politique de sécurité. */}
+        {process.env.NODE_ENV === 'production' && <SiteAnalytics />}
+      </body>
     </html>
   )
 }
