@@ -44,6 +44,10 @@ body{background:#000!important}
 .st ::selection{background:rgba(153,132,216,.38);color:#fff}
 .st :focus-visible{outline:2px solid var(--violet);outline-offset:3px}
 .wrap{width:100%;max-width:1200px;margin:0 auto;padding:0 clamp(20px,4vw,40px)}
+/* lien d'évitement : caché jusqu'à ce qu'on y arrive au clavier */
+.skip{position:fixed;left:16px;top:12px;z-index:100;display:inline-flex;align-items:center;height:44px;padding:0 18px;border-radius:6px;background:#fff;color:#000;font-size:14px;font-weight:500;transform:translateY(-170%);transition:transform .25s var(--ease)}
+.skip:focus{transform:none}
+#contenu:focus{outline:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* lumière qui suit le curseur (déclarée tôt : à égalité, les composants l'emportent) */
@@ -187,6 +191,21 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 .cmp-t .chk path{animation:none;stroke-dashoffset:0}
 .cmp-v{font-weight:600;font-variant-numeric:tabular-nums}
 .no{display:inline-block;width:14px;height:1px;background:var(--steel);vertical-align:middle}
+
+/* ── questions fréquentes (details/summary, sans script) ── */
+.fq{max-width:800px;margin:48px auto 0}
+.fq details{border-top:1px solid var(--line)}
+.fq details:last-child{border-bottom:1px solid var(--line)}
+.fq summary{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:22px 0;font-size:clamp(17px,1.5vw,19px);font-weight:500;letter-spacing:-.03em;cursor:pointer;list-style:none;transition:padding .4s var(--ease)}
+.fq summary::-webkit-details-marker{display:none}
+.fq summary:hover{padding-left:6px}
+.fq summary i{position:relative;width:14px;height:14px;flex-shrink:0;color:var(--ash);transition:color .3s}
+.fq summary i::before,.fq summary i::after{content:'';position:absolute;left:0;top:50%;width:14px;height:1.5px;margin-top:-.75px;background:currentColor;transition:transform .45s var(--ease)}
+.fq summary i::after{transform:rotate(90deg)}
+.fq details[open] summary i{color:#fff}
+.fq details[open] summary i::after{transform:rotate(0deg)}
+.fq p{padding-bottom:22px;max-width:64ch;font-size:16px;line-height:1.6;color:var(--ash)}
+.fq p a{color:#fff;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-3)}
 
 /* ── appel final : carte carbone + lavis violet ── */
 .final{position:relative;padding:clamp(72px,9vw,120px) 0}
@@ -340,13 +359,19 @@ select.inp option{background:#15161a;color:#fff}
 }
 @media (max-width:860px){
   .nav-links{display:none}
+  /* cibles tactiles d'au moins 44 px sur téléphone et tablette */
+  .btn,.btn.sm{height:44px}
+  .btn.sm{padding:0 16px}
   .plans{grid-template-columns:1fr}
   .foot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:600px){
   .cta-row{flex-direction:column;align-items:stretch}
   .cta-row .btn{width:100%}
-  .foot-grid{grid-template-columns:1fr}
+  .foot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 24px}
+  .foot-grid>:first-child{grid-column:1 / -1}
+  .foot{padding-top:56px}
+  .foot-bot{margin-top:40px}
   .plan{padding:26px 22px}
   .plan>.plan-pop{top:22px;right:20px}
   .plan-price{font-size:48px}
@@ -468,6 +493,11 @@ export function useSiteMotion(ref: RefObject<HTMLElement>) {
   }, [ref])
 }
 
+/** Lien d'évitement : premier élément focusable de la page, mène à <main id="contenu">. */
+export function SkipLink() {
+  return <a className="skip" href="#contenu">Aller au contenu</a>
+}
+
 export function SiteNav({ authed, onLogout, current }: { authed?: boolean | null; onLogout?: () => void; current?: 'pricing' }) {
   const here = current === 'pricing'
   return (
@@ -526,7 +556,7 @@ export function SiteFooter() {
         <div className="foot-grid">
           <div>
             <Logo />
-            <p className="foot-tag">Caldra surveille ta discipline de trader en direct, sur cTrader, MetaTrader 5 et Interactive Brokers.</p>
+            <p className="foot-tag">Caldra surveille ta discipline de trader en direct, sur cTrader, MetaTrader 5, Interactive Brokers et Tradovate.</p>
           </div>
           <div>
             <h4>Produit</h4>

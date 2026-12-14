@@ -274,6 +274,11 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
 .det h3{margin-top:30px;font-size:19px;font-weight:500;letter-spacing:-.035em}
 .det p{margin-top:8px;font-size:14.5px;line-height:1.55;color:var(--ash)}
 .det-more{max-width:72ch;margin:32px auto 0;text-align:center;font-size:15.5px;line-height:1.6;color:var(--ash)}
+.det-key{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;max-width:820px;margin:36px auto 0;font-size:14px;color:var(--ash);text-align:center}
+.dk-l{flex-basis:100%;margin-bottom:4px;line-height:1.5}
+.dk{display:inline-flex;align-items:center;gap:9px;height:34px;padding:0 14px;border:1px solid var(--line-2);border-radius:999px;background:var(--card);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dk b{font-weight:500;color:#fff}
+.det-key+.det-grid{margin-top:32px}
 .det-more strong{color:#fff}
 
 /* ── courbe de capital ── */
@@ -410,6 +415,39 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
   .alerts{min-height:150px}
 }
 @media (max-width:600px){
+  /* page plus courte sur téléphone : marges resserrées, visuels et détecteurs en défilement horizontal */
+  .lp .sec{padding:64px 0}
+  .steps-pin{padding:64px 0}
+  .integ{padding:36px 0 56px}
+  .stats{grid-template-columns:1fr;gap:0;margin-top:48px;border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}
+  .stat{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:0;border-radius:0;background:none}
+  .stat+.stat{border-top:1px solid var(--line)}
+  .stat:hover{transform:none}
+  .stat-n{margin-top:0;font-size:28px;flex-shrink:0}
+  .steps-list{margin-top:28px}
+  .step{padding:10px 0}
+  .steps-vis{display:flex;width:auto;gap:12px;margin:8px calc(-1 * clamp(20px,4vw,40px)) 0;padding:0 clamp(20px,4vw,40px) 4px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .steps-vis::-webkit-scrollbar{display:none}
+  .sv,.sv-rules{flex:0 0 86%;height:300px;scroll-snap-align:center}
+  .sv-rules{padding:50px 14px 14px;overflow:hidden}
+  .sv-rules .rule-r:nth-child(n+5){display:none}
+  .radar{width:260px;height:260px;margin:-130px 0 0 -130px}
+  .chans{bottom:62px}
+  .det-key{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:28px;gap:8px}
+  .dk-l{grid-column:1 / -1}
+  .dk{flex-wrap:wrap;justify-content:center;height:auto;padding:9px 4px;gap:3px 7px;border-radius:12px;font-size:13.5px}
+  .dk-p{flex-basis:100%}
+  .det-grid{display:flex;gap:12px;margin:28px calc(-1 * clamp(20px,4vw,40px)) 0;padding:0 clamp(20px,4vw,40px) 4px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .det-key+.det-grid{margin-top:24px}
+  .det-grid::-webkit-scrollbar{display:none}
+  .det-grid>.det{flex:0 0 80%;scroll-snap-align:center}
+  .det h3{margin-top:22px}
+  .cmp{margin-top:40px}
+  .cmp-col{padding:22px}
+  .cmp-col li{padding:12px 0;font-size:15px}
+  .tl{margin-top:40px}
+  .faq-list{margin-top:32px}
+  .qa-q{padding:20px 0}
   .hero{padding-top:44px}
   .pill{height:auto;min-height:32px;padding:6px 14px 6px 12px;line-height:1.35;text-align:left}
   .hero .cta-row{width:100%;max-width:340px}
@@ -423,7 +461,6 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
   .toast{left:12px;right:12px;bottom:12%;width:auto}
   .stat{padding:16px}
   .stats{grid-template-columns:1fr}
-  .det-grid{grid-template-columns:1fr}
   .det{min-height:0}
   .lock{padding:22px}
   .cc-bar{height:auto;padding:12px 14px;flex-wrap:wrap}
@@ -591,6 +628,7 @@ const FAQ = [
   ['Ça marche avec les prop firms&nbsp;?', "Oui, comptes d'évaluation et financés compris, sur Tradovate, MetaTrader 5 et cTrader. Avec le plan Max, le mode prop firm reprend les règles de ton challenge (perte du jour, perte totale, objectif) et t'alerte avant que tu franchisses une limite."],
   ['Mes identifiants sont-ils en sécurité&nbsp;?', 'La connexion est en lecture seule&nbsp;: Caldra ne peut passer aucun ordre. Pour MetaTrader 5, tu donnes ton mot de passe investisseur, qui ne permet que la lecture, chiffré en AES-256-GCM avant stockage. Pour cTrader et Interactive Brokers, tu passes par leur autorisation officielle&nbsp;: ton mot de passe principal ne transite jamais par Caldra. Pour Tradovate, tu autorises Caldra sur la page officielle de NinjaTrader, en lecture seule&nbsp;: ton mot de passe ne transite jamais par Caldra.'],
   ["Qu'est-ce que Caldra fait qu'un journal ne fait pas&nbsp;?", "Un journal t'aide à comprendre une session passée. Caldra intervient pendant la session, quand l'écart vient d'arriver et que tu peux encore agir. Et il tient aussi ton journal, avec toutes ses statistiques."],
+  ['Que se passe-t-il à la fin de la phase de test&nbsp;?', "Rien n'est débité&nbsp;: tu n'as donné aucune carte. Avant la fin de la phase de test, tu reçois un email. Tu choisis alors un plan, Pro à 19&nbsp;€ ou Max à 29&nbsp;€ par mois, ou tu t'arrêtes là."],
 ]
 const FAQ_HTML = FAQ.map(([q, a]) => `
         <div class="qa">
@@ -598,11 +636,13 @@ const FAQ_HTML = FAQ.map(([q, a]) => `
           <div class="qa-a"><div><p>${a}</p></div></div>
         </div>`).join('')
 
-const PRO = ['14 détecteurs comportementaux', 'Dashboard temps réel', 'Alertes Discord', 'Personnalisation des règles', 'Rapport mensuel', 'Historique illimité']
-const MAX = ['23 détecteurs comportementaux', 'Règles configurables (on/off + seuils)', 'Mode prop firm', 'Débriefs IA&nbsp;: jour, semaine, mois', 'Alertes Telegram', 'Rapport hebdomadaire']
+// Mêmes lignes que la page Tarifs (app/pricing/page.tsx) : Max = tout Pro + ses ajouts.
+const PRO = ['14 détecteurs comportementaux', 'Notifications sur téléphone et ordinateur', 'Tes limites du jour&nbsp;: perte, nombre de trades, horaires', 'Journal automatique et ses statistiques', 'Alertes Discord', 'Rapport mensuel', 'Historique illimité']
+const MAX = ['23 détecteurs comportementaux', 'Chaque détecteur réglable&nbsp;: activé ou non, seuils', 'Mode prop firm', 'Débriefs IA&nbsp;: jour, semaine, mois', 'Alertes Telegram', 'Rapport hebdomadaire']
 const feats = (list: string[], offset = 0) => list.map((f, i) => `<li style="--i:${i + offset}">${CHK}<span>${f}</span></li>`).join('')
 
 const HTML = `
+<a class="skip" href="#contenu">Aller au contenu</a>
 <div class="prog" aria-hidden="true"></div>
 
 <nav class="nav" aria-label="Navigation principale">
@@ -621,6 +661,7 @@ const HTML = `
   </div>
 </nav>
 
+<main id="contenu" tabindex="-1">
 <header class="hero" id="top">
   <div class="hero-bg" aria-hidden="true"><div class="hero-grid"></div></div>
 
@@ -636,6 +677,7 @@ const HTML = `
       <li style="--i:0">${CHK}Lecture seule, aucun ordre passé</li>
       <li style="--i:1">${CHK}Alertes sur téléphone et ordinateur</li>
       <li style="--i:2">${CHK}cTrader, MT5, IBKR et Tradovate</li>
+      <li style="--i:3">${CHK}Un email avant la fin de la phase de test</li>
     </ul>
   </div>
 
@@ -756,15 +798,18 @@ const HTML = `
         <div class="sv on">
           <span class="sv-tag"><b>01</b>Connexion</span>
           <svg class="sv-svg" viewBox="0 0 520 370">
-            <path id="cp1" class="cline" d="M196 76C262 76 254 185 320 185"/>
-            <path id="cp2" class="cline" d="M196 185L320 185"/>
-            <path id="cp3" class="cline" d="M196 294C262 294 254 185 320 185"/>
+            <path id="cp1" class="cline" d="M196 50C262 50 254 185 320 185"/>
+            <path id="cp2" class="cline" d="M196 140C258 140 258 185 320 185"/>
+            <path id="cp3" class="cline" d="M196 230C258 230 258 185 320 185"/>
+            <path id="cp4" class="cline" d="M196 320C262 320 254 185 320 185"/>
             <circle class="pkt" r="3.5"><animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#cp1"/></animateMotion></circle>
-            <circle class="pkt" r="3.5"><animateMotion dur="2.4s" begin=".8s" repeatCount="indefinite"><mpath href="#cp2"/></animateMotion></circle>
-            <circle class="pkt" r="3.5"><animateMotion dur="2.4s" begin="1.6s" repeatCount="indefinite"><mpath href="#cp3"/></animateMotion></circle>
-            <g class="pbox" transform="translate(16 46)"><rect width="180" height="60" rx="10"/><text class="pt" x="16" y="27">cTrader</text><text class="ps" x="16" y="45">Autorisation officielle</text></g>
-            <g class="pbox" transform="translate(16 155)"><rect width="180" height="60" rx="10"/><text class="pt" x="16" y="27">MetaTrader 5</text><text class="ps" x="16" y="45">Mot de passe investisseur</text></g>
-            <g class="pbox" transform="translate(16 264)"><rect width="180" height="60" rx="10"/><text class="pt" x="16" y="27">Interactive Brokers</text><text class="ps" x="16" y="45">Autorisation officielle</text></g>
+            <circle class="pkt" r="3.5"><animateMotion dur="2.4s" begin=".6s" repeatCount="indefinite"><mpath href="#cp2"/></animateMotion></circle>
+            <circle class="pkt" r="3.5"><animateMotion dur="2.4s" begin="1.2s" repeatCount="indefinite"><mpath href="#cp3"/></animateMotion></circle>
+            <circle class="pkt" r="3.5"><animateMotion dur="2.4s" begin="1.8s" repeatCount="indefinite"><mpath href="#cp4"/></animateMotion></circle>
+            <g class="pbox" transform="translate(16 22)"><rect width="180" height="56" rx="10"/><text class="pt" x="16" y="25">cTrader</text><text class="ps" x="16" y="42">Autorisation officielle</text></g>
+            <g class="pbox" transform="translate(16 112)"><rect width="180" height="56" rx="10"/><text class="pt" x="16" y="25">MetaTrader 5</text><text class="ps" x="16" y="42">Mot de passe investisseur</text></g>
+            <g class="pbox" transform="translate(16 202)"><rect width="180" height="56" rx="10"/><text class="pt" x="16" y="25">Interactive Brokers</text><text class="ps" x="16" y="42">Autorisation officielle</text></g>
+            <g class="pbox" transform="translate(16 292)"><rect width="180" height="56" rx="10"/><text class="pt" x="16" y="25">Tradovate</text><text class="ps" x="16" y="42">Autorisation NinjaTrader</text></g>
             <g class="cbox" transform="translate(320 125)"><rect width="184" height="120" rx="12"/><text class="ct" x="20" y="44">Caldra</text><text class="cs" x="20" y="72">23 détecteurs</text><text class="cs" x="20" y="92">analyse en direct</text></g>
           </svg>
         </div>
@@ -836,6 +881,12 @@ const HTML = `
       <h2 class="h2">${words('Tes propres limites, *surveillées trade par trade.*')}</h2>
       <p class="lead">Les seuils viennent de tes règles&nbsp;: perte max du jour, risque par trade, horaires, pertes d'affilée. En mode prop firm, Caldra les resserre autour des limites de ton challenge. En voici neuf sur 23.</p>
     </div>
+    <div class="det-key" data-reveal>
+      <span class="dk-l">Chaque alerte retire des points à ton score de session, noté sur 100. Le niveau 3 est le plus grave.</span>
+      <span class="dk">${lvl(3)}<b>Niveau 3</b><span class="dk-p">−18 points</span></span>
+      <span class="dk">${lvl(2)}<b>Niveau 2</b><span class="dk-p">−8 points</span></span>
+      <span class="dk">${lvl(1)}<b>Niveau 1</b><span class="dk-p">−3 points</span></span>
+    </div>
     <div class="det-grid" data-reveal="kids">${DET_HTML}
     </div>
     <p class="det-more" data-reveal>Et 14 autres, comme la taille qui gonfle après un gain, les entrées qui s'accélèrent quand la session tourne mal ou les gains que tu rends au marché. <strong>23 détecteurs en tout.</strong></p>
@@ -862,12 +913,12 @@ const HTML = `
         <div class="cc-bar">
           <span>Caldra Journal</span>
           <div class="tabs" role="tablist" aria-label="Période">
-            <button class="tab" type="button" data-set="7j">7 j</button>
-            <button class="tab on" type="button" data-set="30j">30 j</button>
-            <button class="tab" type="button" data-set="all">Tout</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="cc-panel" tabindex="-1" aria-label="7 jours" data-set="7j">7 j</button>
+            <button class="tab on" type="button" role="tab" aria-selected="true" aria-controls="cc-panel" aria-label="30 jours" data-set="30j">30 j</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="cc-panel" tabindex="-1" data-set="all">Tout</button>
           </div>
         </div>
-        <div class="cc-k">
+        <div class="cc-k" id="cc-panel" role="tabpanel" aria-label="Statistiques de la période">
           <div><div class="k">Win rate</div><div class="v"><span data-c="wr">${DATASETS['30j'].wr}</span>&nbsp;%</div></div>
           <div><div class="k">Profit factor</div><div class="v" data-c="pf">${String(DATASETS['30j'].pf).replace('.', ',')}</div></div>
           <div><div class="k">Gain moyen</div><div class="v"><span data-c="avg">${DATASETS['30j'].avg}</span>&nbsp;€</div></div>
@@ -943,12 +994,12 @@ const HTML = `
     <div class="shead c" data-reveal="words">
       <span class="chip">Tarifs</span>
       <h2 class="h2">${words('Gratuit pendant la *phase de test.*')}</h2>
-      <p class="lead">Pendant la phase de test, tu as tout le plan Max sans payer et sans carte bancaire. Ces tarifs s'appliqueront au lancement.</p>
+      <p class="lead">Pendant la phase de test, tu as tout le plan Max sans payer et sans carte bancaire. Ces tarifs s'appliqueront au lancement, et un email te préviendra avant.</p>
     </div>
     <div class="plans" data-reveal="kids" style="margin-top:56px">
       <div class="plan" data-spot>
         <div class="plan-name">Pro</div>
-        <div class="plan-price"><span data-count="19">19</span>€<small>/mois</small></div>
+        <div class="plan-price"><span data-count="19">19</span>&nbsp;€<small>/mois</small></div>
         <p class="plan-desc">Les 14 détecteurs essentiels, revenge sizing compris, avec une alerte dès le premier écart.</p>
         <ul class="plan-f">${feats(PRO)}</ul>
         <a href="/signup?plan=pro" class="btn btn-o">Tester gratuitement</a>
@@ -957,7 +1008,7 @@ const HTML = `
         <i class="plan-top" aria-hidden="true"></i>
         <span class="plan-pop">Recommandé</span>
         <div class="plan-name">Max</div>
-        <div class="plan-price"><span data-count="29">29</span>€<small>/mois</small></div>
+        <div class="plan-price"><span data-count="29">29</span>&nbsp;€<small>/mois</small></div>
         <p class="plan-desc">Les 23 détecteurs, le mode prop firm, les débriefs IA et un rapport chaque semaine.</p>
         <ul class="plan-f"><li class="dim" style="--i:0">${CHK}<span>Tout le plan Pro, plus&nbsp;:</span></li>${feats(MAX, 1)}</ul>
         <a href="/signup?plan=max" class="btn btn-p" data-magnetic>Tester gratuitement</a>
@@ -998,6 +1049,7 @@ const HTML = `
     </div>
   </div>
 </section>
+</main>
 
 <footer class="foot">
   <div class="wrap">
@@ -1265,13 +1317,28 @@ function initLanding(root: HTMLElement): () => void {
     if (key === cur) return
     const a = DATASETS[cur], b = DATASETS[key]
     cur = key
-    qa('.tab').forEach(t => t.classList.toggle('on', t === tab))
+    qa('.tab').forEach(t => {
+      const on = t === tab
+      t.classList.toggle('on', on)
+      t.setAttribute('aria-selected', String(on))
+      t.setAttribute('tabindex', on ? '0' : '-1')
+    })
     cLine?.setAttribute('d', GEOM[key].line)
     cArea?.setAttribute('d', GEOM[key].area)
     tween(a.wr, b.wr, 700, v => { if (kWr2) kWr2.textContent = fmt(v) })
     tween(a.pf, b.pf, 700, v => { if (kPf) kPf.textContent = fmt(v, 2) })
     tween(a.avg, b.avg, 700, v => { if (kAvg) kAvg.textContent = fmt(v) })
     playChart()
+  }))
+  // flèches gauche et droite entre les onglets (motif ARIA des onglets)
+  const tabEls = qa<HTMLButtonElement>('.tab')
+  tabEls.forEach((tab, i) => listen(tab, 'keydown', (e: KeyboardEvent) => {
+    const k = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabEls.length - 1 : null
+    if (k === null) return
+    e.preventDefault()
+    const next = tabEls[(k + tabEls.length) % tabEls.length]
+    next.focus()
+    next.click()
   }))
   if (chart && xh && xhDot && xhTip) {
     listen(chart, 'pointermove', (e: PointerEvent) => {
