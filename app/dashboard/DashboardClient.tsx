@@ -819,6 +819,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
             <span><i style={{ background: scoreTone(85, C) }} />70 et plus</span>
             <span><i style={{ background: scoreTone(55, C) }} />40 à 69</span>
             <span><i style={{ background: scoreTone(15, C) }} />moins de 40</span>
+            {inProp && <span><span className="ca-pf in" aria-hidden="true"><Ico name="flag" size={12} /></span>jour du challenge</span>}
           </div>
         </div>
       </div>
@@ -860,7 +861,7 @@ function CalendrierPanel({ sessions, propFirmStart }: { sessions: DaySession[]; 
                   <b>{s.score}</b>
                   <small>{fmtEur(s.pnl)}</small>
                   <span className="ca-bar" style={{ background: tone }} />
-                  {inProp && dateStr >= propFirmStart!.slice(0, 10) && <span className="ca-pf">PF</span>}
+                  {inProp && dateStr >= propFirmStart!.slice(0, 10) && <span className="ca-pf" title="Jour du challenge" aria-label="Jour du challenge"><Ico name="flag" size={12} /></span>}
                 </button>
               )
             })}
@@ -2127,10 +2128,10 @@ function shellCss(C: Palette) {
   .sl-ct{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;min-height:22px}
   .sl-ct h2{font-size:13.5px;font-weight:500;color:${C.tx};letter-spacing:-.01em}
   .sl-ct span{font-size:12px;color:${C.te}}
-  .sl-hero{display:grid;grid-template-columns:minmax(280px,1.05fr) minmax(240px,1fr) minmax(300px,1.25fr);gap:14px}
+  .sl-hero{display:grid;grid-template-columns:minmax(300px,1.2fr) minmax(240px,1fr) minmax(300px,1.15fr);gap:14px}
   .sl-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr);gap:14px;align-items:stretch}
-  .sl-score{display:flex;align-items:center;gap:22px}
-  .sl-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:500;border:1px solid}
+  .sl-score{display:flex;align-items:center;gap:20px;margin-top:6px}
+  .sl-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:500;border:1px solid;white-space:nowrap}
   .sl-chip i{width:6px;height:6px;border-radius:50%;background:currentColor}
   .sl-note{font-size:13px;color:${C.td};line-height:1.55;margin-top:10px}
   .sl-k{font-size:12px;color:${C.te};margin-bottom:8px}
@@ -2217,7 +2218,7 @@ function shellCss(C: Palette) {
   .an-dow-bar{flex:1;width:100%;max-width:44px;display:flex;align-items:flex-end;border-radius:8px;background:${C.bg};border:1px solid ${C.b};overflow:hidden}
   .an-dow-bar i{display:block;width:100%;border-radius:6px 6px 0 0;transition:height .5s cubic-bezier(.2,.8,.2,1)}
   .an-dow small{font-size:12px;color:${C.te}}
-  .ca-legend{display:flex;gap:14px;font-size:12px;color:${C.td}}
+  .ca-legend{display:flex;gap:6px 14px;font-size:12px;color:${C.td};flex-wrap:wrap}
   .ca-legend span{display:inline-flex;align-items:center;gap:6px}
   .ca-legend i{width:8px;height:8px;border-radius:50%}
   .ca-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:14px;align-items:start}
@@ -2239,7 +2240,8 @@ function shellCss(C: Palette) {
   .ca-day b{font-size:22px;font-weight:500;letter-spacing:-.03em;line-height:1;margin-top:auto;font-variant-numeric:tabular-nums}
   .ca-day small{font-size:12px;color:${C.td};margin-top:4px;font-variant-numeric:tabular-nums}
   .ca-bar{position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0}
-  .ca-pf{position:absolute;top:8px;right:8px;font-size:8.5px;font-weight:600;letter-spacing:.04em;color:${C.red};border:1px solid ${C.rb};border-radius:4px;padding:0 4px}
+  .ca-pf{position:absolute;top:8px;right:8px;display:flex;color:${C.red}}
+  .ca-pf.in{position:static}
   @media(max-width:1180px){.an-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.an-eq,.ca-layout{grid-template-columns:1fr}}
   @media(max-width:900px){
     .an-two{grid-template-columns:1fr}
@@ -2561,9 +2563,11 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
     challengeTrades.filter(t => t.pnl != null && t.entry_time).map(t => t.entry_time.slice(0, 10))
   ).size > 1
 
-  const tone = scoreTone(score, C)
-  const status = score >= 70 ? 'Sous contrôle' : score >= 40 ? 'Vigilance' : 'Pause conseillée'
   const serious = alerts.filter(a => (a.level ?? a.severity ?? 1) >= 2).length
+  // « Sous contrôle » seulement sans alerte de niveau 2 ou 3 : une perte du jour dépassée
+  // garde un score haut si c'est la seule alerte, mais la session n'est plus sous contrôle.
+  const status = score >= 70 && serious === 0 ? 'Sous contrôle' : score >= 40 ? 'Vigilance' : 'Pause conseillée'
+  const tone = scoreTone(status === 'Vigilance' ? Math.min(score, 54) : score, C)
   const verdict = trades.length === 0 && alerts.length === 0
     ? (connected ? 'Aucun trade pour l’instant. Caldra surveille chaque entrée dès qu’elle arrive.' : 'Connecte ta plateforme dans Intégrations pour que Caldra suive ta session en direct.')
     : score >= 70 && serious === 0
@@ -2607,12 +2611,14 @@ function SessionLive({ trades, alerts, stats, financialPnl, yesterdayStats, rule
       </div>
 
       <section className="sl-hero">
-        <div className="sl-card sl-score" data-tour="score">
-          <ScoreDial score={score} />
-          <div style={{ minWidth: 0 }}>
-            <div className="sl-k">Score comportemental</div>
-            <span className="sl-chip" style={{ color: tone, borderColor: `${tone}55`, background: `${tone}14` }}><i />{status}</span>
-            <div className="sl-note">{note}</div>
+        <div className="sl-card" data-tour="score">
+          <div className="sl-k">Score comportemental</div>
+          <div className="sl-score">
+            <ScoreDial score={score} size={120} />
+            <div style={{ minWidth: 0 }}>
+              <span className="sl-chip" style={{ color: tone, borderColor: `${tone}55`, background: `${tone}14` }}><i />{status}</span>
+              <div className="sl-note">{note}</div>
+            </div>
           </div>
         </div>
 
