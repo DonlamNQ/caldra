@@ -31,17 +31,22 @@ caldra/
 │   │   └── actions.ts                # Server Action signUp → redirect ou confirm
 │   ├── auth/callback/route.ts        # Échange code Supabase → session → redirect
 │   ├── onboarding/
-│   │   ├── page.tsx                  # Server Component — skip si règles existent
+│   │   ├── page.tsx                  # Server Component — skip si règles existent, sauf ?step=platform
+│   │   │                             #   (retour depuis une page de connexion : reprise à la dernière étape)
 │   │   └── OnboardingWizard.tsx      # Parcours « une question par écran » (compte, challenge en 1 ou 2
 │   │                                 #   étapes, capital, règles du challenge en %, style, difficultés,
 │   │                                 #   risque, horaires, récap, notifications, plateforme) → trading_rules.
 │   │                                 #   Pas d'avance auto : on choisit puis on appuie sur Continuer.
 │   │                                 #   Pas de description sous les questions. Réponse libre (ligne « Autre »,
 │   │                                 #   bornes du formulaire Règles) : taille, perte du jour, risque par trade,
-│   │                                 #   pertes d'affilée, « Mon propre rythme » (trades + délai), « Mes horaires ».
-│   │                                 #   ?preview=1 = aperçu sans enregistrement
+│   │                                 #   « Mes horaires ». Style : 5 choix sans saisie (Scalping, Day trading,
+│   │                                 #   Swing, Un peu de tout, Je débute). Pertes d'affilée : 2 à 5 seulement
+│   │                                 #   (aussi dans Règles et /api/rules). Vers une page de connexion, l'entrée
+│   │                                 #   d'historique devient /onboarding?step=platform et la page reçoit
+│   │                                 #   from=onboarding. ?preview=1 = aperçu sans enregistrement
 │   ├── connect/
-│   │   ├── ConnectShell.tsx          # Coque commune des pages de connexion (même style que l'onboarding)
+│   │   ├── ConnectShell.tsx          # Coque commune des pages de connexion (même style que l'onboarding) ;
+│   │   │                             #   Retour vers l'onboarding si from=onboarding, sinon vers les Intégrations
 │   │   ├── mt5/page.tsx              # Connexion MT5 (numéro, serveur, mot de passe investisseur)
 │   │   ├── ibkr/page.tsx             # Connexion IBKR (token Flex + ID de requête)
 │   │   └── tradovate/page.tsx        # Connexion Tradovate directe (OAuth NinjaTrader, adresse 127.0.0.1 collée) ;
@@ -453,7 +458,7 @@ npx tsc --noEmit     # Vérifie sans compiler (0 erreur attendue)
 - **Score comportemental** : anneau fin sans graduations (`ScoreDial`), en teintes de violet selon le score (`scoreTone` : pâle = bon, violet profond = mauvais), même logique dans le Calendrier (barre du jour, légende, point violet profond les jours avec alerte grave). **Niveaux d'alerte** (`levelPill`) : N3 violet plein, N2 contour violet, N1 neutre. **Profil comportemental** : hexagone des 6 familles (`FamilyRadar`), chaque branche part de 100 et se creuse à chaque alerte de sa famille (N1 −15, N2 −25, N3 −40), animée à l'arrivée d'une alerte.
 - **Barre mobile** : variable CSS `--tb-b` (8 px du bas ; 34 px dans l'app installée sur iPhone, où la page descend jusqu'au geste d'accueil), pas d'effet élastique en bout de page (`overscroll-behavior-y: none`). Sous 900 px, la barre du haut de l'ordinateur est masquée : l'icône des débriefs IA (plan Max) passe dans la barre du haut mobile (`narrow`), rendue à un seul endroit pour ne pas générer deux fois le débrief du jour ; son panneau s'ouvre sous l'icône sans sortir de l'écran.
 - **Formulaires et Intégrations** : textes des cartes Intégrations en style neutre, sans tutoiement (« Connexion sur la page officielle… ») ; pas de texte indicatif (placeholder) dans les champs, le libellé suffit ; badge de statut seulement pour une plateforme connectée (ou en erreur), « Prochainement » sinon rien ; boutons « Se connecter »
-- **Encarts une seule fois** : message du jour (une fois par jour, à la première ouverture), visite guidée, invite de connexion, jalons (un palier vu ne revient plus, seuls les paliers jamais atteints s'affichent) et rappels sont mémorisés sur le compte dans `user_metadata.caldra_seen` (plus une copie locale), marqués dès l'affichage (`getSeen` / `markSeen` dans `DashboardClient.tsx`). Tout nouvel encart passe par là. Ordre à l'ouverture : visite guidée, puis invite de connexion, puis message du jour.
+- **Encarts une seule fois** : message du jour (une fois par jour, à la première ouverture), visite guidée, invite de connexion, jalons (un palier vu ne revient plus, seuls les paliers jamais atteints s'affichent) et rappels sont mémorisés sur le compte dans `user_metadata.caldra_seen` (plus une copie locale), marqués dès l'affichage (`getSeen` / `markSeen` dans `DashboardClient.tsx`). Tout nouvel encart passe par là. Ordre à l'ouverture : visite guidée, puis invite de connexion (masquée tant que la visite est ouverte), puis message du jour. Les anciennes clés locales (`caldra_guide_seen`, `caldra-connect-hint`…) valent pour tout le navigateur : elles ne sont reprises que pour les comptes créés avant `SEEN_ON_ACCOUNT_SINCE` (2026-12-12 15:00 UTC, `app/dashboard/page.tsx`), sinon un nouveau compte ouvert sur un appareil déjà utilisé ne voyait jamais sa visite guidée.
 - **Mode clair** (refait le 2026-12-13) : `C_LIGHT` neutre (fond `#f4f4f6`, cartes blanches posées par une ombre douce, violet `#6b55cf`). Les deux palettes portent les jetons `sh` (cartes), `shTip`, `shPop`, `ov` (voile), `hv` (survol), `up`/`down` (courbes) : jamais d'ombre, de voile ni de couleur sombre codés en dur. Thème dans le cookie `caldra-theme`, lu par `app/dashboard/page.tsx` (pas de flash sombre ni d'erreur d'hydratation). Encarts ponctuels (jalon, rappel, notifications, connexion) via `FloatNote`, icônes `Ico`, jamais d'emoji.
 - **Emails** (2026-12-13) : tous passent par `lib/emailLayout.ts` (fond noir, carte `#0c0d10`, violet `#9984d8`, bouton blanc, chiffres blancs, texte d'aperçu, pied de page qui dit pourquoi on reçoit l'email), réponses vers `contact@getcaldra.com` (replyTo). Le support envoie un accusé de réception avec copie du message. Modèles d'authentification Supabase : `docs/supabase-email-templates.md` (même style, liens `token_hash`), en place dans Supabase → Authentication → Emails depuis le 2026-12-13 (collés sur une ligne : même rendu). Toute modification passe d'abord par ce fichier.
 - **Textes** : tutoiement, phrases factuelles et chiffrées, pas de tiret cadratin dans les phrases, pas de métaphore dramatisante (aussi dans les consignes des débriefs IA), erreurs en français (« Ta session a expiré. Reconnecte-toi à Caldra. » sur les routes de l'app).
