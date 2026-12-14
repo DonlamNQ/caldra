@@ -450,6 +450,7 @@ html{scroll-behavior:smooth;scroll-padding-top:80px}
   .qa-q{padding:20px 0}
   .hero{padding-top:44px}
   .pill{height:auto;min-height:32px;padding:6px 14px 6px 12px;line-height:1.35;text-align:left}
+  .pill>span{text-wrap:balance}
   .hero .cta-row{width:100%;max-width:340px}
   .sess-body{padding:14px}
   .sess-acct{display:none}

@@ -286,7 +286,7 @@ export default function AnalyticsPanel({ sessions: sessionsAll, todayAlerts, jou
   const r = 22, circ = 2 * Math.PI * r
   const summary = nJ === 0
     ? (inProp ? 'Compte prop firm tout juste démarré : les métriques repartent de zéro.' : 'Aucun trade fermé pour l’instant. Tes statistiques se rempliront au fil de tes sessions.')
-    : `${nJ} trade${nJ > 1 ? 's' : ''} fermé${nJ > 1 ? 's' : ''} sur ${sessions.length} session${sessions.length > 1 ? 's' : ''}${inProp ? ' du compte prop firm' : ''}. ${profitFactor >= 1 ? `Tes gains couvrent tes pertes ${fmtPF(profitFactor)} fois.` : 'Tes pertes dépassent encore tes gains.'} Score comportemental moyen : ${avgScore}.`
+    : `${nJ} trade${nJ > 1 ? 's' : ''} fermé${nJ > 1 ? 's' : ''} sur ${sessions.length} session${sessions.length > 1 ? 's' : ''}${inProp ? ' du compte prop firm' : ''}. ${profitFactor >= 1 ? `Tes gains couvrent tes pertes ${fmtPF(profitFactor)} fois.` : 'Tes pertes dépassent encore tes gains.'} Score comportemental moyen\u00a0: ${avgScore}.`
 
   return (
     <div className="sl">

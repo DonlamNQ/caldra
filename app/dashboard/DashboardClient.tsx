@@ -2122,7 +2122,7 @@ function shellCss(C: Palette) {
   .sl{width:100%;max-width:1440px;margin:0 auto;padding:28px 28px 40px;display:flex;flex-direction:column;gap:14px}
   .sl-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}
   .sl-top h1{font-size:26px;font-weight:500;letter-spacing:-.025em;line-height:1.15;color:${C.tx}}
-  .sl-top p{font-size:14px;color:${C.td};margin-top:6px;max-width:640px;line-height:1.5}
+  .sl-top p{font-size:14px;color:${C.td};margin-top:6px;max-width:640px;line-height:1.5;text-wrap:pretty}
   .sl-top-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .sl-card{background:${C.sf};border:1px solid ${C.b};border-radius:16px;padding:20px;min-width:0;position:relative;box-shadow:${C.sh}}
   .sl-ct{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;min-height:22px}
