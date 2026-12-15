@@ -96,7 +96,8 @@ const BOUNDS = {
 const HOURS: { id: string; label: string; from: [string, string]; to: [string, string] }[] = [
   { id: 'london', label: 'Session de Londres', from: ['08:00', 'Europe/London'], to: ['16:30', 'Europe/London'] },
   { id: 'ny', label: 'Session de New York', from: ['09:30', 'America/New_York'], to: ['16:00', 'America/New_York'] },
-  { id: 'both', label: 'Londres puis New York', from: ['08:00', 'Europe/London'], to: ['16:00', 'America/New_York'] },
+  // Tokyo, 9 h à 18 h (pas d'heure d'été au Japon) : 1 h à 10 h à Paris l'hiver.
+  { id: 'asia', label: 'Session asiatique', from: ['09:00', 'Asia/Tokyo'], to: ['18:00', 'Asia/Tokyo'] },
 ]
 
 const PLATFORMS = [

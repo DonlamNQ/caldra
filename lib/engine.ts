@@ -323,7 +323,15 @@ function entryBehaviorAlerts(trade: Trade, rules: Record<string, any>, sessionTr
   const offMin = tzOffsetMin(new Date(trade.entry_time).getTime(), rulesTz(rules))   // au moment du trade (DST)
   const localMins = ((utcMins + offMin) % 1440 + 1440) % 1440
   const entryHour = `${String(Math.floor(localMins / 60)).padStart(2, '0')}:${String(localMins % 60).padStart(2, '0')}`
-  if (entryHour < rules.session_start || entryHour > rules.session_end) {
+  // Heures en HH:MM (la base renvoie HH:MM:SS : une entrée à 08:00 pile passait pour hors fenêtre).
+  // Fenêtre qui passe minuit (session asiatique vue du Québec : 19:00 → 04:00) : dedans
+  // si l'entrée est après le début OU avant la fin.
+  const winStart = String(rules.session_start || '').slice(0, 5)
+  const winEnd = String(rules.session_end || '').slice(0, 5)
+  const outsideWindow = winStart > winEnd
+    ? entryHour < winStart && entryHour > winEnd
+    : entryHour < winStart || entryHour > winEnd
+  if (winStart && winEnd && outsideWindow) {
     alerts.push({
       type: 'outside_session',
       level: 1,
