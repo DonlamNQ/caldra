@@ -224,7 +224,7 @@ a:hover>.ha .ha-t,button:hover>.ha .ha-t{transform:translateX(3px)}
 
 /* ── pied de page ── */
 .foot{position:relative;padding:72px 0 40px;border-top:1px solid var(--line)}
-.foot-grid{display:grid;grid-template-columns:1.5fr repeat(3,minmax(0,1fr));gap:40px}
+.foot-grid{display:grid;grid-template-columns:1.5fr repeat(4,minmax(0,1fr));gap:40px}
 .foot-tag{margin-top:16px;max-width:34ch;font-size:14.5px;line-height:1.55;color:var(--ash)}
 .foot h4{margin-bottom:14px;font-size:13px;font-weight:500;color:#fff}
 .fl{display:block;width:max-content;padding:5px 0;font-size:14px;color:var(--ash);transition:color .25s,transform .4s var(--ease)}
@@ -568,6 +568,12 @@ export function SiteFooter() {
             <a className="fl" href="/#detecteurs">Détecteurs</a>
             <a className="fl" href="/#journal">Journal</a>
             <a className="fl" href="/pricing">Tarifs</a>
+          </div>
+          <div>
+            <h4>Ressources</h4>
+            <a className="fl" href="/plateformes">Plateformes</a>
+            <a className="fl" href="/guides">Guides</a>
+            <a className="fl" href="/outils/perte-journaliere">Calculateur de perte</a>
           </div>
           <div>
             <h4>Compte</h4>
