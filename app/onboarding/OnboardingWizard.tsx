@@ -286,6 +286,10 @@ export default function OnboardingWizard({ userName, isMax, preview, resume }: {
   const cusRef = useRef<HTMLInputElement>(null)   // champ de réponse libre de l'écran affiché
   const [pfDraft, setPfDraft] = useState<PfDraft>({ daily: '', total: '', target1: '', target2: '' })
   const [customHours, setCustomHours] = useState(false)
+  // « Mes horaires » : vide tant que le trader ne l'a pas rempli, jamais recopié d'une session.
+  const [cus, setCusState] = useState({ start: '', end: '' })
+  const hrsRef = useRef({ start: '', end: '' })
+  const setCus = (p: Partial<{ start: string; end: string }>) => { hrsRef.current = { ...hrsRef.current, ...p }; setCusState(hrsRef.current) }
   const [hoursErr, setHoursErr] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveErr, setSaveErr] = useState('')
@@ -452,10 +456,11 @@ export default function OnboardingWizard({ userName, isMax, preview, resume }: {
   const customSizeNum = Number(customSize)
 
   function validateHours() {
-    const { start, end } = aRef.current
-    if (!start || !end || start >= end) { setHoursErr("L'heure de fin doit être après l'heure de début."); return }
+    const { start, end } = hrsRef.current
+    if (!start || !end) { setHoursErr('Indique une heure de début et une heure de fin.'); return }
+    if (start >= end) { setHoursErr("L'heure de fin doit être après l'heure de début."); return }
     setHoursErr('')
-    update({ hours: 'custom' })
+    update({ hours: 'custom', start, end })
     proceed()
   }
 
@@ -786,13 +791,13 @@ export default function OnboardingWizard({ userName, isMax, preview, resume }: {
                   <span className="ob-ot"><b>Mes horaires</b></span>
                   <span className="ob-hrs">
                     <span className="ob-fin t">
-                      <input ref={cusRef} type="time" value={a.start} aria-label="Début de ta session" onKeyDown={onTimeKey}
-                        onChange={e => { pickCustom(); update({ start: e.target.value }) }} />
+                      <input ref={cusRef} type="time" value={cus.start} aria-label="Début de ta session" onKeyDown={onTimeKey}
+                        onChange={e => { pickCustom(); setCus({ start: e.target.value }) }} />
                     </span>
                     <span className="ob-hrs-sep" aria-hidden="true">–</span>
                     <span className="ob-fin t">
-                      <input type="time" value={a.end} aria-label="Fin de ta session" onKeyDown={onTimeKey}
-                        onChange={e => { pickCustom(); update({ end: e.target.value }) }} />
+                      <input type="time" value={cus.end} aria-label="Fin de ta session" onKeyDown={onTimeKey}
+                        onChange={e => { pickCustom(); setCus({ end: e.target.value }) }} />
                     </span>
                   </span>
                 </label>
