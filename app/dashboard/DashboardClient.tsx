@@ -2095,8 +2095,6 @@ function shellCss(C: Palette) {
   .cd-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
   .cd-mtop,.cd-tabbar,.cd-sheet,.cd-sheet-bg{display:none}
   @media(max-width:900px){
-    /* Pas d'effet élastique en bout de page : sur iPhone il entraînait la barre du bas avec lui. */
-
     .cd-app{grid-template-columns:1fr;height:auto;min-height:100dvh}
     .cd-rail,.cd-head{display:none}
     .cd-mtop{display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;position:sticky;top:0;z-index:60;background:${C.bg};border-bottom:1px solid ${C.b}}
