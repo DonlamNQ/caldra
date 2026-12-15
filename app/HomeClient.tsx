@@ -1067,6 +1067,12 @@ const HTML = `
         <a class="fl" href="#tarifs">Tarifs</a>
       </div>
       <div>
+        <h4>Ressources</h4>
+        <a class="fl" href="/plateformes">Plateformes</a>
+        <a class="fl" href="/guides">Guides</a>
+        <a class="fl" href="/outils/perte-journaliere">Calculateur de perte</a>
+      </div>
+      <div>
         <h4>Compte</h4>
         <a class="fl" href="/signup">Créer un compte</a>
         <a class="fl" href="/login">Connexion</a>
