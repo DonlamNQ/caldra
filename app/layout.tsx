@@ -43,13 +43,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={GeistSans.variable} style={{ overscrollBehaviorY: 'none' }}>
+    <html lang="fr" className={GeistSans.variable}>
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
         {/* Aucune police externe : Geist est servie par l'app elle-même (pas d'appel
             à Google Fonts, donc pas de transfert d'adresse IP vers Google). */}
       </head>
-      <body style={{ background: '#050505', margin: 0, overscrollBehaviorY: 'none' }}>
+      <body style={{ background: '#050505', margin: 0 }}>
         {children}
         {/* Mesure d'audience sans cookie, en production seulement : en développement le
             paquet chargerait un script externe, refusé par la politique de sécurité. */}
