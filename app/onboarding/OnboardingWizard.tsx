@@ -594,7 +594,7 @@ export default function OnboardingWizard({ userName, isMax, preview, resume }: {
           title: 'Sur quel compte tu trades ?',
           body: (
             <div className="ob-opts">
-              {ACCOUNTS.map((o, i) => <Opt key={o.id} i={i} on={a.account === o.id} label={o.label} sub={o.sub} onClick={() => choose({ account: o.id })} />)}
+              {ACCOUNTS.map((o, i) => <Opt key={o.id} i={i} on={a.account === o.id} label={o.label} onClick={() => choose({ account: o.id })} />)}
             </div>
           ),
           options: ACCOUNTS.map(o => () => choose({ account: o.id })),
@@ -610,7 +610,7 @@ export default function OnboardingWizard({ userName, isMax, preview, resume }: {
           body: (
             <>
               <div className="ob-opts">
-                {STEP_OPTS.map((o, i) => <Opt key={o.v} i={i} on={a.steps === o.v} label={o.label} sub={o.sub} onClick={() => pickSteps(o.v)} />)}
+                {STEP_OPTS.map((o, i) => <Opt key={o.v} i={i} on={a.steps === o.v} label={o.label} onClick={() => pickSteps(o.v)} />)}
               </div>
               {a.steps === 2 && (
                 <div className="ob-seg-wrap">
