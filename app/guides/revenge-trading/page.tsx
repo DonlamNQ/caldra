@@ -21,7 +21,7 @@ const FAQ = [
   },
   {
     q: 'Combien de temps attendre après une perte ?',
-    a: 'Il n’y a pas de durée universelle. Choisis-la avant la session et tiens-la, même quand le marché bouge. Dans Caldra, c’est la règle « Délai min entre deux trades » : une entrée plus rapide après une sortie déclenche une alerte.',
+    a: 'Il n’y a pas de durée universelle. Choisis-la avant la session et tiens-la, même quand le marché bouge. Dans Caldra, c’est la règle « Délai min entre deux trades » : une entrée plus rapide après une sortie déclenche une alerte.',
   },
   {
     q: 'Le même problème existe-t-il après un gain ?',
@@ -73,9 +73,9 @@ export default function RevengeTradingGuide() {
       <ul>
         <li>une <b>taille plus grosse</b> que d’habitude, pour récupérer plus vite ;</li>
         <li>un <b>retour immédiat</b> sur le marché, sans nouveau signal ;</li>
-        <li>un <b>retournement</b> : le même actif dans l’autre sens, parce que le marché « devait » repartir.</li>
+        <li>un <b>retournement</b> : le même actif dans l’autre sens, parce que le marché « devait » repartir.</li>
       </ul>
-      <p>Les trois se combinent souvent dans la même minute.</p>
+      <p>Les trois se combinent souvent dans la même minute. Quand ces réactions s’enchaînent sur plusieurs trades, on parle de <a href="/guides/tilt-trading">tilt</a>.</p>
 
       <h2>Un exemple en chiffres</h2>
       <p>Prenons un compte de 10 000 € avec un plan simple : 1 % de risque par trade, soit 100 €, et une limite de perte du jour de 5 %, soit 500 €. C’est une limite courante chez les prop firms.</p>
@@ -112,11 +112,11 @@ export default function RevengeTradingGuide() {
         <li><b>Les trades se rapprochent</b> pendant une session perdante : l’écart entre deux entrées tombe bien en dessous de ton rythme habituel.</li>
         <li><b>Tu reprends la même position</b> sur un setup qui vient de perdre deux fois de suite.</li>
       </ul>
-      <p>Pris un par un, aucun de ces signes ne prouve le revenge trading. Deux en même temps, juste après une perte, méritent que tu t’arrêtes avant le trade suivant.</p>
+      <p>Pris un par un, aucun de ces signes ne prouve le revenge trading. Deux en même temps, juste après une perte, méritent que tu t’arrêtes avant le trade suivant. Quand les trades se multiplient sans perte à récupérer, c’est plutôt de l’<a href="/guides/overtrading">overtrading</a>.</p>
 
       <h2>Six règles pour l’arrêter</h2>
       <ol>
-        <li><b>Fixe ta perte du jour en euros, avant d’ouvrir la plateforme.</b> 5 % de 10 000 €, c’est 500 €. Un montant précis se vérifie d’un coup d’œil, un pourcentage se recalcule au milieu de la séance.</li>
+        <li><b>Fixe ta perte du jour en euros, avant d’ouvrir la plateforme.</b> 5 % de 10 000 €, c’est 500 €. Un montant précis se vérifie d’un coup d’œil, un pourcentage se recalcule au milieu de la séance. En prop firm, applique la <a href="/guides/perte-journaliere-prop-firm">formule de ta firme</a>, qui part souvent du solde du début de journée.</li>
         <li><b>Arrête après un nombre fixe de pertes d’affilée.</b> Trois, par exemple. Après la troisième, la session est finie, quel que soit le montant perdu.</li>
         <li><b>Impose un délai après chaque perte.</b> Plusieurs minutes sans nouvelle position, fixées avant la session. Le délai coupe l’enchaînement perte, réaction, nouvelle entrée. Dans l’exemple, cette règle suffisait : le deuxième trade part 2 minutes après le stop.</li>
         <li><b>Garde une taille fixe pendant la session.</b> La taille se décide le matin, à partir de ton risque par trade et de la distance du stop. Elle ne change ni après une perte ni après un gain.</li>
@@ -128,10 +128,10 @@ export default function RevengeTradingGuide() {
       <h2>Ce que fait Caldra</h2>
       <p>Caldra se connecte en lecture seule à ton compte <a href="/plateformes/mt5">MetaTrader 5</a>, <a href="/plateformes/ctrader">cTrader</a>, <a href="/plateformes/ibkr">Interactive Brokers</a> ou <a href="/plateformes/tradovate">Tradovate</a> et analyse chaque trade avec tes propres limites. Quatre alertes visent le revenge trading :</p>
       <ul>
-        <li><b>Revenge sizing</b> : la taille dépasse 1,5 fois la précédente juste après une perte.</li>
-        <li><b>Retournement à chaud</b> : même actif, sens inverse, moins de 5 minutes après une perte.</li>
-        <li><b>Re-entrée immédiate</b> : nouvelle position avant le délai que tu as fixé après une sortie.</li>
-        <li><b>Pertes consécutives</b> : ton nombre maximum de pertes d’affilée, entre 2 et 5, est atteint.</li>
+        <li><b>Revenge sizing</b> : la taille dépasse 1,5 fois la précédente juste après une perte.</li>
+        <li><b>Retournement à chaud</b> : même actif, sens inverse, moins de 5 minutes après une perte.</li>
+        <li><b>Re-entrée immédiate</b> : nouvelle position avant le délai que tu as fixé après une sortie.</li>
+        <li><b>Pertes consécutives</b> : ton nombre maximum de pertes d’affilée, entre 2 et 5, est atteint.</li>
       </ul>
       <p>Dans l’exemple, la première notification part à 9 h 44, à l’ouverture du deuxième trade :</p>
       <div className="ct-alert" role="img" aria-label="Exemple de notification Caldra : revenge sizing, niveau 2">
@@ -140,7 +140,7 @@ export default function RevengeTradingGuide() {
         <div className="ct-alert-m">Tu viens de doubler ta taille juste après une perte. Prends une minute avant le prochain trade. Autre alerte sur ce trade : retournement à chaud.</div>
       </div>
       <p className="ct-fig">La notification reçue pour le deuxième trade : une seule par trade, avec l’alerte principale et les autres nommées à la fin.</p>
-      <p>À ce moment-là, la journée est à −100 €. Chaque alerte reste ensuite dans ton journal avec l’heure, le trade et les chiffres qui l’ont déclenchée, et compte dans ton score de session sur 100.</p>
+      <p>À ce moment-là, la journée est à −100 €. Chaque alerte reste ensuite dans ton <a href="/guides/journal-de-trading-automatique">journal</a> avec l’heure, le trade et les chiffres qui l’ont déclenchée, et compte dans ton score de session sur 100.</p>
 
       <h2>Questions fréquentes</h2>
       <div className="ct-faq">

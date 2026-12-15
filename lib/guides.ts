@@ -17,6 +17,38 @@ export const GUIDES: Guide[] = [
     updated: '2026-12-15',
     minutes: 7,
   },
+  {
+    slug: 'overtrading',
+    title: 'Overtrading : repérer les trades en trop et fixer ta limite par jour',
+    description: 'L’overtrading en chiffres : 3 trades du plan qui gagnent 180 €, 6 trades en trop qui en perdent 430 €, les signes à repérer et comment fixer ta limite.',
+    published: '2026-12-15',
+    updated: '2026-12-15',
+    minutes: 9,
+  },
+  {
+    slug: 'perte-journaliere-prop-firm',
+    title: 'Perte journalière en prop firm : comment elle se calcule et comment la tenir',
+    description: 'La perte journalière en prop firm : 3 façons de la calculer, un exemple où la limite tombe avec un trade encore ouvert, et 6 règles pour la tenir jusqu’au soir.',
+    published: '2026-12-15',
+    updated: '2026-12-15',
+    minutes: 9,
+  },
+  {
+    slug: 'journal-de-trading-automatique',
+    title: 'Journal de trading automatique : ce qu’il enregistre et les chiffres à suivre',
+    description: 'Un journal de trading automatique note chaque trade sans saisie. Les 7 chiffres à suivre, calculés sur un exemple de 10 trades, et ce qu’il te reste à écrire.',
+    published: '2026-12-15',
+    updated: '2026-12-15',
+    minutes: 9,
+  },
+  {
+    slug: 'tilt-trading',
+    title: 'Tilt en trading : le repérer dans tes chiffres et couper la session à temps',
+    description: 'Le tilt en trading se voit dans tes chiffres : un exemple de 5 trades en 28 minutes, les 6 signes à suivre et un plan d’arrêt à écrire avant la séance.',
+    published: '2026-12-15',
+    updated: '2026-12-15',
+    minutes: 8,
+  },
 ]
 
 export const guideBySlug = (slug: string) => GUIDES.find(g => g.slug === slug)
