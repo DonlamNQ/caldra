@@ -3,6 +3,14 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { isVip, ALPHA_OPEN } from '@/lib/plans'
 
 const PUBLIC_ROUTES = ['/', '/login', '/signup', '/pricing', '/support', '/mentions-legales', '/confidentialite', '/cgu', '/cgv', '/cookies', '/resiliation', '/auth/callback', '/api/billing/webhook', '/forgot-password', '/reset-password']
+// Sections publiques entières : la page de la section et toutes ses sous-pages.
+const PUBLIC_SECTIONS = ['/auth', '/guides', '/outils', '/plateformes']
+// Pages de l'app réservées aux comptes : sans session, retour à la connexion.
+const APP_SECTIONS = ['/dashboard', '/onboarding', '/connect', '/billing']
+// Toute autre adresse affiche la page introuvable (404), avec ou sans session :
+// rien n'est servi hors de ces listes. Une nouvelle page doit être ajoutée à l'une
+// d'elles, sinon elle reste en 404 (jamais ouverte sans contrôle de session).
+const inSection = (path: string, sections: string[]) => sections.some(s => path === s || path.startsWith(`${s}/`))
 
 // ── Limites de débit en mémoire (par instance) ───────────────────────────────
 // Premier rempart contre le martelage d'une route (force brute, envoi d'emails en
@@ -108,6 +116,15 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(callback)
   }
 
+  const isPublic = PUBLIC_ROUTES.includes(pathname) || inSection(pathname, PUBLIC_SECTIONS)
+  const isApp = inSection(pathname, APP_SECTIONS)
+
+  // Adresse inconnue : réécrite vers un chemin sans page, Next.js répond la page
+  // introuvable (app/not-found.tsx) avec le statut 404. Aucun appel à Supabase.
+  if (!isPublic && !isApp) {
+    return NextResponse.rewrite(new URL('/__introuvable', request.url))
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
@@ -135,10 +152,8 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   const path = request.nextUrl.pathname
 
-  const isPublic = PUBLIC_ROUTES.includes(path) || path.startsWith('/auth/')
-
-  // Route protégée sans session → login
-  if (!isPublic && !user) {
+  // Page de l'app sans session → login
+  if (isApp && !user) {
     const loginUrl = new URL('/login', request.url)
     loginUrl.searchParams.set('next', path)
     return NextResponse.redirect(loginUrl)
@@ -160,7 +175,7 @@ export async function middleware(request: NextRequest) {
   // User connecté mais sans abonnement actif/en essai → renvoyé au checkout.
   // /billing (page résultat succès/annulé) reste accessible pour ne pas casser
   // le retour de Stripe pendant que le webhook met à jour le statut.
-  if (!ALPHA_OPEN && user && !isPublic && path !== '/billing') {
+  if (!ALPHA_OPEN && user && isApp && path !== '/billing') {
     const { data: profile } = await supabase
       .from('user_profiles')
       .select('subscription_status')
@@ -185,8 +200,9 @@ export const config = {
   // L'auth guard est court-circuité plus haut pour /api/ (return NextResponse.next()).
   // Les fichiers statiques de public/ (icônes de notification, manifest, service
   // worker, paquet de l'extension Tradovate) sont exclus : Discord, l'OS ou iOS les
-  // chargent sans cookie de session.
+  // chargent sans cookie de session. Exclus aussi : les fichiers internes de Next.js
+  // (_next) et la mesure d'audience de Vercel (_vercel/insights), envoyée sans session.
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|json|js|txt|xml|woff2?|zip)$).*)',
+    '/((?!_next|_vercel|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|json|js|txt|xml|woff2?|zip)$).*)',
   ],
 }
