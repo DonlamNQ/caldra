@@ -155,7 +155,8 @@ export async function middleware(request: NextRequest) {
   // Page de l'app sans session → login
   if (isApp && !user) {
     const loginUrl = new URL('/login', request.url)
-    loginUrl.searchParams.set('next', path)
+    // Adresse complète, paramètres compris (?preview=1, ?step=platform, ?success=1…)
+    loginUrl.searchParams.set('next', path + request.nextUrl.search)
     return NextResponse.redirect(loginUrl)
   }
 
