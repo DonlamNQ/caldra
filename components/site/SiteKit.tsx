@@ -295,6 +295,10 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:40px;cursor:poi
 select.inp option{background:#15161a;color:#fff}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .grid-cp{display:grid;grid-template-columns:128px minmax(0,1fr);gap:14px}
+.pw{position:relative}
+.pw .inp{padding-right:92px}
+.pw-show{position:absolute;top:4px;right:4px;height:36px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:var(--ash);font:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:color .2s,background-color .2s}
+.pw-show:hover{color:#fff;background:rgba(255,255,255,.06)}
 .hint{font-size:13px;color:var(--ash)}
 .hint.bad{color:var(--err)}
 .msg{padding:12px 14px;border-radius:6px;font-size:14px;line-height:1.5}

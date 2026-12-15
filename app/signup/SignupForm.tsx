@@ -20,20 +20,22 @@ function signupError(err: { message?: string; status?: number; code?: string }):
   return 'L’inscription n’a pas abouti. Réessaie dans un instant ; si ça persiste, écris-nous à contact@getcaldra.com.'
 }
 
-const COUNTRIES = ['France', 'Belgique', 'Suisse', 'Luxembourg', 'Monaco', 'Canada', 'Maroc', 'Tunisie', 'Algérie', 'Autre']
-
-/** `alpha` : phase de test en accès libre (ALPHA_OPEN, lu côté serveur dans page.tsx). */
+/**
+ * Inscription en trois champs : prénom, email, mot de passe (bouton Afficher à la
+ * place d'une confirmation), plus la case de consentement. Le nom et le téléphone se
+ * renseignent ensuite dans Profil ; l'adresse de facturation est demandée par Stripe
+ * au paiement (billing_address_collection).
+ *
+ * Reste côté client (createBrowserClient) : le code PKCE doit être écrit dans
+ * document.cookie avant toute navigation (voir CLAUDE.md, « Auth flow »).
+ *
+ * `alpha` : phase de test en accès libre (ALPHA_OPEN, lu côté serveur dans page.tsx).
+ */
 export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
   const [firstName, setFirstName] = useState('')
-  const [lastName,  setLastName]  = useState('')
-  const [phone,     setPhone]     = useState('')
-  const [address,   setAddress]   = useState('')
-  const [postal,    setPostal]    = useState('')
-  const [city,      setCity]      = useState('')
-  const [country,   setCountry]   = useState('France')
   const [email,     setEmail]     = useState('')
   const [password,  setPassword]  = useState('')
-  const [confirm,   setConfirm]   = useState('')
+  const [showPw,    setShowPw]    = useState(false)
   const [error,     setError]     = useState('')
   const [loading,   setLoading]   = useState(false)
   const [sent,      setSent]      = useState(false)
@@ -43,14 +45,12 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
   const strength = password.length === 0 ? 0 : password.length < 8 ? 1 : password.length < 12 ? 2 : 3
   const strengthLabel = ['', 'Trop court', 'Correct', 'Fort']
   const strengthColor = ['', 'var(--err)', 'var(--violet)', 'var(--mint)']
-  const mismatch = confirm.length > 0 && confirm !== password
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
     if (!firstName.trim()) { setError('Le prénom est requis.'); return }
     if (password.length < 8) { setError('Le mot de passe doit contenir au moins 8 caractères.'); return }
-    if (password !== confirm) { setError('Les mots de passe ne correspondent pas.'); return }
     if (!accepted) { setError(alpha ? 'Coche la case pour accepter les conditions.' : 'Coche la case pour accepter les conditions et démarrer l’essai.'); return }
 
     setLoading(true)
@@ -66,9 +66,7 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
       options: {
         emailRedirectTo: `${window.location.origin}/auth/callback`,
         data: {
-          first_name: firstName.trim(), last_name: lastName.trim(),
-          phone: phone.trim(), full_name: `${firstName.trim()} ${lastName.trim()}`.trim(),
-          address: address.trim(), postal_code: postal.trim(), city: city.trim(), country,
+          first_name: firstName.trim(), full_name: firstName.trim(),
           plan,
           // Preuve d'acceptation (CGU, confidentialité, majorité ; CGV et accès
           // immédiat pendant le délai de rétractation hors phase de test).
@@ -144,15 +142,9 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
       <p className="am-sub">{alpha ? 'Accès gratuit pendant la phase de test, sans carte bancaire.' : 'Ton essai gratuit de 7 jours commence ici.'}</p>
 
       <form className="am-form" onSubmit={handleSubmit}>
-        <div className="grid2">
-          <div className="fld">
-            <label htmlFor="first">Prénom</label>
-            <input id="first" className="inp" type="text" value={firstName} onChange={e => setFirstName(e.target.value)} required autoComplete="given-name" />
-          </div>
-          <div className="fld">
-            <label htmlFor="last">Nom <small>(optionnel)</small></label>
-            <input id="last" className="inp" type="text" value={lastName} onChange={e => setLastName(e.target.value)} autoComplete="family-name" />
-          </div>
+        <div className="fld">
+          <label htmlFor="first">Prénom</label>
+          <input id="first" className="inp" type="text" value={firstName} onChange={e => setFirstName(e.target.value)} required autoComplete="given-name" />
         </div>
 
         <div className="fld">
@@ -161,48 +153,19 @@ export default function SignupForm({ alpha = true }: { alpha?: boolean }) {
         </div>
 
         <div className="fld">
-          <label htmlFor="phone">Téléphone <small>(optionnel)</small></label>
-          <input id="phone" className="inp" type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" />
-        </div>
-
-        <div className="fld">
-          <label htmlFor="address">Adresse <small>(optionnel)</small></label>
-          <input id="address" className="inp" type="text" value={address} onChange={e => setAddress(e.target.value)} autoComplete="street-address" />
-        </div>
-
-        <div className="grid-cp">
-          <div className="fld">
-            <label htmlFor="postal">Code postal <small>(optionnel)</small></label>
-            <input id="postal" className="inp" type="text" value={postal} onChange={e => setPostal(e.target.value)} autoComplete="postal-code" />
-          </div>
-          <div className="fld">
-            <label htmlFor="city">Ville <small>(optionnel)</small></label>
-            <input id="city" className="inp" type="text" value={city} onChange={e => setCity(e.target.value)} autoComplete="address-level2" />
-          </div>
-        </div>
-
-        <div className="fld">
-          <label htmlFor="country">Pays</label>
-          <select id="country" className="inp" value={country} onChange={e => setCountry(e.target.value)} autoComplete="country-name">
-            {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </div>
-
-        <div className="fld">
           <label htmlFor="password">Mot de passe <span style={{ opacity: .55, fontWeight: 400 }}>(8 caractères minimum)</span></label>
-          <input id="password" className="inp" type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="new-password" />
+          <div className="pw">
+            <input id="password" className="inp" type={showPw ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} required autoComplete="new-password" />
+            <button type="button" className="pw-show" aria-controls="password" aria-pressed={showPw} onClick={() => setShowPw(v => !v)}>
+              {showPw ? 'Masquer' : 'Afficher'}
+            </button>
+          </div>
           {password.length > 0 && (
             <div className="meter">
               <div className="meter-b"><i style={{ width: `${(strength / 3) * 100}%`, background: strengthColor[strength] }} /></div>
               <span style={{ color: strengthColor[strength] }}>{strengthLabel[strength]}</span>
             </div>
           )}
-        </div>
-
-        <div className="fld">
-          <label htmlFor="confirm">Confirmer le mot de passe</label>
-          <input id="confirm" className={mismatch ? 'inp bad' : 'inp'} type="password" value={confirm} onChange={e => setConfirm(e.target.value)} required autoComplete="new-password" />
-          {mismatch && <span className="hint bad">Les mots de passe ne correspondent pas</span>}
         </div>
 
         <label className="consent">
