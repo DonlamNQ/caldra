@@ -100,10 +100,10 @@ const HOURS: { id: string; label: string; from: [string, string]; to: [string, s
 ]
 
 const PLATFORMS = [
-  { id: 'mt5', logo: 'MT5', label: 'MetaTrader 5', sub: 'Ton numéro de compte, ton mot de passe investisseur et ton serveur.', href: '/connect/mt5' },
-  { id: 'ctrader', logo: 'CT', label: 'cTrader', sub: 'Connexion en un clic avec ton compte cTrader.', href: '/api/ctrader/connect' },
-  { id: 'ibkr', logo: 'IBKR', label: 'Interactive Brokers', sub: 'Un token Flex en lecture seule. Gratuit, rien à installer.', href: '/connect/ibkr' },
-  { id: 'tradovate', logo: 'TRD', label: 'Tradovate', sub: 'Futures et prop firms : tu autorises Caldra sur la page officielle NinjaTrader. Aucun mot de passe partagé.', href: '/connect/tradovate' },
+  { id: 'mt5', logo: 'MT5', label: 'MetaTrader 5', href: '/connect/mt5' },
+  { id: 'ctrader', logo: 'CT', label: 'cTrader', href: '/api/ctrader/connect' },
+  { id: 'ibkr', logo: 'IBKR', label: 'Interactive Brokers', href: '/connect/ibkr' },
+  { id: 'tradovate', logo: 'TV', label: 'Tradovate', href: '/connect/tradovate' },
 ]
 
 // ── Outils ─────────────────────────────────────────────────────────────────────
@@ -887,7 +887,7 @@ export default function OnboardingWizard({ userName, isMax, preview, resume }: {
           body: (
             <div className="ob-opts">
               {PLATFORMS.map((p, i) => (
-                <Opt key={p.id} i={i} nav lead={<span className="ob-lg">{p.logo}</span>} label={p.label} sub={p.sub} onClick={() => leave(p.href)} />
+                <Opt key={p.id} i={i} nav lead={<span className="ob-lg">{p.logo}</span>} label={p.label} onClick={() => leave(p.href)} />
               ))}
             </div>
           ),

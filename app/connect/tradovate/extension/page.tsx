@@ -130,7 +130,7 @@ export default function ConnectTradovate() {
 
   return (
     <ConnectShell
-      logo="TRD"
+      logo="TV"
       kicker="Tradovate · futures"
       title="Connecte Tradovate"
       sub={<>Par l'extension Chrome Caldra : elle lit tes exécutions sur la plateforme web Tradovate et les envoie à Caldra en temps réel. Comptes réels, démo et <b>prop firm</b>, sans mot de passe partagé ni abonnement API. Environ deux minutes.</>}

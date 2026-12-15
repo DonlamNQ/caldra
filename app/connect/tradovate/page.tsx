@@ -99,7 +99,7 @@ export default function ConnectTradovate() {
 
   return (
     <ConnectShell
-      logo="TRD"
+      logo="TV"
       kicker="Tradovate · NinjaTrader · futures"
       title="Connecte Tradovate"
       sub="Tu autorises Caldra sur la page officielle de NinjaTrader, en lecture seule. Environ une minute."

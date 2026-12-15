@@ -1403,7 +1403,7 @@ namespace CaldraBot
         {/* Tradovate — connexion directe NinjaTrader (MCP) ou extension Chrome en secours */}
         <div className="sl-card int-card">
           <div className="int-h">
-            <div className="int-logo">TRD</div>
+            <div className="int-logo">TV</div>
             <div style={{ minWidth: 0 }}><h3>Tradovate</h3></div>
             {tvBadge}
           </div>
